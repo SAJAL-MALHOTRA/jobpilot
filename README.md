@@ -1,76 +1,48 @@
-# ⚡ JobPilot AI
+# JobPilot — Honest Resume Reality Check & Real Startup Jobs
 
-An autonomous reverse recruiter and job search copilot for startup engineers in Bangalore and YC cohorts.
+Drop your PDF resume with no signup and get an honest read in seconds: what roles you actually fit, your top missing skills ranked by live market demand, one concrete next step, and a shareable report card — all compared against real Hacker News “Who is hiring?” startup posts.
 
-Built with **React 19**, **TypeScript**, and **Tailwind CSS**. Designed in a pure black minimalist engineering theme inspired by Linear, Vercel, and Raycast.
-
-🌐 **Live Production:** [https://sajal-malhotra.github.io/jobpilot/](https://sajal-malhotra.github.io/jobpilot/)
+**Live:** [https://sajal-malhotra.github.io/jobpilot/](https://sajal-malhotra.github.io/jobpilot/)
 
 ---
 
-## 🛠️ Core Capabilities
+## Why this exists
 
-- **3D Company Swipe Deck (`CompanySwipeDeck.tsx`):** Gesture-driven card deck with drag physics, rotational tilt, tactile stamps, and keyboard shortcuts (`←`, `→`, `Z`, `Space`).
-- **Startup Job Radar (`JobRadar.tsx`):** Directory of seed/Series A roles across Indiranagar, Koramangala, HSR Layout, and YC W24/S24 cohorts with direct career portal searches.
-- **Kanban Application Tracker (`AutopilotTracker.tsx`):** Local-first pipeline tracker with custom job logging (`+ Add Custom Job`), 6-stage drag-and-drop workflow, modal card editor, live search, and sanitized RFC 4180 CSV export.
-- **Founder Direct Outreach (`OutreachModal.tsx`):** 4-part cold email framework (Context, Relevance, Proof of Work, Small Ask) with direct `mailto:` draft generation and explicit sent confirmation.
-- **Fact-Preserving ATS Tailor (`AtsResumeTailorModal.tsx`):** Rule-based keyword overlap engine using candidate-supplied bullets with printable single-column PDF formatting.
-- **Live GitHub Portfolio Studio (`PortfolioStudio.tsx`):** Real-time GitHub REST API integration pulling public repositories, stars, forks, and markdown proof.
+Auto-apply bots flooded startup hiring, founders now reject templated applications on sight, and most job tools show inflated match scores without telling you what you’re missing.
 
----
-
-## ⌨️ Keyboard Shortcuts
-
-| Shortcut | Context | Action |
-| :--- | :--- | :--- |
-| `→` or `Space` | Swipe Deck | Save Company to Pipeline |
-| `←` | Swipe Deck | Pass Company |
-| `Z` | Swipe Deck | Undo Last Swipe |
-| `Esc` | Modals | Close Active Dialog (Accessible focus restoration) |
+JobPilot does the opposite:
+- **100% in-browser PDF parsing (`pdfjs-dist`):** Your resume never leaves your browser tab. No accounts, no backend, no database.
+- **Real, public startup data only:** Daily GitHub Actions job fetches the latest Hacker News “Ask HN: Who is hiring?” threads via the public Algolia HN API into `public/jobs.json`. Every listing links straight back to its source HN post. No invented companies or guessed founder emails.
+- **Transparent match reasoning:** Every job shows matched skills, missing skills, and a plain-English reason line.
+- **Interactive stack simulator:** Add or remove skills on your Reality Check to see which single skill unlocks the most live roles.
+- **Shareable newspaper-style report card:** Export a clean 1200×675 PNG (zero personal email/phone included) for LinkedIn, X, or WhatsApp.
+- **Honest pitch drafts & local shortlist:** Short, non-spammy pitch drafts tailored to what the poster actually wrote, plus a local-only shortlist with CSV export.
 
 ---
 
-## 🚀 Getting Started
-
-### Prerequisites
-
-- Node.js 20 or newer
-- npm / pnpm / yarn
-
-### Installation & Development
+## Development
 
 ```bash
-# Clone the repository
-git clone https://github.com/SAJAL-MALHOTRA/jobpilot.git
-cd jobpilot
-
-# Install dependencies
 npm install
-
-# Start development server
-npm run dev
+npm run fetch-jobs   # pulls latest HN Who's Hiring threads into public/jobs.json
+npm run dev          # starts Vite dev server at http://localhost:5173
 ```
 
-Open [http://localhost:5173/](http://localhost:5173/) in your browser.
-
-### Production Build
+### Build & Lint
 
 ```bash
-npm run build
+npm run lint         # oxlint (0 warnings)
+npm run build        # tsc -b && vite build
 ```
 
-The output is bundled in `/dist` and automatically deployed to GitHub Pages on every push to `master`.
+---
+
+## Automated Daily Feed
+
+[`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) runs daily at `03:00 UTC` (and on every push to `master`), refreshes `public/jobs.json` via `scripts/fetch-jobs.mjs`, lints, builds, and deploys to GitHub Pages.
 
 ---
 
-## 🔒 Privacy & Architecture
+## License
 
-- **Local-First:** All applications, notes, and profile edits persist locally in your browser via `localStorage` with runtime schema validation.
-- **Zero Hallucination:** Resume exports strictly preserve candidate-provided experience without inventing metrics or companies.
-- **Sanitized Export:** CSV exports neutralize spreadsheet formula injection vulnerabilities (`=`, `+`, `-`, `@`).
-
----
-
-## 📄 License
-
-MIT License. Designed and built by Sajal Malhotra.
+MIT

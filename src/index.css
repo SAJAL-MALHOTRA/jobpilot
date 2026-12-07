@@ -1,207 +1,110 @@
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
 @import "tailwindcss";
 
-@custom-variant dark (&:where(.dark, .dark *));
-
 @layer base {
-  :root, .light {
-    --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
-    --font-mono: 'JetBrains Mono', monospace;
+  :root {
+    --font-serif: "Instrument Serif", Georgia, "Times New Roman", serif;
+    --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-    /* Apple / iPhone Light Mode Palette */
-    --canvas-bg: #F4F6F9;
-    --surface-sidebar: #FFFFFF;
-    --surface-panel: #FFFFFF;
-    --surface-row: #FFFFFF;
-    --surface-hover: #F8FAFC;
-    --surface-active: #F1F5F9;
-    --surface-card: #FFFFFF;
-    --surface-elevated: #FFFFFF;
+    --paper-bg: #F7F5F0;
+    --paper-card: #FDFBF7;
+    --paper-pure: #FFFFFF;
+    --paper-muted: #EFECE5;
 
-    /* Apple Subtle Architectural Borders */
-    --border-color: #E2E8F0;
-    --border-subtle: #EDF2F7;
-    --border-muted: #E2E8F0;
-    --border-highlight: #CBD5E1;
+    --ink-primary: #141413;
+    --ink-secondary: #57534E;
+    --ink-tertiary: #78716C;
 
-    /* Kokonut UI Micro-Craft Curves */
-    --kokonut-ease: cubic-bezier(0.23, 1, 0.32, 1);
-    --kokonut-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+    --rule-hairline: #E2DDD3;
+    --rule-strong: #141413;
 
-    /* Apple iOS Signal & Accent */
-    --accent-indigo: #0071E3;
-    --accent-indigo-hover: #0077ED;
-    --accent-indigo-subtle: rgba(0, 113, 227, 0.08);
-    --signal-success: #34C759;
-    --signal-warning: #FF9500;
-    --signal-danger: #FF3B30;
-
-    /* Text Hierarchy */
-    --text-primary: #0F172A;
-    --text-secondary: #475569;
-    --text-muted: #8E8E93;
-    --text-faint: #CBD5E1;
+    --accent-match: #0F5132;
+    --accent-match-soft: #E8F3EC;
+    --accent-gap: #9A3412;
+    --accent-gap-soft: #FEF3EC;
   }
 
-  .dark {
-    --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
-    --font-mono: 'JetBrains Mono', monospace;
-
-    /* Charcoal Dark Workspace Palette */
-    --canvas-bg: #101114;
-    --surface-sidebar: #101114;
-    --surface-panel: #17191E;
-    --surface-row: #17191E;
-    --surface-hover: #1F2228;
-    --surface-active: #262932;
-    --surface-card: #17191E;
-    --surface-elevated: #1F2228;
-
-    /* Subtle Architectural Borders */
-    --border-color: #292C33;
-    --border-subtle: #292C33;
-    --border-muted: #292C33;
-    --border-highlight: #3A3E47;
-
-    /* Restrained Primary Accent & Semantic Signals */
-    --accent-indigo: #6366F1;
-    --accent-indigo-hover: #818CF8;
-    --accent-indigo-subtle: rgba(99, 102, 241, 0.12);
-    --signal-success: #10B981;
-    --signal-warning: #F59E0B;
-    --signal-danger: #EF4444;
-
-    /* Text Hierarchy */
-    --text-primary: #F3F4F6;
-    --text-secondary: #969BA6;
-    --text-muted: #6B7280;
-    --text-faint: #4B5262;
-  }
-
-  html, body {
-    background-color: var(--canvas-bg);
-    color: var(--text-primary);
+  html {
     font-family: var(--font-sans);
-    letter-spacing: -0.015em;
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
-    overflow-x: hidden;
+    background-color: var(--paper-bg);
+    color: var(--ink-primary);
+    scroll-behavior: smooth;
   }
 
-  /* Accessible Focus Ring */
-  :focus-visible {
-    outline: 2px solid var(--accent-indigo) !important;
-    outline-offset: 2px !important;
+  body {
+    margin: 0;
+    background-color: var(--paper-bg);
+    color: var(--ink-primary);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
 }
 
-/* Apple iOS Squircle & Smooth Momentum */
-.ios-squircle {
-  border-radius: 18px;
+.font-editorial {
+  font-family: var(--font-serif);
 }
 
-.apple-card {
-  border-radius: 1.25rem;
-  transition: all 280ms cubic-bezier(0.16, 1, 0.3, 1);
+.font-mono-data {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
-.apple-card:hover {
-  transform: translateY(-3px);
+/* Editorial double-rule divider */
+.editorial-double-rule {
+  border-top: 2px solid var(--ink-primary);
+  border-bottom: 1px solid var(--ink-primary);
+  height: 5px;
 }
 
-.apple-glass {
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+/* Purposeful subtle animations: calm reveal, never bouncy */
+@keyframes paperReveal {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
-/* Tactile Spring Press */
-.active-press {
-  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-.active-press:active {
-  transform: scale(0.97);
+@keyframes sheetSlideIn {
+  from {
+    opacity: 0;
+    transform: translateX(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
 }
 
-/* Linear-grade slim scrollbar */
+.animate-paper-reveal {
+  animation: paperReveal 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-sheet-in {
+  animation: sheetSlideIn 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Subtle paper grain overlay for the share card container */
+.paper-surface {
+  background-color: var(--paper-card);
+  background-image: radial-gradient(rgba(20, 20, 19, 0.03) 1px, transparent 0);
+  background-size: 16px 16px;
+}
+
+/* Refined scrollbars */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.3);
-  border-radius: 9999px;
+  background: #D6D0C4;
+  border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.5);
-}
-
-/* Smooth Spring Momentum Transitions */
-.transition-spring {
-  transition: all 260ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-/* Keyframe Animations */
-@keyframes fadeIn {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-@keyframes slideInRight {
-  from { 
-    transform: translateX(100%); 
-    opacity: 0.5;
-  }
-  to { 
-    transform: translateX(0); 
-    opacity: 1;
-  }
-}
-
-@keyframes pulseGlow {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.6; transform: scale(1.08); }
-}
-
-.animate-fade-in {
-  animation: fadeIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.animate-slide-in-right {
-  animation: slideInRight 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.animate-pulse-glow {
-  animation: pulseGlow 2.5s infinite ease-in-out;
-}
-
-/* Kokonut UI Hairline & Card Tokens */
-.kokonut-hairline {
-  border: 1px solid rgba(0, 0, 0, 0.08);
-}
-.dark .kokonut-hairline {
-  border: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.kokonut-card {
-  border-radius: 14px;
-  background-color: #ffffff;
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.04), 0 1px 2px -1px rgba(0, 0, 0, 0.02);
-  transition: all 240ms cubic-bezier(0.23, 1, 0.32, 1);
-}
-.dark .kokonut-card {
-  background-color: #121316;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.3);
-}
-
-.kokonut-card:hover {
-  border-color: rgba(0, 0, 0, 0.16);
-  transform: translateY(-1.5px);
-}
-.dark .kokonut-card:hover {
-  border-color: rgba(255, 255, 255, 0.16);
+  background: #B8B0A0;
 }
