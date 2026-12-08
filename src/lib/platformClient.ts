@@ -123,12 +123,25 @@ export function isPlatformApiConfigured(): boolean {
   return Boolean(getApiBaseUrl());
 }
 
+export function isCheckoutConfigured(): boolean {
+  const env = import.meta.env as Record<string, string | undefined>;
+  return Boolean(
+    (env.VITE_RAZORPAY_PAYMENT_LINK ?? '').trim() ||
+      (env.VITE_RAZORPAY_SPRINT_LINK ?? '').trim() ||
+      (env.VITE_RAZORPAY_HUNT_LINK ?? '').trim() ||
+      (env.VITE_STRIPE_CHECKOUT_URL ?? '').trim() ||
+      (env.VITE_STRIPE_SPRINT_URL ?? '').trim() ||
+      (env.VITE_STRIPE_HUNT_URL ?? '').trim(),
+  );
+}
+
 function stripPiiText(input: string, maxLength: number): string {
   return input
     .replace(INLINE_EMAIL_RE, '[redacted]')
     .replace(INLINE_PHONE_RE, (match) => {
       const digits = match.replace(/\D/g, '');
-      return digits.length >= 8 ? '[redacted]' : match;
+      const hasPlus = match.trim().startsWith('+');
+      return digits.length >= 10 || (hasPlus && digits.length >= 8) ? '[redacted]' : match;
     })
     .replace(/\s+/g, ' ')
     .trim()
@@ -186,6 +199,63 @@ function encodeBase64Url(input: string): string {
     binary += String.fromCharCode(bytes[i]);
   }
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function decodeBase64Url(encoded: string): string | null {
+  try {
+    const padded = encoded.replace(/-/g, '+').replace(/_/g, '/');
+    const padLen = (4 - (padded.length % 4)) % 4;
+    const binary = atob(padded + '='.repeat(padLen));
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new TextDecoder().decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
+export interface SharedRealityCheckSnapshot {
+  editionNumber: string;
+  role: string;
+  verdictHeadline: string;
+  strongFitCount: number;
+  goodFitCount: number;
+  totalJobsScanned: number;
+  topMissingSkills: string[];
+}
+
+export function decodeLocalShareHash(hash: string): SharedRealityCheckSnapshot | null {
+  const match = hash.match(/#rc=([A-Za-z0-9_-]+)/);
+  if (!match) return null;
+  const decoded = decodeBase64Url(match[1]);
+  if (!decoded) return null;
+  try {
+    const raw = JSON.parse(decoded) as Record<string, unknown>;
+    if (
+      typeof raw.h !== 'string' ||
+      typeof raw.r !== 'string' ||
+      typeof raw.s !== 'number' ||
+      typeof raw.g !== 'number' ||
+      typeof raw.t !== 'number'
+    ) {
+      return null;
+    }
+    return {
+      editionNumber: typeof raw.e === 'string' ? raw.e.slice(0, 32) : 'Snapshot',
+      role: raw.r.slice(0, 80),
+      verdictHeadline: raw.h.slice(0, 200),
+      strongFitCount: Math.max(0, Math.round(raw.s)),
+      goodFitCount: Math.max(0, Math.round(raw.g)),
+      totalJobsScanned: Math.max(0, Math.round(raw.t)),
+      topMissingSkills: Array.isArray(raw.m)
+        ? raw.m.filter((item): item is string => typeof item === 'string').slice(0, 5)
+        : [],
+    };
+  } catch {
+    return null;
+  }
 }
 
 export function loadLocalDigestSubscription(): LocalDigestSubscription | null {
@@ -416,7 +486,7 @@ export async function submitStartupClaim(
     roleLocation: payload.roleLocation?.trim() || null,
     roleSalary: payload.roleSalary?.trim() || null,
     roleUrl: normalizedRoleUrl,
-    status: 'verified',
+    status: 'pending_verification',
     createdAt: new Date().toISOString(),
   };
 
@@ -430,7 +500,7 @@ export async function createShareLink(
 ): Promise<ShareLinkResult> {
   // Strictly anonymized payload — never transmits candidate name, email, or raw resume text
   const anonymized: AnonymizedSharePayload = {
-    editionNumber: stripPiiText(report.editionNumber || '001', 32),
+    editionNumber: (report.editionNumber || '001').trim().slice(0, 32),
     role: stripPiiText(report.topRoles[0]?.role || candidate.roles[0] || 'Software Engineer', 80),
     verdictHeadline: stripPiiText(report.verdictHeadline, 200),
     verdictSubline: stripPiiText(report.verdictSubline, 320),

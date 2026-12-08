@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { CandidateResume, RealJob } from '../types';
 import { scoreJobAgainstResume } from '../lib/realityCheck';
 import { SKILL_DICTIONARY } from '../lib/resumeDetector';
+import { isCheckoutConfigured } from '../lib/platformClient';
 import {
   buildDefaultHeadline,
   buildTailoredResume,
@@ -511,7 +512,7 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
             {isPro ? (
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-emerald-200/70 bg-emerald-50 text-emerald-700 text-xs font-medium">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
-                <span>Pro active</span>
+                <span>{isCheckoutConfigured() ? 'Pro active' : 'Unlocked · Free static build'}</span>
               </span>
             ) : (
               <button

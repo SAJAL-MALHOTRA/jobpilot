@@ -14,9 +14,18 @@ type BillingCurrency = 'INR' | 'USD';
 
 const FREE_FEATURES: string[] = [
   '100% local PDF Reality Check — never leaves your browser',
-  'Shareable Match Card PNG export for LinkedIn or X',
-  'Full live startup feed (HN Direct + verified ATS boards)',
-  'Hiring Trends Index & Chrome Extension triage',
+  'Shareable Match Card PNG export & static #rc= share links',
+  'Full live startup feed (HN Direct + public ATS boards)',
+  'Hiring Trends Index & Chrome Extension (GitHub · Load Unpacked)',
+];
+
+const STATIC_LOCAL_STUDIOS: string[] = [
+  'Local PDF Reality Check, skill-gap demand counts & share card PNG',
+  'Full startup job feed (HN Direct + public Greenhouse, Lever & Ashby boards)',
+  'Fact-locked ATS Resume Tailor + single-column Print-to-PDF export',
+  '62-question Interview Prep across 28 domains + grading rubrics',
+  'Offer & ESOP Calculator (INR LPA ↔ USD, editable exit multiples, counter-offer draft)',
+  'Day 0 / Day 4 / Day 9 manual outreach drafts & Chrome Extension (Load Unpacked in repo)',
 ];
 
 const SPRINT_FEATURES: string[] = [
@@ -83,6 +92,94 @@ export const PricingModal: React.FC<PricingModalProps> = ({
   const sprintPrice = currency === 'INR' ? '₹199' : '$15';
   const huntPrice = currency === 'INR' ? '₹499' : '$39';
   const hasCheckout = Boolean(providerLabel && (sprintUrl || huntUrl));
+
+  // Static GitHub Pages build without a live payment provider: never show a fake checkout flow.
+  if (!hasCheckout) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+        <div
+          onClick={onClose}
+          className="fixed inset-0 bg-slate-900/40"
+          aria-hidden="true"
+        />
+
+        <motion.div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="pricing-modal-title"
+          initial={{ opacity: 0, y: 14, scale: 0.975 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.24, ease: EASE_EXPO }}
+          className="relative z-10 w-full max-w-2xl bg-white border border-slate-200 rounded-2xl shadow-xl my-auto overflow-hidden"
+        >
+          <div className="px-6 sm:px-8 py-6 bg-white border-b border-slate-200 flex items-start justify-between gap-4">
+            <div className="space-y-1.5">
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200/80 text-emerald-700 text-xs font-medium">
+                Free static build · No payment provider connected
+              </span>
+              <h2
+                id="pricing-modal-title"
+                className="font-editorial text-2xl font-bold text-slate-900 tracking-tight"
+              >
+                Everything local is unlocked free today
+              </h2>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                This GitHub Pages deployment has no live payment checkout, subscription, or paywall.
+                Every local browser tool works end-to-end with zero signup.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close dialog"
+              className="p-2 rounded-full border border-slate-200 bg-white text-slate-500 hover:bg-slate-50 hover:text-slate-900 transition-colors cursor-pointer shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="p-6 sm:p-8 bg-slate-50/70 space-y-5">
+            <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+              <div className="text-xs font-semibold text-slate-900">
+                Included &amp; unlocked in this static build
+              </div>
+              <ul className="space-y-2.5">
+                {STATIC_LOCAL_STUDIOS.map((item) => (
+                  <li key={item} className="flex items-start gap-2.5 text-sm text-slate-700">
+                    <span className="mt-0.5 inline-flex items-center justify-center w-4 h-4 rounded-full bg-emerald-50 text-emerald-600 shrink-0">
+                      <Check className="w-2.5 h-2.5" />
+                    </span>
+                    <span className="leading-snug">{item}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="bg-amber-50/70 border border-amber-200/80 rounded-xl p-4 text-xs text-amber-900 leading-relaxed">
+              <strong className="font-semibold">Not live on static hosting:</strong> Automated email
+              digests (Resend) and founder board verification (Supabase) require a deployed backend
+              API and are labeled coming soon on GitHub Pages.
+            </div>
+          </div>
+
+          <div className="px-6 sm:px-8 py-4 bg-white border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
+            <div className="inline-flex items-center gap-2">
+              <Lock className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              <span>PDF parsing, resume tailoring, and offer math run 100% in your browser.</span>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-colors cursor-pointer"
+            >
+              Got it
+            </button>
+          </div>
+        </motion.div>
+      </div>
+    );
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 overflow-y-auto">

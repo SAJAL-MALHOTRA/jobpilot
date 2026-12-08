@@ -1465,7 +1465,7 @@ export function buildInterviewDossier(
     const domainKey = resolveDomainKey(sk);
     if (!domainKey) continue;
     const pair = DOMAIN_QUESTION_BANK[domainKey];
-    const label = domainKey.toLowerCase() === sk.toLowerCase() ? domainKey : `${sk} · ${domainKey}`;
+    const label = domainKey.toLowerCase() === sk.toLowerCase() ? domainKey : `${sk} (via ${domainKey} bank)`;
     pushGap(pair.gap, 'gap_grill', label);
   }
 
@@ -1498,7 +1498,7 @@ export function buildInterviewDossier(
     const domainKey = resolveDomainKey(sk);
     if (!domainKey) continue;
     const pair = DOMAIN_QUESTION_BANK[domainKey];
-    const label = domainKey.toLowerCase() === sk.toLowerCase() ? domainKey : `${sk} · ${domainKey}`;
+    const label = domainKey.toLowerCase() === sk.toLowerCase() ? domainKey : `${sk} (via ${domainKey} bank)`;
     pushCore(pair.core, 'core_defense', label);
   }
 

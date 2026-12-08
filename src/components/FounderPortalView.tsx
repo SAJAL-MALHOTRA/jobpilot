@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import type { RealJob } from '../types';
 import { ALL_CANONICAL_SKILLS } from '../lib/resumeDetector';
+import { isPlatformApiConfigured } from '../lib/platformClient';
 import {
   AlertCircle,
   BadgeCheck,
@@ -252,6 +253,7 @@ export const FounderPortalView: React.FC<FounderPortalViewProps> = ({
   };
 
   const selectedAtsMeta = ATS_OPTIONS.find((opt) => opt.value === atsProvider);
+  const apiLive = isPlatformApiConfigured();
   const previewCompany = companyName.trim() || 'Your Startup';
   const previewDomain = emailCheck.valid
     ? emailCheck.domain
@@ -267,7 +269,11 @@ export const FounderPortalView: React.FC<FounderPortalViewProps> = ({
       <section className="space-y-4">
         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-medium">
           <BadgeCheck className="w-3.5 h-3.5" />
-          <span>For founders &amp; hiring engineers · Verified startup portal</span>
+          <span>
+            {apiLive
+              ? 'For founders & hiring engineers · Startup board claims'
+              : 'For founders · Coming soon on static hosting (local preview)'}
+          </span>
         </div>
 
         <h1 className="text-3xl sm:text-5xl font-semibold tracking-tight text-slate-900 leading-[1.08] max-w-3xl">
@@ -275,9 +281,33 @@ export const FounderPortalView: React.FC<FounderPortalViewProps> = ({
         </h1>
 
         <p className="text-sm sm:text-base text-slate-500 leading-relaxed max-w-2xl">
-          Claim your startup board, declare your 3 real must-have skills, and publish an honest salary band.
-          Candidates whose CVs match send you a 4-line engineering note — zero bulk auto-apply spam.
+          Declare your 3 real must-have skills and publish a clear salary band so matching engineers
+          can send short, direct technical notes instead of bulk ATS spam.
         </p>
+
+        {!apiLive && (
+          <div className="rounded-2xl bg-amber-50 border border-amber-200/80 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs text-amber-900">
+            <div className="space-y-1">
+              <div className="font-semibold text-amber-950">
+                Coming soon — Founder verification backend is not live on GitHub Pages
+              </div>
+              <p className="leading-relaxed">
+                This static build has no connected Supabase/API server, so entries below are previewed
+                and saved in your browser only — they do not publish live or issue a Verified badge.
+                To add your public Greenhouse, Lever, or Ashby board to the feed today, submit it via GitHub.
+              </p>
+            </div>
+            <a
+              href="https://github.com/SAJAL-MALHOTRA/jobpilot/issues/new?title=Add+startup+ATS+board&body=Company%3A+%0AWebsite%3A+%0AATS+(greenhouse%2Flever%2Fashby)%3A+%0ASlug%3A+"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-4 py-2 rounded-xl bg-amber-900 hover:bg-amber-950 text-white font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors"
+            >
+              <span>Submit board on GitHub</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          </div>
+        )}
       </section>
 
       {/* Main 2-Column Layout */}
@@ -410,7 +440,11 @@ export const FounderPortalView: React.FC<FounderPortalViewProps> = ({
               {emailCheck.valid && (
                 <p className="text-xs text-emerald-700 flex items-center gap-1.5 pt-0.5">
                   <Check className="w-3.5 h-3.5 shrink-0" />
-                  <span>Company domain @{emailCheck.domain} eligible for Verified Startup badge.</span>
+                  <span>
+                    {apiLive
+                      ? `Company domain @${emailCheck.domain} passed format check.`
+                      : `Company domain @${emailCheck.domain} format valid (local preview — no email verification sent on static hosting).`}
+                  </span>
                 </p>
               )}
             </div>
@@ -588,12 +622,14 @@ export const FounderPortalView: React.FC<FounderPortalViewProps> = ({
               <Check className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
               <div className="space-y-0.5">
                 <div className="font-semibold">
-                  {submitSuccess.company} submitted for founder verification.
+                  {submitSuccess.mode === 'api'
+                    ? `${submitSuccess.company} submitted for founder review.`
+                    : `${submitSuccess.company} saved as a local preview draft only.`}
                 </div>
                 <p className="text-emerald-700">
                   {submitSuccess.mode === 'api'
-                    ? 'We logged your verified board request and domain check.'
-                    : 'Saved locally in this browser session (connect the API endpoint to publish live).'}
+                    ? 'We logged your board request and domain check.'
+                    : 'No backend is connected on GitHub Pages, so nothing was submitted or verified. Use the GitHub button above to add your ATS board.'}
                 </p>
               </div>
             </div>
@@ -611,7 +647,13 @@ export const FounderPortalView: React.FC<FounderPortalViewProps> = ({
               className="px-5 py-2.5 rounded-xl bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 text-sm font-semibold shadow-sm inline-flex items-center gap-2 transition-colors"
             >
               <Send className="w-3.5 h-3.5" />
-              <span>{submitting ? 'Submitting…' : 'Claim verified startup listing'}</span>
+              <span>
+                {submitting
+                  ? 'Saving…'
+                  : apiLive
+                    ? 'Submit startup claim'
+                    : 'Save local preview draft'}
+              </span>
             </button>
           </div>
         </form>
@@ -628,9 +670,9 @@ export const FounderPortalView: React.FC<FounderPortalViewProps> = ({
           <div className="rounded-3xl bg-white border border-slate-200/80 p-6 shadow-xl shadow-slate-200/50 space-y-5">
             {/* Verified Badge Row */}
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70 text-xs font-medium">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200/80 text-xs font-medium">
                 <BadgeCheck className="w-3.5 h-3.5" />
-                <span>Verified startup</span>
+                <span>{apiLive ? 'Startup board preview' : 'Preview card (not verified)'}</span>
               </span>
 
               <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 text-xs font-medium">

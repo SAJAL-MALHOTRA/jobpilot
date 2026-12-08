@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { CandidateResume, RealJob } from '../types';
+import { isCheckoutConfigured } from '../lib/platformClient';
 import {
   buildInterviewDossier,
   getJobSkillBreakdown,
@@ -582,7 +583,11 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
                   : 'bg-blue-50 text-blue-700 border-blue-200/70'
               }`}
             >
-              {isPro ? 'Pro active' : 'Free preview · 2 gap rubrics unlocked'}
+              {isPro
+                ? isCheckoutConfigured()
+                  ? 'Pro active'
+                  : 'All 62 rubrics unlocked · Free static build'
+                : 'Free preview · 2 gap rubrics unlocked'}
             </span>
           </div>
 

@@ -11,7 +11,13 @@ import type {
 import { generateRealityCheck } from './lib/realityCheck';
 import { extractSkillsFromText } from './lib/resumeDetector';
 import { captureReferralParam, trackEvent } from './lib/analytics';
-import { subscribeToDigest, submitStartupClaim } from './lib/platformClient';
+import {
+  decodeLocalShareHash,
+  isCheckoutConfigured,
+  subscribeToDigest,
+  submitStartupClaim,
+  type SharedRealityCheckSnapshot,
+} from './lib/platformClient';
 import { EASE_EXPO, SPRING_SNAPPY } from './lib/motionTokens';
 import { RealityCheckView } from './components/RealityCheckView';
 import { LiveFeedView } from './components/LiveFeedView';
@@ -77,7 +83,12 @@ export function App() {
   const [savedEntries, setSavedEntries] = useState<SavedJobEntry[]>(() =>
     readJson<SavedJobEntry[]>(LS_SAVED, []),
   );
+  const hasCheckout = isCheckoutConfigured();
   const [isPro, setIsPro] = useState<boolean>(() => readJson<boolean>(LS_PRO_PREVIEW, false));
+  const effectiveIsPro = hasCheckout ? isPro : true;
+  const [sharedSnapshot, setSharedSnapshot] = useState<SharedRealityCheckSnapshot | null>(() =>
+    typeof window !== 'undefined' ? decodeLocalShareHash(window.location.hash) : null,
+  );
 
   const [previousVisitIso] = useState<string | null>(() => localStorage.getItem(LS_LAST_VISIT));
 
@@ -93,6 +104,9 @@ export function App() {
 
   useEffect(() => {
     captureReferralParam();
+    const onHashChange = () => setSharedSnapshot(decodeLocalShareHash(window.location.hash));
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
   // Scroll-reactive subtle header elevation
@@ -471,9 +485,11 @@ export function App() {
                       <div>
                         <div className="text-xs font-semibold text-slate-900 flex items-center gap-1.5">
                           <span>ATS Resume Tailor</span>
-                          <span className="px-1.5 py-0.2 rounded-full bg-blue-50 text-blue-700 text-[10px] font-semibold">
-                            Pro
-                          </span>
+                          {hasCheckout && (
+                            <span className="px-1.5 py-0.2 rounded-full bg-blue-50 text-blue-700 text-[10px] font-semibold">
+                              Pro
+                            </span>
+                          )}
                         </div>
                         <p className="text-[11px] text-slate-500 mt-0.5">Tailor bullets &amp; export clean PDF</p>
                       </div>
@@ -488,9 +504,11 @@ export function App() {
                       <div>
                         <div className="text-xs font-semibold text-slate-900 flex items-center gap-1.5">
                           <span>Interview Prep</span>
-                          <span className="px-1.5 py-0.2 rounded-full bg-blue-50 text-blue-700 text-[10px] font-semibold">
-                            Pro
-                          </span>
+                          {hasCheckout && (
+                            <span className="px-1.5 py-0.2 rounded-full bg-blue-50 text-blue-700 text-[10px] font-semibold">
+                              Pro
+                            </span>
+                          )}
                         </div>
                         <p className="text-[11px] text-slate-500 mt-0.5">Drill your exact skill gaps &amp; rubrics</p>
                       </div>
@@ -505,9 +523,11 @@ export function App() {
                       <div>
                         <div className="text-xs font-semibold text-slate-900 flex items-center gap-1.5">
                           <span>Offer &amp; ESOP Calculator</span>
-                          <span className="px-1.5 py-0.2 rounded-full bg-blue-50 text-blue-700 text-[10px] font-semibold">
-                            Pro
-                          </span>
+                          {hasCheckout && (
+                            <span className="px-1.5 py-0.2 rounded-full bg-blue-50 text-blue-700 text-[10px] font-semibold">
+                              Pro
+                            </span>
+                          )}
                         </div>
                         <p className="text-[11px] text-slate-500 mt-0.5">Compare cash vs equity + counter scripts</p>
                       </div>
@@ -544,12 +564,14 @@ export function App() {
               type="button"
               onClick={() => setIsPricingOpen(true)}
               className={`px-3.5 py-2 rounded-full text-xs font-semibold transition-all active:scale-[0.97] ${
-                isPro
-                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/80'
-                  : 'bg-slate-900 hover:bg-slate-800 text-white'
+                hasCheckout
+                  ? isPro
+                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/80'
+                    : 'bg-slate-900 hover:bg-slate-800 text-white'
+                  : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200/80'
               }`}
             >
-              {isPro ? 'Pro Active' : 'Get Pro'}
+              {hasCheckout ? (isPro ? 'Pro Active' : 'Get Pro') : 'Free Static Build'}
             </button>
 
             <button
@@ -603,9 +625,9 @@ export function App() {
                   { id: 'CHECK', label: 'Match CV' },
                   { id: 'FEED', label: `Live Jobs (${jobs.length.toLocaleString()})` },
                   { id: 'SAVED', label: `Saved (${savedEntries.length})` },
-                  { id: 'TAILOR', label: 'ATS Resume Tailor (Pro)' },
-                  { id: 'PREP', label: 'Interview Prep (Pro)' },
-                  { id: 'OFFERS', label: 'Offer & ESOP Calculator (Pro)' },
+                  { id: 'TAILOR', label: hasCheckout ? 'ATS Resume Tailor (Pro)' : 'ATS Resume Tailor' },
+                  { id: 'PREP', label: hasCheckout ? 'Interview Prep (Pro)' : 'Interview Prep' },
+                  { id: 'OFFERS', label: hasCheckout ? 'Offer & ESOP Calculator (Pro)' : 'Offer & ESOP Calculator' },
                   { id: 'INDEX', label: 'Hiring Trends Index' },
                   { id: 'FOUNDERS', label: 'For Founders' },
                 ] as { id: ActiveScreen; label: string }[]
@@ -630,6 +652,63 @@ export function App() {
 
       {/* MAIN CONTENT */}
       <main className="flex-1">
+        {sharedSnapshot && (
+          <div className="max-w-5xl mx-auto px-5 sm:px-8 pt-6 no-print">
+            <section
+              aria-label="Shared match snapshot"
+              className="rounded-2xl bg-white border border-blue-200 p-5 sm:p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4"
+            >
+              <div className="space-y-1.5 min-w-0">
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 font-semibold">
+                    Shared Match Card · {sharedSnapshot.editionNumber}
+                  </span>
+                  <span className="font-medium text-slate-600">{sharedSnapshot.role}</span>
+                  <span className="text-slate-400">· Anonymized (no personal info)</span>
+                </div>
+                <h2 className="font-editorial text-lg sm:text-xl font-bold text-slate-900 leading-snug">
+                  {sharedSnapshot.verdictHeadline}
+                </h2>
+                <p className="text-xs text-slate-600 tabular-nums">
+                  <strong className="text-emerald-700 font-semibold">{sharedSnapshot.strongFitCount} strong</strong> ·{' '}
+                  <strong className="text-blue-700 font-semibold">{sharedSnapshot.goodFitCount} good</strong> out of{' '}
+                  {sharedSnapshot.totalJobsScanned.toLocaleString()} scanned roles
+                  {sharedSnapshot.topMissingSkills.length > 0
+                    ? ` · Top gaps: ${sharedSnapshot.topMissingSkills.join(', ')}`
+                    : ''}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSharedSnapshot(null);
+                    if (window.location.hash.startsWith('#rc=')) {
+                      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+                    }
+                    setScreen('CHECK');
+                  }}
+                  className="px-3.5 py-2 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors"
+                >
+                  Check your own CV
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSharedSnapshot(null);
+                    if (window.location.hash.startsWith('#rc=')) {
+                      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+                    }
+                  }}
+                  aria-label="Dismiss shared snapshot"
+                  className="p-2 rounded-full border border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-slate-50"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </section>
+          </div>
+        )}
         {feedError ? (
           <div className="max-w-xl mx-auto px-6 py-24 text-center space-y-2">
             <h1 className="font-editorial text-2xl font-bold text-slate-900">Unable to load jobs</h1>
@@ -679,7 +758,7 @@ export function App() {
                 newSinceLastVisit={newSinceLastVisit}
                 savedIds={savedIds}
                 initialQuery={feedPresetQuery.q}
-                isPro={isPro}
+                isPro={effectiveIsPro}
                 onToggleSave={handleToggleSave}
                 onMarkPitched={handleMarkPitched}
                 onInspectMatch={(m, initialView = 'post') => {
@@ -699,7 +778,7 @@ export function App() {
                 candidate={candidate}
                 jobs={jobs}
                 selectedJobId={studioJobId ?? report?.matches[0]?.job.id ?? jobs[0]?.id ?? null}
-                isPro={isPro}
+                isPro={effectiveIsPro}
                 onSelectJobId={setStudioJobId}
                 onGoToCheck={() => setScreen('CHECK')}
                 onOpenPricing={() => setIsPricingOpen(true)}
@@ -711,7 +790,7 @@ export function App() {
                 candidate={candidate}
                 jobs={jobs}
                 selectedJobId={studioJobId ?? report?.matches[0]?.job.id ?? jobs[0]?.id ?? null}
-                isPro={isPro}
+                isPro={effectiveIsPro}
                 onSelectJobId={setStudioJobId}
                 onOpenPricing={() => setIsPricingOpen(true)}
               />
@@ -721,7 +800,7 @@ export function App() {
               <CompNegotiatorView
                 jobs={jobs}
                 candidateName={candidate?.name}
-                isPro={isPro}
+                isPro={effectiveIsPro}
                 onOpenPricing={() => setIsPricingOpen(true)}
               />
             )}
@@ -778,7 +857,7 @@ export function App() {
               onClick={() => setIsPricingOpen(true)}
               className="hover:text-slate-900 transition-colors"
             >
-              Pricing
+              {hasCheckout ? 'Pricing' : 'Free Build'}
             </button>
             <button
               type="button"
@@ -800,7 +879,7 @@ export function App() {
               rel="noopener noreferrer"
               className="hover:text-slate-900 transition-colors"
             >
-              Chrome Extension
+              Chrome Extension (Load Unpacked)
             </a>
             <button
               type="button"

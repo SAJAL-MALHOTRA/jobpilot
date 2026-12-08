@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import type { RealJob } from '../types';
+import { isCheckoutConfigured } from '../lib/platformClient';
 import {
   DEFAULT_FX_RATE,
   DEFAULT_PRIVATE_MULTIPLIERS,
@@ -538,7 +539,7 @@ export const CompNegotiatorView: React.FC<CompNegotiatorViewProps> = ({
               </span>
               {isPro ? (
                 <span className="inline-flex items-center px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200/70 text-emerald-700 text-xs font-medium">
-                  Pro active
+                  {isCheckoutConfigured() ? 'Pro active' : 'Unlocked · Free static build'}
                 </span>
               ) : (
                 <button
