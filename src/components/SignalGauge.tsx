@@ -1,7 +1,7 @@
-// Spec-Sheet / Terminal Composite Readiness Gauge with animated arc & tabular counter.
+// Clean Apple / Stripe Circular Fit Score Ring with smooth spring motion on pure white.
 
-import React, { useEffect, useState } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
+import React from 'react';
+import { motion } from 'motion/react';
 import { EASE_EXPO } from '../lib/motionTokens';
 
 export interface SignalAxis {
@@ -24,111 +24,83 @@ export const SignalGauge: React.FC<SignalGaugeProps> = ({
   axes,
 }) => {
   const clamped = Math.max(0, Math.min(100, Math.round(score)));
-  const prefersReduced = useReducedMotion();
-  const [animatedScore, setAnimatedScore] = useState(clamped);
-
-  useEffect(() => {
-    if (prefersReduced) return;
-    let raf = 0;
-    const duration = 680;
-    const start = performance.now();
-    const step = (now: number) => {
-      const t = Math.min(1, (now - start) / duration);
-      const eased = t === 1 ? 1 : 1 - Math.pow(2, -10 * t);
-      setAnimatedScore(Math.round(clamped * eased));
-      if (t < 1) raf = requestAnimationFrame(step);
-    };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
-  }, [clamped, prefersReduced]);
-
-  const r = 52;
+  const r = 56;
   const circumference = 2 * Math.PI * r;
   const strokeDashoffset = circumference - (clamped / 100) * circumference;
 
-  const ringStrokeVar =
-    clamped >= 70 ? 'var(--ok-ink)' : clamped >= 45 ? 'var(--cobalt)' : 'var(--ink-secondary)';
+  const ringColor = clamped >= 70 ? '#059669' : clamped >= 45 ? '#2563EB' : '#64748B';
   const badgeClasses =
     clamped >= 70
-      ? 'bg-[var(--ok-bg)] text-[var(--ok-ink)] border-[var(--ok-border)]'
+      ? 'bg-emerald-50 text-emerald-700'
       : clamped >= 45
-        ? 'bg-[var(--cobalt-soft)] text-[var(--cobalt-ink)] border-[var(--cobalt-border)]'
-        : 'bg-[var(--bg-subtle)] text-[var(--ink-secondary)] border-[var(--rule-strong)]';
+        ? 'bg-blue-50 text-blue-700'
+        : 'bg-slate-100 text-slate-600';
 
   return (
-    <div className="card-clean p-5 sm:p-6 flex flex-col justify-between gap-5 h-full">
-      <div className="flex items-center justify-between gap-2 pb-3 border-b border-[var(--rule-hairline)]">
-        <span className="font-mono-data text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)]">
-          Composite readiness
-        </span>
-        <span className={`font-mono-data px-2 py-0.5 rounded border text-[11px] font-semibold ${badgeClasses}`}>
+    <div className="bg-slate-50/70 rounded-2xl border border-slate-200/80 p-6 flex flex-col justify-between gap-6 h-full">
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-semibold text-slate-500">Market Readiness</span>
+        <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${badgeClasses}`}>
           {label}
         </span>
       </div>
 
-      {/* Animated SVG ring + tabular counter */}
-      <div className="flex items-center gap-5 py-1">
-        <div className="relative w-28 h-28 shrink-0 flex items-center justify-center">
+      {/* Crisp Apple-style animated circular ring */}
+      <div className="flex flex-col items-center justify-center py-2">
+        <div className="relative w-36 h-36 flex items-center justify-center">
           <svg
-            className="w-28 h-28 -rotate-90"
-            viewBox="0 0 124 124"
+            className="w-36 h-36 -rotate-90"
+            viewBox="0 0 132 132"
             role="img"
-            aria-label={`Composite readiness ${clamped} out of 100`}
+            aria-label={`Market readiness ${clamped} out of 100`}
           >
             <circle
-              cx="62"
-              cy="62"
+              cx="66"
+              cy="66"
               r={r}
               fill="none"
-              stroke="var(--ring-track)"
-              strokeWidth="8"
+              stroke="#E2E8F0"
+              strokeWidth="10"
             />
             <motion.circle
-              cx="62"
-              cy="62"
+              cx="66"
+              cy="66"
               r={r}
               fill="none"
-              stroke={ringStrokeVar}
-              strokeWidth="8"
+              stroke={ringColor}
+              strokeWidth="10"
               strokeLinecap="round"
               strokeDasharray={circumference}
               initial={{ strokeDashoffset: circumference }}
               animate={{ strokeDashoffset }}
-              transition={{ duration: 0.72, ease: EASE_EXPO }}
+              transition={{ duration: 0.9, ease: EASE_EXPO }}
             />
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <span className="font-mono-data text-3xl font-bold text-[var(--ink-primary)] leading-none">
-              {prefersReduced ? clamped : animatedScore}
+            <span className="font-editorial text-4xl font-bold text-slate-900 leading-none tabular-nums">
+              {clamped}
             </span>
-            <span className="font-mono-data text-[10px] text-[var(--ink-muted)] mt-1">/ 100</span>
+            <span className="text-[11px] text-slate-400 font-medium mt-1">out of 100</span>
           </div>
-        </div>
-
-        <div className="space-y-1 text-xs text-[var(--ink-secondary)] leading-relaxed">
-          <p className="font-semibold text-[var(--ink-primary)]">Weighted standing across live openings</p>
-          <p>Combines strong &amp; good fit count, resume proof signals, stack depth, and direct-email roles.</p>
         </div>
       </div>
 
-      {/* 4 aligned tabular metric rows */}
-      <div className="grid grid-cols-2 gap-x-5 gap-y-3.5 pt-4 border-t border-[var(--rule-hairline)]">
+      {/* 4 Clean Animated Progress Bars (GPU scaleX, zero layout thrash) */}
+      <div className="grid grid-cols-2 gap-3.5 pt-4 border-t border-slate-200/80">
         {axes.map((ax, idx) => (
           <div key={ax.label} className="space-y-1.5">
             <div className="flex items-baseline justify-between gap-1 text-xs">
-              <span className="text-[var(--ink-secondary)] truncate">{ax.label}</span>
-              <span className="font-mono-data font-semibold text-[var(--ink-primary)] shrink-0">
-                {ax.readout}
-              </span>
+              <span className="text-slate-500 truncate">{ax.label}</span>
+              <span className="font-semibold text-slate-900 tabular-nums shrink-0">{ax.readout}</span>
             </div>
-            <div className="w-full h-1.5 rounded-sm bg-[var(--ring-track)] overflow-hidden">
+            <div className="w-full h-1.5 rounded-full bg-slate-200/80 overflow-hidden">
               <motion.div
-                className="h-full rounded-sm origin-left"
+                className="h-full rounded-full origin-left"
                 initial={{ scaleX: 0 }}
                 animate={{ scaleX: Math.max(0.06, Math.min(1, ax.value / 100)) }}
-                transition={{ duration: 0.5, delay: 0.06 + idx * 0.05, ease: EASE_EXPO }}
+                transition={{ duration: 0.65, delay: 0.1 + idx * 0.06, ease: EASE_EXPO }}
                 style={{
-                  backgroundColor: ax.value >= 70 ? 'var(--ok-ink)' : 'var(--cobalt)',
+                  backgroundColor: ax.value >= 70 ? '#059669' : '#2563EB',
                 }}
               />
             </div>

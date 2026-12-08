@@ -1,5 +1,5 @@
 import React from 'react';
-import type { CandidateResume, JobMatchResult, SavedJobEntry, SavedStatus } from '../types';
+import type { JobMatchResult, SavedJobEntry, SavedStatus } from '../types';
 import {
   Bookmark,
   ExternalLink,
@@ -12,7 +12,6 @@ import {
 } from 'lucide-react';
 
 interface SavedJobsViewProps {
-  candidate: CandidateResume | null;
   savedEntries: SavedJobEntry[];
   matchById: Map<string, JobMatchResult>;
   onUpdateStatus: (jobId: string, status: SavedStatus) => void;
@@ -36,7 +35,6 @@ const STATUS_OPTIONS: { value: SavedStatus; label: string }[] = [
 ];
 
 export const SavedJobsView: React.FC<SavedJobsViewProps> = ({
-  candidate,
   savedEntries,
   matchById,
   onUpdateStatus,
@@ -83,12 +81,12 @@ export const SavedJobsView: React.FC<SavedJobsViewProps> = ({
   const interviewingCount = activeRows.filter((r) => r.entry.status === 'interviewing').length;
 
   return (
-    <div className="max-w-[1200px] mx-auto px-5 sm:px-8 py-6 sm:py-8 space-y-6 animate-paper-reveal">
-      <div className="flex flex-wrap items-end justify-between gap-4 pb-4 border-b border-[var(--rule-hairline)]">
+    <div className="max-w-5xl mx-auto px-5 sm:px-8 py-8 sm:py-10 space-y-6 animate-paper-reveal">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1">
-          <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-[var(--ink-primary)]">Saved jobs</h1>
-          <p className="font-mono-data text-xs text-[var(--ink-muted)]">
-            {activeRows.length} saved · {pitchedCount} reached out · {interviewingCount} interviewing · stored locally in this browser
+          <h1 className="font-editorial text-3xl sm:text-4xl font-bold text-slate-900">Saved jobs</h1>
+          <p className="text-sm text-slate-500">
+            {activeRows.length} saved · {pitchedCount} reached out · {interviewingCount} interviewing
           </p>
         </div>
 
@@ -96,84 +94,60 @@ export const SavedJobsView: React.FC<SavedJobsViewProps> = ({
           <button
             type="button"
             onClick={handleExportCsv}
-            className="min-h-[38px] px-3.5 py-2 rounded-md border border-[var(--rule-strong)] bg-[var(--bg-surface)] hover:border-[var(--ink-primary)] text-[var(--ink-primary)] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+            className="px-4 py-2 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
           >
-            <Download className="w-3.5 h-3.5 text-[var(--ink-muted)]" aria-hidden="true" />
+            <Download className="w-3.5 h-3.5 text-slate-400" />
             <span>Export CSV</span>
           </button>
         )}
       </div>
 
       {activeRows.length === 0 ? (
-        <div className="card-clean py-14 px-6 text-center space-y-4">
-          <div className="w-10 h-10 rounded-md bg-[var(--cobalt-soft)] border border-[var(--cobalt-border)] text-[var(--cobalt-ink)] mx-auto flex items-center justify-center">
-            <Bookmark className="w-4 h-4" aria-hidden="true" />
+        <div className="py-16 text-center space-y-4 rounded-3xl border border-slate-200/80 bg-slate-50/50 px-6">
+          <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 mx-auto flex items-center justify-center">
+            <Bookmark className="w-5 h-5" />
           </div>
           <div className="space-y-1.5">
-            <div className="font-mono-data text-[11px] uppercase tracking-[0.06em] text-[var(--ink-muted)]">
-              0 roles tracked locally
-            </div>
-            <h2 className="font-editorial text-lg font-bold text-[var(--ink-primary)]">No saved jobs yet</h2>
-            <p className="text-sm text-[var(--ink-secondary)] max-w-md mx-auto leading-relaxed">
-              Save roles from your match report or the Jobs list to track outreach status, keep
-              private notes in this browser, and export a shortlist CSV.
+            <h2 className="font-editorial text-xl font-bold text-slate-900">No saved jobs yet</h2>
+            <p className="text-sm text-slate-500 max-w-md mx-auto leading-relaxed">
+              Bookmark your favorite startups from the live feed to tailor your CV, prep interview gaps, and track
+              follow-ups privately in your browser.
             </p>
           </div>
           <button
             type="button"
             onClick={onGoToFeed}
-            className="min-h-[42px] px-4 py-2 rounded-md bg-[var(--cobalt)] hover:bg-[var(--cobalt-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+            className="px-5 py-2.5 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
           >
-            <span>Browse jobs</span>
-            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Browse live jobs</span>
+            <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
       ) : (
-        <div className="card-clean divide-y divide-[var(--rule-hairline)] overflow-hidden">
+        <div className="space-y-3">
           {activeRows.map(({ entry, match }) => {
-            const { job, score, tier, tierLabel } = match;
+            const { job } = match;
             return (
-              <article key={job.id} className="p-5 space-y-3.5 bg-[var(--bg-surface)]">
-                <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-3">
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--ink-muted)]">
-                      <span className="font-semibold text-[var(--ink-primary)]">{job.company}</span>
-                      <span aria-hidden="true">·</span>
-                      <span className="font-mono-data text-[11px]">
-                        {job.sourceType === 'ats' ? job.source.replace(' ATS', '') : 'HN Direct'}
-                      </span>
-                      {candidate && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span
-                            className={`font-mono-data px-1.5 py-0.5 rounded text-[11px] font-semibold border leading-none ${
-                              tier === 'strong'
-                                ? 'bg-[var(--ok-bg)] text-[var(--ok-ink)] border-[var(--ok-border)]'
-                                : tier === 'good'
-                                  ? 'bg-[var(--cobalt-soft)] text-[var(--cobalt-ink)] border-[var(--cobalt-border)]'
-                                  : 'bg-[var(--bg-subtle)] text-[var(--ink-secondary)] border-[var(--rule-strong)]'
-                            }`}
-                          >
-                            {tierLabel} · {score}%
-                          </span>
-                        </>
-                      )}
-                    </div>
-
+              <div key={job.id} className="card-clean p-5 space-y-3.5">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                  <div className="min-w-0">
                     <button
                       type="button"
                       onClick={() => onInspectMatch(match, 'post')}
-                      className="text-left group block"
+                      className="text-left group"
                     >
-                      <h2 className="font-editorial text-base font-bold text-[var(--ink-primary)] group-hover:text-[var(--cobalt-ink)] transition-colors">
-                        {job.title}
-                      </h2>
+                      <span className="text-sm font-bold text-slate-900 group-hover:text-blue-600 transition-colors">
+                        {job.company}
+                      </span>
+                      <span className="text-slate-300 mx-2">·</span>
+                      <span className="text-sm text-slate-600">{job.title}</span>
                     </button>
-
-                    <div className="text-xs text-[var(--ink-secondary)] flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                    <div className="text-xs text-slate-500 mt-1 flex flex-wrap items-center gap-2">
                       {job.location && <span>{job.location}</span>}
                       {job.salary && (
-                        <span className="font-mono-data font-medium text-[var(--ink-primary)]">{job.salary}</span>
+                        <span className="font-semibold text-slate-900 bg-slate-100 px-2 py-0.5 rounded-full">
+                          {job.salary}
+                        </span>
                       )}
                     </div>
                   </div>
@@ -183,66 +157,62 @@ export const SavedJobsView: React.FC<SavedJobsViewProps> = ({
                       value={entry.status}
                       onChange={(e) => onUpdateStatus(job.id, e.target.value as SavedStatus)}
                       aria-label={`Status for ${job.company}`}
-                      className={`min-h-[36px] px-2.5 py-1.5 rounded-md border text-xs font-semibold outline-none cursor-pointer ${
+                      className={`px-3 py-1.5 rounded-xl border text-xs font-semibold outline-none cursor-pointer ${
                         entry.status === 'interviewing'
-                          ? 'bg-[var(--ok-bg)] border-[var(--ok-border)] text-[var(--ok-ink)]'
+                          ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
                           : entry.status === 'pitched'
-                            ? 'bg-[var(--cobalt-soft)] border-[var(--cobalt-border)] text-[var(--cobalt-ink)]'
-                            : 'bg-[var(--bg-surface)] border-[var(--rule-strong)] text-[var(--ink-primary)]'
+                            ? 'bg-blue-50 border-blue-200 text-blue-700'
+                            : 'bg-white border-slate-200 text-slate-700'
                       }`}
                     >
                       {STATUS_OPTIONS.map((opt) => (
-                        <option
-                          key={opt.value}
-                          value={opt.value}
-                          className="bg-[var(--bg-surface)] text-[var(--ink-primary)]"
-                        >
+                        <option key={opt.value} value={opt.value} className="bg-white text-slate-900">
                           {opt.label}
                         </option>
                       ))}
                     </select>
 
-                    <a
-                      href={job.link || job.sourceUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="min-h-[36px] px-3 py-1.5 rounded-md bg-[var(--cobalt)] hover:bg-[var(--cobalt-hover)] text-white text-xs font-semibold inline-flex items-center gap-1 transition-colors"
-                    >
-                      <span>Apply</span>
-                      <ExternalLink className="w-3 h-3" aria-hidden="true" />
-                    </a>
-
                     <button
                       type="button"
                       onClick={() => onOpenTailorForJob(job.id)}
-                      className="min-h-[36px] px-2.5 py-1.5 rounded-md border border-[var(--rule-hairline)] bg-[var(--bg-recessed)] hover:bg-[var(--bg-surface)] hover:border-[var(--rule-strong)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] text-xs font-medium inline-flex items-center gap-1 transition-colors"
+                      className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium inline-flex items-center gap-1 transition-colors"
                     >
-                      <SlidersHorizontal className="w-3 h-3 text-[var(--ink-muted)]" aria-hidden="true" />
-                      <span>Tailor</span>
+                      <SlidersHorizontal className="w-3 h-3 text-slate-400" />
+                      <span>Tailor CV</span>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => onOpenPrepForJob(job.id)}
-                      className="min-h-[36px] px-2.5 py-1.5 rounded-md border border-[var(--rule-hairline)] bg-[var(--bg-recessed)] hover:bg-[var(--bg-surface)] hover:border-[var(--rule-strong)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] text-xs font-medium inline-flex items-center gap-1 transition-colors"
+                      className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium inline-flex items-center gap-1 transition-colors"
                     >
-                      <BookOpen className="w-3 h-3 text-[var(--ink-muted)]" aria-hidden="true" />
+                      <BookOpen className="w-3 h-3 text-slate-400" />
                       <span>Prep</span>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => onInspectMatch(match, 'pitch')}
-                      className="min-h-[36px] px-2.5 py-1.5 rounded-md border border-[var(--rule-hairline)] bg-[var(--bg-recessed)] hover:bg-[var(--bg-surface)] hover:border-[var(--rule-strong)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] text-xs font-medium inline-flex items-center gap-1 transition-colors"
+                      className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1 transition-colors"
                     >
-                      <Send className="w-3 h-3 text-[var(--ink-muted)]" aria-hidden="true" />
-                      <span>Note</span>
+                      <Send className="w-3 h-3" />
+                      <span>Pitch</span>
                     </button>
+
+                    <a
+                      href={job.sourceUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="p-1.5 rounded-xl border border-slate-200 bg-white text-slate-400 hover:text-slate-700 hover:bg-slate-50"
+                      title="Open original posting"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
 
                     <button
                       type="button"
                       onClick={() => onRemoveSaved(job.id)}
-                      className="min-h-[36px] w-9 rounded-md border border-[var(--rule-hairline)] bg-[var(--bg-surface)] text-[var(--ink-muted)] hover:text-[var(--danger-ink)] hover:border-[var(--danger-border)] inline-flex items-center justify-center transition-colors"
+                      className="p-1.5 rounded-xl border border-slate-200 bg-white text-slate-400 hover:text-rose-600 hover:border-rose-200"
                       title="Remove from saved"
                       aria-label={`Remove ${job.company}`}
                     >
@@ -255,11 +225,10 @@ export const SavedJobsView: React.FC<SavedJobsViewProps> = ({
                   type="text"
                   value={entry.notes}
                   onChange={(e) => onUpdateNotes(job.id, e.target.value)}
-                  placeholder="Add a note (e.g. emailed hiring manager, follow up Friday)…"
-                  aria-label={`Notes for ${job.company}`}
-                  className="w-full px-3 py-2 rounded-md bg-[var(--bg-recessed)] border border-[var(--rule-hairline)] focus:bg-[var(--bg-surface)] focus:border-[var(--cobalt)] text-xs text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] outline-none transition-colors"
+                  placeholder="Add a note (e.g. emailed CTO, follow up Friday)…"
+                  className="w-full px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200/70 focus:bg-white focus:border-blue-500 text-xs text-slate-900 placeholder-slate-400 outline-none transition-colors"
                 />
-              </article>
+              </div>
             );
           })}
         </div>

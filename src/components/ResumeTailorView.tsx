@@ -302,80 +302,65 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
   // =========================================================================
   if (!candidate) {
     return (
-      <div className="max-w-[1200px] mx-auto px-5 sm:px-8 py-6 sm:py-8 space-y-6 animate-paper-reveal">
-        <div className="pb-4 border-b border-[var(--rule-hairline)] flex flex-wrap items-end justify-between gap-4">
-          <div className="space-y-1">
-            <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-[var(--ink-primary)]">
+      <div className="max-w-4xl mx-auto px-4 sm:px-8 py-12 sm:py-16 animate-paper-reveal">
+        <div className="bg-white border border-slate-200/80 rounded-2xl shadow-sm overflow-hidden">
+          <div className="bg-slate-50/70 border-b border-slate-200/80 px-6 sm:px-8 py-4 flex flex-wrap items-center justify-between gap-3">
+            <span className="inline-flex items-center px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-medium">
               ATS Resume Tailor
-            </h1>
-            <p className="font-mono-data text-xs text-[var(--ink-muted)]">
-              0 fabrication · local browser tailoring · clean single-column PDF export
-            </p>
-          </div>
-        </div>
-
-        <div className="card-clean overflow-hidden">
-          <div className="px-5 sm:px-6 py-3 border-b border-[var(--rule-hairline)] bg-[var(--bg-recessed)] flex flex-wrap items-center justify-between gap-2">
-            <span className="font-mono-data text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-primary)]">
-              Resume required
             </span>
-            <span className="font-mono-data text-[11px] text-[var(--ink-muted)]">
-              No signup · PDF stays in this tab
+            <span className="inline-flex items-center px-3 py-1 rounded-full bg-slate-100 text-slate-600 text-xs font-medium">
+              Upload a resume to begin
             </span>
           </div>
 
-          <div className="p-6 sm:p-8 space-y-6">
-            <div className="max-w-2xl space-y-2">
-              <h2 className="font-editorial text-xl sm:text-2xl font-bold text-[var(--ink-primary)] leading-snug">
-                Load your resume first to tailor it for a live role.
-              </h2>
-              <p className="text-sm text-[var(--ink-secondary)] leading-relaxed">
-                ATS Resume Tailor reads your resume locally, lists missing keywords from any live
-                listing so you can confirm only what you have actually shipped with, promotes
-                matching bullets first, and prints a clean single-column PDF.
+          <div className="p-6 sm:p-10 space-y-8">
+            <div className="max-w-2xl space-y-3">
+              <h1 className="font-editorial text-3xl sm:text-4xl font-bold text-slate-900 leading-tight tracking-tight">
+                Upload your resume first to tailor it for a specific role.
+              </h1>
+              <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+                ATS Resume Tailor reads your real experience locally in this browser tab, highlights
+                missing keywords from any live role so you can confirm what you&apos;ve actually
+                used, surfaces your most relevant bullets first, and prints a clean single-column PDF.
               </p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 border border-[var(--rule-hairline)] rounded-md divide-y sm:divide-y-0 sm:divide-x divide-[var(--rule-hairline)] bg-[var(--bg-recessed)]">
-              <div className="p-4 space-y-1">
-                <div className="font-mono-data text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--cobalt-ink)]">
-                  01 · Fact-checked
-                </div>
-                <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
-                  Missing skills stay excluded unless you explicitly confirm you have used them.
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="bg-slate-50/70 border border-slate-200/80 rounded-2xl p-5 space-y-1.5">
+                <div className="text-xs font-semibold text-blue-600">Honest &amp; fact-checked</div>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Zero fabrication. Missing job skills stay excluded unless you explicitly confirm
+                  you&apos;ve shipped with them.
                 </p>
               </div>
-              <div className="p-4 space-y-1">
-                <div className="font-mono-data text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--ink-primary)]">
-                  02 · Side-by-side diff
-                </div>
-                <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
-                  Inspect every confirmed keyword and reordered bullet before exporting.
+              <div className="bg-slate-50/70 border border-slate-200/80 rounded-2xl p-5 space-y-1.5">
+                <div className="text-xs font-semibold text-slate-900">Clear change preview</div>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Inspect every confirmed keyword and promoted experience bullet side by side before
+                  you export.
                 </p>
               </div>
-              <div className="p-4 space-y-1">
-                <div className="font-mono-data text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--ok-ink)]">
-                  03 · Clean ATS PDF
-                </div>
-                <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
-                  Single-column Print-to-PDF, Markdown, and plaintext built for Greenhouse, Ashby,
-                  and Lever.
+              <div className="bg-slate-50/70 border border-slate-200/80 rounded-2xl p-5 space-y-1.5">
+                <div className="text-xs font-semibold text-emerald-700">Clean ATS PDF</div>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  One-click single-column Print-to-PDF, Markdown, and plaintext built for
+                  Greenhouse, Ashby, and Lever.
                 </p>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-4 pt-1">
+            <div className="flex flex-wrap items-center gap-4">
               <button
                 type="button"
                 onClick={onGoToCheck}
-                className="min-h-[44px] px-5 py-2.5 rounded-md bg-[var(--cobalt)] hover:bg-[var(--cobalt-hover)] text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer"
+                className="px-6 py-3 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium shadow-xs inline-flex items-center gap-2 transition-colors cursor-pointer"
               >
-                <span>Choose resume in Match</span>
-                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                <span>Upload PDF in Reality Check</span>
+                <ArrowRight className="w-4 h-4" />
               </button>
-              <span className="font-mono-data text-xs text-[var(--ink-muted)] inline-flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 text-[var(--ok-ink)]" aria-hidden="true" />
-                <span>Parsed locally · 0 bytes uploaded</span>
+              <span className="text-xs text-slate-500 inline-flex items-center gap-1.5">
+                <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                <span>100% in-browser · Your PDF is never uploaded</span>
               </span>
             </div>
           </div>
@@ -389,16 +374,16 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
   // =========================================================================
   if (!activeJob || !analysis) {
     return (
-      <div className="max-w-[1200px] mx-auto px-5 sm:px-8 py-12 animate-paper-reveal">
-        <div className="card-clean max-w-xl mx-auto p-6 sm:p-8 text-center space-y-3">
-          <div className="font-mono-data text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--cobalt-ink)]">
+      <div className="max-w-3xl mx-auto px-4 sm:px-8 py-16 animate-paper-reveal">
+        <div className="bg-white border border-slate-200/80 rounded-2xl shadow-xs p-8 sm:p-10 text-center space-y-3">
+          <span className="inline-flex items-center px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-medium">
             ATS Resume Tailor
-          </div>
-          <p className="font-editorial text-xl font-bold text-[var(--ink-primary)]">
+          </span>
+          <p className="font-editorial text-2xl font-bold text-slate-900">
             No live roles loaded yet.
           </p>
-          <p className="text-sm text-[var(--ink-secondary)]">
-            Return to Match or refresh the startup feed to pick a role to tailor against.
+          <p className="text-sm text-slate-600">
+            Return to Reality Check or refresh the live startup feed to pick a role.
           </p>
         </div>
       </div>

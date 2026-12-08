@@ -3,53 +3,38 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#F8F7F4" />
+    <meta name="theme-color" content="#FFFFFF" />
 
-    <title>JobPilot — Private Resume Matching for Live Startup Roles</title>
+    <title>JobPilot — Upload your CV, find startups that actually fit</title>
     <meta
       name="description"
-      content="Match your PDF resume locally in your browser against live startup roles across verified ATS boards and Hacker News. No signup. Your PDF never uploads."
+      content="Upload your PDF resume privately in your browser to see your best matches across ~1,000 real startup jobs, tailor your ATS resume, prep interview gaps, and compare offers."
     />
 
     <!-- Open Graph -->
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="JobPilot — Private Resume Matching for Live Startup Roles" />
+    <meta property="og:title" content="JobPilot — Find startup jobs that actually fit your resume" />
     <meta
       property="og:description"
-      content="No signup. Your PDF never uploads. Compare your real resume against live startup jobs from verified ATS boards and Hacker News."
+      content="Private in-browser resume matching across ~1,000 real startup openings, ATS resume tailoring, gap interview prep, and offer comparison."
     />
 
     <!-- Twitter / X -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="JobPilot — Private Resume Matching for Live Startup Roles" />
+    <meta name="twitter:title" content="JobPilot — Find startup jobs that actually fit" />
     <meta
       name="twitter:description"
-      content="No signup. Your PDF never uploads. See real startup matches, missing required skills, and direct board links."
+      content="Drop your PDF resume locally. See your real startup matches, missing skills, ATS tailor, and interview prep in seconds."
     />
 
-    <!-- Prevent theme flash before first paint -->
-    <script>
-      (function () {
-        try {
-          var saved = localStorage.getItem('jobpilot_v3_theme');
-          var dark = saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches);
-          if (dark) {
-            document.documentElement.classList.add('dark');
-            var m = document.querySelector('meta[name="theme-color"]');
-            if (m) m.setAttribute('content', '#0B0D11');
-          }
-        } catch (e) {}
-      })();
-    </script>
-
-    <!-- Clean App Icon -->
+    <!-- Clean Modern Blue App Icon -->
     <link
       rel="icon"
       type="image/svg+xml"
-      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%231D4ED8'/><text x='16' y='22' text-anchor='middle' font-family='system-ui,sans-serif' font-weight='700' font-size='18' fill='%23FFFFFF'>J</text></svg>"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%232563EB'/><text x='16' y='22' text-anchor='middle' font-family='system-ui,sans-serif' font-weight='700' font-size='18' fill='%23FFFFFF'>J</text></svg>"
     />
 
-    <!-- Display, UI & Monospace Typography -->
+    <!-- Crisp Modern Typography: Plus Jakarta Sans, Inter, JetBrains Mono -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -57,7 +42,7 @@
       rel="stylesheet"
     />
   </head>
-  <body class="antialiased">
+  <body class="bg-white text-slate-900 antialiased selection:bg-blue-600/15 selection:text-blue-700">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
