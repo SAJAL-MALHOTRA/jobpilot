@@ -64,8 +64,7 @@ export async function extractTextFromFile(file: File): Promise<FileExtractResult
     const lines: string[] = [];
     let currentLine = '';
     let lastY: number | null = null;
-    let lastRightX: number | null = null;
-    let lineFlaggedGap = false;
+    const rowSpans = new Map<number, Array<{ x: number; right: number }>>();
 
     for (const rawItem of content.items) {
       const item = rawItem as PdfTextItemLike;
@@ -74,31 +73,42 @@ export async function extractTextFromFile(file: File): Promise<FileExtractResult
 
       const x = Array.isArray(item.transform) ? (item.transform[4] ?? null) : null;
       const y = Array.isArray(item.transform) ? Math.round(item.transform[5] ?? 0) : null;
-      const width = typeof item.width === 'number' ? item.width : str.length * 4.5;
+      const width = typeof item.width === 'number' && item.width > 0 ? item.width : str.length * 4.5;
+
+      if (str.trim().length > 1 && x !== null && y !== null) {
+        const yBucket = Math.round(y / 4) * 4;
+        const arr = rowSpans.get(yBucket) ?? [];
+        arr.push({ x, right: x + width });
+        rowSpans.set(yBucket, arr);
+      }
 
       if (lastY !== null && y !== null && Math.abs(y - lastY) > 3) {
         if (currentLine.trim()) lines.push(currentLine.trim());
         currentLine = str;
-        lineFlaggedGap = false;
       } else {
-        if (!lineFlaggedGap && lastRightX !== null && x !== null && Math.abs(x - lastRightX) > 65 && str.trim().length > 1) {
-          wideGapLines += 1;
-          lineFlaggedGap = true;
-        }
         currentLine += (currentLine && !currentLine.endsWith(' ') && !str.startsWith(' ') ? ' ' : '') + str;
       }
       if (item.hasEOL) {
         if (currentLine.trim()) lines.push(currentLine.trim());
         currentLine = '';
         lastY = null;
-        lastRightX = null;
-        lineFlaggedGap = false;
       } else {
         lastY = y;
-        lastRightX = x !== null ? x + width : null;
       }
     }
     if (currentLine.trim()) lines.push(currentLine.trim());
+
+    for (const spans of rowSpans.values()) {
+      if (spans.length < 2) continue;
+      spans.sort((a, b) => a.x - b.x);
+      for (let i = 1; i < spans.length; i += 1) {
+        if (spans[i].x - spans[i - 1].right > 45) {
+          wideGapLines += 1;
+          break;
+        }
+      }
+    }
+
     pageTexts.push(lines.join('\n'));
   }
 

@@ -136,13 +136,13 @@ function detectYearsOfExperience(raw: string): number | null {
   const lines = raw.split('\n');
   const workLines: string[] = [];
   let inEducation = false;
-  const eduStartRe = /^\s*(?:education|academic(?:s|\s+background)?|qualifications?)\b/i;
+  const eduStartRe = /^\s*(?:education|academic(?:s|\s+background)?|qualifications?)\s*:?\s*$/i;
   const otherSectionRe = /^\s*(?:experience|work\s+history|employment|projects?|skills?|technical\s+skills?|summary|publications?|awards?)\b/i;
   const degreeLineRe = /\b(b\.?tech|b\.?e\.?|b\.?s\.?c?|m\.?tech|m\.?s\.?c?|mba|ph\.?d|bachelor|master|university|college|institute\s+of|iit\b|nit\b|iiit\b|graduated|cgpa|gpa)\b/i;
 
   for (const line of lines) {
     const trimmed = line.trim();
-    if (eduStartRe.test(trimmed) && trimmed.length < 48) {
+    if (eduStartRe.test(trimmed)) {
       inEducation = true;
       continue;
     }
@@ -150,7 +150,14 @@ function detectYearsOfExperience(raw: string): number | null {
       inEducation = false;
     }
     if (inEducation) continue;
-    if (degreeLineRe.test(trimmed)) continue;
+    // If a degree line is interleaved with work experience on the same row, strip only the degree clause rather than dropping the whole row
+    if (degreeLineRe.test(trimmed)) {
+      const cleanedLine = trimmed.replace(/[^|•;]*(?:b\.?tech|b\.?e\.?|b\.?s\.?c?|m\.?tech|m\.?s\.?c?|mba|ph\.?d|bachelor|master|university|college|institute\s+of|iit\b|nit\b|iiit\b|graduated)[^|•;]*\(?20\d{2}\s*[-–]\s*20\d{2}\)?/gi, '');
+      if (cleanedLine.trim() && cleanedLine.trim() !== trimmed) {
+        workLines.push(cleanedLine);
+      }
+      continue;
+    }
     workLines.push(line);
   }
 
@@ -208,7 +215,7 @@ export function buildCandidateResume(raw: string, sourceLabel: string): Candidat
       !candidateLine.includes('http') &&
       !/resume|curriculum|vitae/i.test(candidateLine)
     ) {
-      const cleanedName = candidateLine.replace(/[^\p{L}.\-\s]/gu, '').trim();
+      const cleanedName = candidateLine.replace(/[^\p{L}\p{M}.\-\s]/gu, '').trim();
       if (cleanedName.length >= 2) name = cleanedName;
     }
   }
