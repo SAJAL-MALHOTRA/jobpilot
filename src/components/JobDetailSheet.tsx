@@ -1,9 +1,19 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import { toast } from 'sonner';
 import type { CandidateResume, JobMatchResult } from '../types';
 import { buildHonestPitch } from '../lib/pitchBuilder';
 import { trackEvent } from '../lib/analytics';
 import { MatchBreakdown } from './MatchBreakdown';
-import { Button, Chip, Tabs } from './ui';
+import {
+  Button,
+  Chip,
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetDescription,
+  SheetTitle,
+  Tabs,
+} from './ui';
 import {
   X,
   ExternalLink,
@@ -84,15 +94,6 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
   const [pitchBody, setPitchBody] = useState(initialDraft.body);
   const [copied, setCopied] = useState<'pitch' | 'email' | null>(null);
 
-  useEffect(() => {
-    if (!match) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [match, onClose]);
-
   if (!match) return null;
 
   const { job } = match;
@@ -105,6 +106,7 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
     setCopied('pitch');
     trackEvent('pitch_copied', { sourceType: job.sourceType ?? 'hn' });
     onMarkPitched?.(job.id);
+    toast.success('Outreach draft copied & marked reached out');
     setTimeout(() => setCopied(null), 2000);
   };
 
@@ -112,28 +114,13 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
     if (!job.contactEmail) return;
     await navigator.clipboard.writeText(job.contactEmail);
     setCopied('email');
+    toast.success(`Copied ${job.contactEmail}`);
     setTimeout(() => setCopied(null), 2000);
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end no-print">
-      <div
-        onClick={onClose}
-        className="fixed inset-0 jp-modal-backdrop"
-        aria-hidden="true"
-      />
-
-      <aside
-        role="dialog"
-        aria-modal="true"
-        aria-label={`${job.company} — ${job.title}`}
-        className="relative z-10 w-full max-w-2xl h-full flex flex-col border-l animate-sheet-in"
-        style={{
-          backgroundColor: 'var(--bg-surface)',
-          borderColor: 'var(--border-default)',
-          boxShadow: 'var(--shadow-overlay)',
-        }}
-      >
+    <Sheet open={Boolean(match)} onOpenChange={(open) => !open && onClose()}>
+      <SheetContent side="right">
         {/* Top Sheet Bar */}
         <div
           className="px-5 sm:px-7 py-3.5 border-b flex items-center justify-between gap-4"
@@ -144,9 +131,11 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
             {job.ycBacked && <Chip variant="warn">YC</Chip>}
             {job.remote && <Chip>Remote</Chip>}
           </div>
-          <Button variant="ghost" size="sm" onClick={onClose} className="!px-2" aria-label="Close detail sheet">
-            <X className="w-4 h-4" />
-          </Button>
+          <SheetClose asChild>
+            <Button variant="ghost" size="sm" className="!px-2" aria-label="Close detail sheet">
+              <X className="w-4 h-4" />
+            </Button>
+          </SheetClose>
         </div>
 
         {/* Scrollable Content */}
@@ -157,12 +146,15 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
               <div className="font-mono-data text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
                 {job.company}
               </div>
-              <h2
+              <SheetTitle
                 className="font-editorial text-xl sm:text-2xl font-bold leading-snug"
                 style={{ color: 'var(--text-primary)' }}
               >
                 {job.title}
-              </h2>
+              </SheetTitle>
+              <SheetDescription className="sr-only">
+                {job.company} job details and direct outreach draft
+              </SheetDescription>
             </div>
 
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs" style={{ color: 'var(--text-muted)' }}>
@@ -179,18 +171,15 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
               </span>
             </div>
 
-            {/* Primary Actions — Apply & Save clearly prioritized */}
+            {/* Primary Actions via Radix Slot (Button asChild) */}
             <div className="flex flex-wrap items-center gap-2 pt-1">
               {job.link && (
-                <a
-                  href={job.link}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="jp-btn jp-btn-primary jp-btn-sm"
-                >
-                  <span>Apply / Careers</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
+                <Button variant="primary" size="sm" asChild>
+                  <a href={job.link} target="_blank" rel="noopener noreferrer">
+                    <span>Apply / Careers</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                </Button>
               )}
 
               <Button
@@ -202,15 +191,12 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
                 <span>{isSaved ? 'Saved' : 'Save'}</span>
               </Button>
 
-              <a
-                href={job.sourceUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="jp-btn jp-btn-ghost jp-btn-sm"
-              >
-                <span>{job.sourceType === 'ats' ? `Source: ${job.source}` : 'Source on HN'}</span>
-                <ExternalLink className="w-3.5 h-3.5" />
-              </a>
+              <Button variant="ghost" size="sm" asChild>
+                <a href={job.sourceUrl} target="_blank" rel="noopener noreferrer">
+                  <span>{job.sourceType === 'ats' ? `Source: ${job.source}` : 'Source on HN'}</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              </Button>
             </div>
           </div>
 
@@ -240,7 +226,7 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
             </div>
           )}
 
-          {/* View Switcher */}
+          {/* Radix WAI-ARIA Tabs */}
           <Tabs
             ariaLabel="Posting or pitch draft"
             value={view}
@@ -290,20 +276,18 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
                 </Button>
 
                 {mailtoHref && (
-                  <a
-                    href={mailtoHref}
-                    onClick={() => onMarkPitched?.(job.id)}
-                    className="jp-btn jp-btn-secondary jp-btn-sm"
-                  >
-                    <Mail className="w-3.5 h-3.5" />
-                    <span>Open in Mail ({job.contactEmail})</span>
-                  </a>
+                  <Button variant="secondary" size="sm" asChild>
+                    <a href={mailtoHref} onClick={() => onMarkPitched?.(job.id)}>
+                      <Mail className="w-3.5 h-3.5" />
+                      <span>Open in Mail ({job.contactEmail})</span>
+                    </a>
+                  </Button>
                 )}
               </div>
             </div>
           )}
         </div>
-      </aside>
-    </div>
+      </SheetContent>
+    </Sheet>
   );
 };

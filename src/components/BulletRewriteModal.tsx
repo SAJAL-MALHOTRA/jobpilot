@@ -1,5 +1,16 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
+import { toast } from 'sonner';
 import type { CandidateResume } from '../types';
+import {
+  Badge,
+  Button,
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  Tabs,
+} from './ui';
 import {
   AlertTriangle,
   Check,
@@ -198,14 +209,6 @@ const BulletRewriteWorkbench: React.FC<WorkbenchInnerProps> = ({
   const [selectedTechs, setSelectedTechs] = useState<string[]>([]);
   const [copied, setCopied] = useState<boolean>(false);
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
-
   const handleSelectExtracted = (index: number) => {
     setSelectedIndex(index);
     setActionText(extractedBullets[index] ?? '');
@@ -236,371 +239,353 @@ const BulletRewriteWorkbench: React.FC<WorkbenchInnerProps> = ({
     try {
       await navigator.clipboard.writeText(assembledBullet);
       setCopied(true);
+      toast.success('Rewritten X-Y-Z bullet copied');
       window.setTimeout(() => setCopied(false), 2200);
     } catch {
-      // Clipboard blocked in non-secure context
+      toast.error('Clipboard unavailable in this browser');
     }
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center jp-modal-backdrop p-4 sm:p-6 overflow-y-auto"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="bullet-workbench-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="w-full max-w-3xl my-auto rounded-3xl bg-white border border-slate-200/80 shadow-2xl overflow-hidden animate-paper-reveal">
-        {/* Modal Header */}
-        <div className="px-6 sm:px-8 py-6 bg-white border-b border-slate-200/80 flex items-start justify-between gap-4">
-          <div className="space-y-2">
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-medium">
-              <FileEdit className="w-3.5 h-3.5" />
-              <span>Fact-locked X-Y-Z bullet workbench</span>
-            </div>
-            <h2
-              id="bullet-workbench-title"
-              className="text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900 leading-tight"
-            >
-              Rewrite one resume bullet with zero fluff.
-            </h2>
-            <p className="text-sm text-slate-500 leading-relaxed">
-              We never invent metrics or embellish titles. Answer two factual questions to assemble a founder-readable
-              Google X-Y-Z line.
-            </p>
-          </div>
+    <>
+      {/* Modal Header */}
+      <div
+        className="px-6 py-5 border-b flex items-start justify-between gap-4"
+        style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-surface)' }}
+      >
+        <div className="space-y-1.5 min-w-0">
+          <Badge variant="accent">
+            <FileEdit className="w-3 h-3" />
+            <span>Fact-locked X-Y-Z bullet workbench</span>
+          </Badge>
+          <DialogTitle className="text-xl sm:text-2xl">
+            Rewrite one resume bullet with zero fluff.
+          </DialogTitle>
+          <DialogDescription>
+            We never invent metrics or embellish titles. Answer two factual questions to assemble a founder-readable
+            Google X-Y-Z line.
+          </DialogDescription>
+        </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-2 rounded-xl border border-slate-200 bg-white text-slate-400 hover:text-slate-700 hover:bg-slate-50 transition-colors shrink-0"
+        <DialogClose asChild>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="shrink-0"
             aria-label="Close bullet workbench"
           >
             <X className="w-4 h-4" />
-          </button>
-        </div>
+          </Button>
+        </DialogClose>
+      </div>
 
-        {/* Scrollable Body */}
-        <div className="p-6 sm:p-8 space-y-6 max-h-[78vh] overflow-y-auto bg-white">
-          {/* Step 0: Pick or paste an existing bullet */}
-          <section className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900">
-                <span className="inline-flex items-center justify-center px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-xs font-semibold">
-                  X
-                </span>
-                <span>What you built or owned</span>
-              </span>
+      {/* Scrollable Body */}
+      <div
+        className="p-6 space-y-6 max-h-[76vh] overflow-y-auto"
+        style={{ backgroundColor: 'var(--bg-surface)' }}
+      >
+        {/* Step 0: Pick or paste an existing bullet */}
+        <section className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span
+              className="inline-flex items-center gap-2 text-sm font-semibold"
+              style={{ color: 'var(--text-primary)' }}
+            >
+              <Badge variant="accent">X</Badge>
+              <span>What you built or owned</span>
+            </span>
 
-              <div className="inline-flex rounded-xl bg-slate-100 p-1 text-xs">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSourceMode('pick');
-                    if (extractedBullets[selectedIndex]) {
-                      setActionText(extractedBullets[selectedIndex]);
+            {extractedBullets.length > 0 ? (
+              <Tabs
+                ariaLabel="Bullet source mode"
+                value={sourceMode}
+                onChange={(val) => {
+                  setSourceMode(val);
+                  if (val === 'pick' && extractedBullets[selectedIndex]) {
+                    setActionText(extractedBullets[selectedIndex]);
+                  }
+                }}
+                options={[
+                  { id: 'pick', label: 'From your CV', count: extractedBullets.length },
+                  { id: 'paste', label: 'Paste any bullet' },
+                ]}
+              />
+            ) : (
+              <Badge variant="neutral">Paste any bullet</Badge>
+            )}
+          </div>
+
+          {sourceMode === 'pick' && extractedBullets.length > 0 && (
+            <div className="grid grid-cols-1 gap-2 max-h-40 overflow-y-auto pr-1">
+              {extractedBullets.map((line, idx) => {
+                const active = idx === selectedIndex && actionText === line;
+                return (
+                  <button
+                    key={`${idx}-${line.slice(0, 24)}`}
+                    type="button"
+                    onClick={() => handleSelectExtracted(idx)}
+                    className="text-left px-3.5 py-2.5 rounded-md border text-xs leading-relaxed transition-colors"
+                    style={
+                      active
+                        ? {
+                            borderColor: 'var(--accent)',
+                            backgroundColor: 'var(--accent-soft)',
+                            color: 'var(--text-primary)',
+                            fontWeight: 500,
+                          }
+                        : {
+                            borderColor: 'var(--border-subtle)',
+                            backgroundColor: 'var(--bg-recessed)',
+                            color: 'var(--text-secondary)',
+                          }
                     }
-                  }}
-                  disabled={extractedBullets.length === 0}
-                  className={`px-3 py-1 rounded-lg font-medium transition-all ${
-                    sourceMode === 'pick'
-                      ? 'bg-white text-slate-900 shadow-sm'
-                      : 'text-slate-500 hover:text-slate-800 disabled:opacity-40'
-                  }`}
-                >
-                  From your CV ({extractedBullets.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSourceMode('paste')}
-                  className={`px-3 py-1 rounded-lg font-medium transition-all ${
-                    sourceMode === 'paste'
-                      ? 'bg-white text-slate-900 shadow-sm'
-                      : 'text-slate-500 hover:text-slate-800'
-                  }`}
-                >
-                  Paste any bullet
-                </button>
-              </div>
+                  >
+                    {line}
+                  </button>
+                );
+              })}
             </div>
+          )}
 
-            {sourceMode === 'pick' && extractedBullets.length > 0 && (
-              <div className="grid grid-cols-1 gap-2 max-h-40 overflow-y-auto pr-1">
-                {extractedBullets.map((line, idx) => {
-                  const active = idx === selectedIndex && actionText === line;
-                  return (
-                    <button
-                      key={`${idx}-${line.slice(0, 24)}`}
-                      type="button"
-                      onClick={() => handleSelectExtracted(idx)}
-                      className={`text-left px-3.5 py-2.5 rounded-xl border text-xs leading-relaxed transition-all ${
-                        active
-                          ? 'border-blue-300 bg-blue-50/70 text-slate-900 font-medium'
-                          : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900'
-                      }`}
-                    >
-                      {line}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
+          <textarea
+            rows={2}
+            value={actionText}
+            onChange={(e) => {
+              setActionText(e.target.value);
+              setCopied(false);
+            }}
+            placeholder="e.g. Rebuilt the checkout webhook worker for enterprise billing"
+            className="jp-input resize-none leading-relaxed"
+          />
+        </section>
 
-            <textarea
-              rows={2}
-              value={actionText}
-              onChange={(e) => {
-                setActionText(e.target.value);
-                setCopied(false);
-              }}
-              placeholder="e.g. Rebuilt the checkout webhook worker for enterprise billing"
-              className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 bg-white text-sm text-slate-900 placeholder:text-slate-400 outline-none resize-none leading-relaxed transition-all"
-            />
-          </section>
+        {/* Step 1: Question 1 — Concrete outcome or metric */}
+        <section className="space-y-3 pt-5 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <label
+              htmlFor="xyz-outcome-input"
+              className="inline-flex items-center gap-2 text-sm font-semibold"
+              style={{ color: 'var(--text-primary)' }}
+            >
+              <Badge variant="accent">Y</Badge>
+              <span>What concrete outcome or metric moved?</span>
+            </label>
+            <span className="font-mono-data text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              Only real numbers you can defend
+            </span>
+          </div>
 
-          {/* Step 1: Question 1 — Concrete outcome or metric */}
-          <section className="space-y-3 pt-5 border-t border-slate-200/80">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <label
-                htmlFor="xyz-outcome-input"
-                className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900"
-              >
-                <span className="inline-flex items-center justify-center px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-xs font-semibold">
-                  Y
-                </span>
-                <span>What concrete outcome or metric moved?</span>
-              </label>
-              <span className="text-xs text-slate-400">
-                Only real numbers you can defend
-              </span>
+          <input
+            id="xyz-outcome-input"
+            type="text"
+            value={outcomeMetric}
+            onChange={(e) => {
+              setOutcomeMetric(e.target.value);
+              setCopied(false);
+            }}
+            placeholder="e.g. cut p95 latency from 820ms to 190ms · served 12k monthly users"
+            className="jp-input"
+          />
+
+          <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+            Examples of verifiable outcomes:{' '}
+            <Badge className="mx-0.5">cut p95 latency from 820ms to 190ms</Badge>{' '}
+            <Badge className="mx-0.5">served 12k monthly users</Badge>{' '}
+            <Badge className="mx-0.5">reduced deploy time from 18m to 4m</Badge>
+          </p>
+        </section>
+
+        {/* Step 2: Question 2 — Specific tech / architectural decision */}
+        <section className="space-y-3 pt-5 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <label
+              htmlFor="xyz-method-input"
+              className="inline-flex items-center gap-2 text-sm font-semibold"
+              style={{ color: 'var(--text-primary)' }}
+            >
+              <Badge variant="accent">Z</Badge>
+              <span>What specific tech or architectural decision drove it?</span>
+            </label>
+            <span className="font-mono-data text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              Pick up to 4 chips from your CV
+            </span>
+          </div>
+
+          {candidate.skills.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {candidate.skills.map((skill) => {
+                const active = selectedTechs.includes(skill);
+                return (
+                  <button
+                    key={skill}
+                    type="button"
+                    onClick={() => toggleTech(skill)}
+                    className="jp-chip transition-colors"
+                    style={
+                      active
+                        ? {
+                            backgroundColor: 'var(--accent)',
+                            color: 'var(--accent-ink)',
+                            borderColor: 'var(--accent)',
+                          }
+                        : undefined
+                    }
+                  >
+                    {active ? <Check className="w-3 h-3" /> : <Plus className="w-3 h-3 opacity-60" />}
+                    <span>{skill}</span>
+                  </button>
+                );
+              })}
             </div>
+          )}
 
-            <input
-              id="xyz-outcome-input"
-              type="text"
-              value={outcomeMetric}
-              onChange={(e) => {
-                setOutcomeMetric(e.target.value);
-                setCopied(false);
+          <input
+            id="xyz-method-input"
+            type="text"
+            value={techDecision}
+            onChange={(e) => {
+              setTechDecision(e.target.value);
+              setCopied(false);
+            }}
+            placeholder="e.g. introducing Redis read-through caching and composite PostgreSQL indexes"
+            className="jp-input"
+          />
+
+          {topMissingSkill && (
+            <p
+              className="text-xs rounded-md border px-3.5 py-2.5 leading-snug"
+              style={{
+                backgroundColor: 'var(--warn-bg)',
+                borderColor: 'var(--warn-border)',
+                color: 'var(--warn-fg)',
               }}
-              placeholder="e.g. cut p95 latency from 820ms to 190ms · served 12k monthly users"
-              className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 bg-white text-sm text-slate-900 placeholder:text-slate-400 outline-none transition-all"
-            />
-
-            <p className="text-xs text-slate-500 leading-relaxed">
-              Examples of verifiable outcomes:{' '}
-              <span className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-700 font-medium">
-                cut p95 latency from 820ms to 190ms
-              </span>
-              ,{' '}
-              <span className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-700 font-medium">
-                served 12k monthly users
-              </span>
-              ,{' '}
-              <span className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-700 font-medium">
-                reduced deploy time from 18m to 4m
-              </span>
-              .
+            >
+              Market note: your #1 gap right now is{' '}
+              <strong className="font-semibold">{topMissingSkill}</strong> — only mention it here if you genuinely
+              shipped production code with it.
             </p>
-          </section>
+          )}
+        </section>
 
-          {/* Step 2: Question 2 — Specific tech / architectural decision */}
-          <section className="space-y-3 pt-5 border-t border-slate-200/80">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <label
-                htmlFor="xyz-method-input"
-                className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900"
-              >
-                <span className="inline-flex items-center justify-center px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-xs font-semibold">
-                  Z
-                </span>
-                <span>What specific tech or architectural decision drove it?</span>
-              </label>
-              <span className="text-xs text-slate-400">
-                Pick up to 4 chips from your CV
+        {/* Live X-Y-Z Assembled Preview */}
+        <section
+          className="p-5 rounded-md border space-y-4"
+          style={{
+            backgroundColor: 'var(--bg-recessed)',
+            borderColor: 'var(--border-subtle)',
+          }}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+                Assembled X-Y-Z bullet
               </span>
+              <div className="flex items-center gap-1">
+                <Badge variant={hasX ? 'ok' : 'neutral'}>X</Badge>
+                <Badge variant={hasY ? 'ok' : 'neutral'}>Y</Badge>
+                <Badge variant={hasZ ? 'ok' : 'neutral'}>Z</Badge>
+              </div>
             </div>
 
-            {candidate.skills.length > 0 && (
-              <div className="flex flex-wrap gap-1.5">
-                {candidate.skills.map((skill) => {
-                  const active = selectedTechs.includes(skill);
-                  return (
-                    <button
-                      key={skill}
-                      type="button"
-                      onClick={() => toggleTech(skill)}
-                      className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-medium border transition-colors ${
-                        active
-                          ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                          : 'bg-white text-slate-600 border-slate-200 hover:border-blue-300 hover:text-blue-700 hover:bg-blue-50/50'
-                      }`}
-                    >
-                      {active ? <Check className="w-3 h-3" /> : <Plus className="w-3 h-3 text-slate-400" />}
-                      <span>{skill}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
+            <span className="font-mono-data text-xs" style={{ color: 'var(--text-muted)' }}>
+              {wordCount} {wordCount === 1 ? 'word' : 'words'}
+              {wordCount > 32 ? ' · aim for under 30' : ''}
+            </span>
+          </div>
 
-            <input
-              id="xyz-method-input"
-              type="text"
-              value={techDecision}
-              onChange={(e) => {
-                setTechDecision(e.target.value);
-                setCopied(false);
-              }}
-              placeholder="e.g. introducing Redis read-through caching and composite PostgreSQL indexes"
-              className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 bg-white text-sm text-slate-900 placeholder:text-slate-400 outline-none transition-all"
-            />
-
-            {topMissingSkill && (
-              <p className="text-xs text-slate-600 bg-amber-50/70 border border-amber-200/70 rounded-xl px-3.5 py-2.5 leading-snug">
-                Market note: your #1 gap right now is{' '}
-                <strong className="text-amber-800 font-semibold">{topMissingSkill}</strong> — only mention it here if
-                you genuinely shipped production code with it.
+          <div
+            className="p-4 rounded-md border min-h-[68px] flex items-center"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
+            }}
+          >
+            {assembledBullet ? (
+              <p className="text-sm sm:text-[15px] leading-relaxed font-medium" style={{ color: 'var(--text-primary)' }}>
+                {assembledBullet}
+              </p>
+            ) : (
+              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                Pick a bullet or type what you built above to preview the assembled line.
               </p>
             )}
-          </section>
+          </div>
 
-          {/* Live X-Y-Z Assembled Preview */}
-          <section className="p-5 sm:p-6 rounded-2xl bg-slate-50/70 border border-slate-200/80 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <span className="text-sm font-semibold text-slate-900">
-                  Assembled X-Y-Z bullet
-                </span>
-                <div className="flex items-center gap-1 text-xs">
-                  <span
-                    className={`px-2 py-0.5 rounded-full font-semibold ${
-                      hasX
-                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/70'
-                        : 'bg-slate-100 text-slate-500'
-                    }`}
-                  >
-                    X
-                  </span>
-                  <span
-                    className={`px-2 py-0.5 rounded-full font-semibold ${
-                      hasY
-                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/70'
-                        : 'bg-slate-100 text-slate-500'
-                    }`}
-                  >
-                    Y
-                  </span>
-                  <span
-                    className={`px-2 py-0.5 rounded-full font-semibold ${
-                      hasZ
-                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/70'
-                        : 'bg-slate-100 text-slate-500'
-                    }`}
-                  >
-                    Z
-                  </span>
-                </div>
-              </div>
-
-              <span className="text-xs text-slate-500 tabular-nums">
-                {wordCount} {wordCount === 1 ? 'word' : 'words'}
-                {wordCount > 32 ? ' · aim for under 30' : ''}
-              </span>
-            </div>
-
-            <div className="p-4 rounded-xl bg-white border border-slate-200/80 min-h-[68px] flex items-center shadow-xs">
-              {assembledBullet ? (
-                <p className="text-sm sm:text-[15px] text-slate-900 leading-relaxed font-medium">
-                  {assembledBullet}
-                </p>
+          {/* AI Fluff Audit Strip */}
+          {assembledBullet && (
+            <div
+              className="p-3.5 rounded-md border text-xs flex items-start gap-2.5"
+              style={
+                fluffHits.length > 0
+                  ? {
+                      backgroundColor: 'var(--warn-bg)',
+                      borderColor: 'var(--warn-border)',
+                      color: 'var(--warn-fg)',
+                    }
+                  : {
+                      backgroundColor: 'var(--ok-bg)',
+                      borderColor: 'var(--ok-border)',
+                      color: 'var(--ok-fg)',
+                    }
+              }
+            >
+              {fluffHits.length > 0 ? (
+                <>
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <div className="font-semibold">
+                      Banned AI fluff detected ({fluffHits.length}) — founders skim past these:
+                    </div>
+                    <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
+                      {fluffHits.map((hit) => (
+                        <span key={hit.word} className="font-medium">
+                          “{hit.word}” → {hit.suggestion}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                </>
               ) : (
-                <p className="text-xs text-slate-400">
-                  Pick a bullet or type what you built above to preview the assembled line.
-                </p>
+                <>
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <span className="font-semibold">Clean signal — zero AI fluff detected.</span>
+                    <span>Fact-locked to your exact inputs.</span>
+                  </div>
+                </>
               )}
             </div>
+          )}
 
-            {/* AI Fluff Audit Strip */}
-            {assembledBullet && (
-              <div
-                className={`p-3.5 rounded-xl border text-xs flex items-start gap-2.5 ${
-                  fluffHits.length > 0
-                    ? 'bg-amber-50 border-amber-200/80 text-amber-800'
-                    : 'bg-emerald-50 border-emerald-200/70 text-emerald-700'
-                }`}
-              >
-                {fluffHits.length > 0 ? (
+          {/* Action Footer */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div className="inline-flex items-center gap-1.5 text-xs" style={{ color: 'var(--text-muted)' }}>
+              <ShieldCheck className="w-4 h-4" style={{ color: 'var(--ok-fg)' }} />
+              <span>Stays in your browser · zero server upload</span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Button variant="secondary" size="sm" onClick={onClose}>
+                Done
+              </Button>
+              <Button variant="primary" size="sm" onClick={handleCopy} disabled={!assembledBullet}>
+                {copied ? (
                   <>
-                    <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
-                    <div className="space-y-1">
-                      <div className="font-semibold">
-                        Banned AI fluff detected ({fluffHits.length}) — founders skim past these:
-                      </div>
-                      <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
-                        {fluffHits.map((hit) => (
-                          <span key={hit.word} className="font-medium">
-                            “{hit.word}” → {hit.suggestion}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
+                    <Check className="w-3.5 h-3.5" />
+                    <span>Bullet copied</span>
                   </>
                 ) : (
                   <>
-                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                      <span className="font-semibold">Clean signal — zero AI fluff detected.</span>
-                      <span className="text-emerald-700/80">
-                        Fact-locked to your exact inputs.
-                      </span>
-                    </div>
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Copy bullet</span>
                   </>
                 )}
-              </div>
-            )}
-
-            {/* Action Footer */}
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-              <div className="inline-flex items-center gap-1.5 text-xs text-slate-500">
-                <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                <span>Stays in your browser · zero server upload</span>
-              </div>
-
-              <div className="flex items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 transition-colors"
-                >
-                  Done
-                </button>
-                <button
-                  type="button"
-                  onClick={handleCopy}
-                  disabled={!assembledBullet}
-                  className="px-4 py-2 rounded-xl bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-40 text-xs font-semibold shadow-sm inline-flex items-center gap-1.5 transition-colors"
-                >
-                  {copied ? (
-                    <>
-                      <Check className="w-3.5 h-3.5" />
-                      <span>Bullet copied</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3.5 h-3.5" />
-                      <span>Copy bullet</span>
-                    </>
-                  )}
-                </button>
-              </div>
+              </Button>
             </div>
-          </section>
-        </div>
+          </div>
+        </section>
       </div>
-    </div>
+    </>
   );
 };
 
@@ -609,15 +594,20 @@ export const BulletRewriteModal: React.FC<BulletRewriteModalProps> = ({
   onClose,
   candidate,
   topMissingSkill,
-}) => {
-  if (!isOpen) return null;
-
-  return (
-    <BulletRewriteWorkbench
-      key={`${candidate.parsedAt}-${topMissingSkill ?? ''}`}
-      onClose={onClose}
-      candidate={candidate}
-      topMissingSkill={topMissingSkill}
-    />
-  );
-};
+}) => (
+  <Dialog
+    open={isOpen}
+    onOpenChange={(open) => {
+      if (!open) onClose();
+    }}
+  >
+    <DialogContent className="max-w-3xl">
+      <BulletRewriteWorkbench
+        key={`${candidate.parsedAt}-${topMissingSkill ?? ''}`}
+        onClose={onClose}
+        candidate={candidate}
+        topMissingSkill={topMissingSkill}
+      />
+    </DialogContent>
+  </Dialog>
+);

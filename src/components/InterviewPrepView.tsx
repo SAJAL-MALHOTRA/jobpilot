@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import type { CandidateResume, RealJob } from '../types';
 import { isCheckoutConfigured } from '../lib/platformClient';
 import { EmptyState } from './ui';
@@ -351,6 +352,7 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
     try {
       await navigator.clipboard.writeText(formatted);
       setCopiedFounderAll(true);
+      toast.success('All founder interview questions copied');
       setCopiedFounderIndex(null);
       if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
       copyTimerRef.current = window.setTimeout(() => setCopiedFounderAll(false), 2400);
@@ -363,6 +365,7 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
     try {
       await navigator.clipboard.writeText(text);
       setCopiedFounderIndex(idx);
+      toast.success('Founder question copied');
       setCopiedFounderAll(false);
       if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
       copyTimerRef.current = window.setTimeout(() => setCopiedFounderIndex(null), 2000);

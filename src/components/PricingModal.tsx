@@ -1,7 +1,6 @@
-import React, { useEffect, useState } from 'react';
-import { motion } from 'motion/react';
-import { Check, ExternalLink, Lock, ShieldCheck, X } from 'lucide-react';
-import { EASE_EXPO, SPRING_SNAPPY } from '../lib/motionTokens';
+import React, { useState } from 'react';
+import { Check, ExternalLink, Lock, ShieldCheck } from 'lucide-react';
+import { Button, Chip, ModalShell, Tabs } from './ui';
 
 export interface PricingModalProps {
   isOpen: boolean;
@@ -50,17 +49,6 @@ export const PricingModal: React.FC<PricingModalProps> = ({
 }) => {
   const [currency, setCurrency] = useState<BillingCurrency>('INR');
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
-
-  if (!isOpen) return null;
-
   const env = import.meta.env as Record<string, string | undefined>;
   const stripeFallback = (env.VITE_STRIPE_CHECKOUT_URL ?? '').trim();
   const razorpayFallback = (env.VITE_RAZORPAY_PAYMENT_LINK ?? '').trim();
@@ -96,383 +84,184 @@ export const PricingModal: React.FC<PricingModalProps> = ({
   // Static GitHub Pages build without a live payment provider: never show a fake checkout flow.
   if (!hasCheckout) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
-        <div
-          onClick={onClose}
-          className="fixed inset-0 jp-modal-backdrop"
-          aria-hidden="true"
-        />
-
-        <motion.div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="pricing-modal-title"
-          initial={{ opacity: 0, y: 14, scale: 0.975 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ duration: 0.24, ease: EASE_EXPO }}
-          className="relative z-10 w-full max-w-2xl bg-white border border-slate-200 rounded-2xl shadow-xl my-auto overflow-hidden"
-        >
-          <div className="px-6 sm:px-8 py-6 bg-white border-b border-slate-200 flex items-start justify-between gap-4">
-            <div className="space-y-1.5">
-              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200/80 text-emerald-700 text-xs font-medium">
-                Free static build · No payment provider connected
-              </span>
-              <h2
-                id="pricing-modal-title"
-                className="font-editorial text-2xl font-bold text-slate-900 tracking-tight"
-              >
-                Everything local is unlocked free today
-              </h2>
-              <p className="text-sm text-slate-600 leading-relaxed">
-                This GitHub Pages deployment has no live payment checkout, subscription, or paywall.
-                Every local browser tool works end-to-end with zero signup.
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close dialog"
-              className="p-2 rounded-full border border-slate-200 bg-white text-slate-500 hover:bg-slate-50 hover:text-slate-900 transition-colors cursor-pointer shrink-0"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-
-          <div className="p-6 sm:p-8 bg-slate-50/70 space-y-5">
-            <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
-              <div className="text-xs font-semibold text-slate-900">
-                Included &amp; unlocked in this static build
-              </div>
-              <ul className="space-y-2.5">
-                {STATIC_LOCAL_STUDIOS.map((item) => (
-                  <li key={item} className="flex items-start gap-2.5 text-sm text-slate-700">
-                    <span className="mt-0.5 inline-flex items-center justify-center w-4 h-4 rounded-full bg-emerald-50 text-emerald-600 shrink-0">
-                      <Check className="w-2.5 h-2.5" />
-                    </span>
-                    <span className="leading-snug">{item}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div className="bg-amber-50/70 border border-amber-200/80 rounded-xl p-4 text-xs text-amber-900 leading-relaxed">
-              <strong className="font-semibold">Not live on static hosting:</strong> Automated email
-              digests (Resend) and founder board verification (Supabase) require a deployed backend
-              API and are labeled coming soon on GitHub Pages.
-            </div>
-          </div>
-
-          <div className="px-6 sm:px-8 py-4 bg-white border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
-            <div className="inline-flex items-center gap-2">
-              <Lock className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+      <ModalShell
+        isOpen={isOpen}
+        onClose={onClose}
+        badge="FREE STATIC BUILD · NO PAYMENT PROVIDER CONNECTED"
+        title="Everything local is unlocked free today"
+        subtitle="This GitHub Pages deployment has no live payment checkout, subscription, or paywall. Every local browser tool works end-to-end with zero signup."
+        maxWidthClass="max-w-2xl"
+        footer={
+          <>
+            <div className="inline-flex items-center gap-2 text-xs" style={{ color: 'var(--text-secondary)' }}>
+              <Lock className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--ok-fg)' }} />
               <span>PDF parsing, resume tailoring, and offer math run 100% in your browser.</span>
             </div>
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-colors cursor-pointer"
-            >
+            <Button variant="primary" size="sm" onClick={onClose}>
               Got it
-            </button>
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div className="jp-card-recessed p-4 space-y-3">
+            <div className="font-mono-data text-[11px] uppercase tracking-wider font-semibold" style={{ color: 'var(--text-muted)' }}>
+              Included &amp; unlocked in this static build
+            </div>
+            <ul className="space-y-2">
+              {STATIC_LOCAL_STUDIOS.map((item) => (
+                <li key={item} className="flex items-start gap-2.5 text-sm" style={{ color: 'var(--text-primary)' }}>
+                  <Check className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--ok-fg)' }} />
+                  <span className="leading-snug">{item}</span>
+                </li>
+              ))}
+            </ul>
           </div>
-        </motion.div>
-      </div>
+
+          <div
+            className="rounded-md border p-3.5 text-xs leading-relaxed"
+            style={{
+              backgroundColor: 'var(--warn-bg)',
+              borderColor: 'var(--warn-border)',
+              color: 'var(--warn-fg)',
+            }}
+          >
+            <strong>Not live on static hosting:</strong> Automated email digests (Resend) and founder
+            board verification (Supabase) require a deployed backend API and are labeled coming soon
+            on GitHub Pages.
+          </div>
+        </div>
+      </ModalShell>
     );
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
-      <div
-        onClick={onClose}
-        className="fixed inset-0 jp-modal-backdrop"
-        aria-hidden="true"
-      />
-
-      <motion.div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="pricing-modal-title"
-        initial={{ opacity: 0, y: 14, scale: 0.975 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.28, ease: EASE_EXPO }}
-        className="relative z-10 w-full max-w-5xl bg-white border border-slate-200/80 rounded-2xl shadow-2xl my-auto overflow-hidden"
-      >
-        {/* Header */}
-        <div className="px-6 sm:px-8 py-6 bg-white border-b border-slate-200/80 flex flex-wrap items-start justify-between gap-4">
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 text-xs font-medium">
-                One-time Job Hunt Passes · No auto-renewal
-              </span>
-              {isPro && (
-                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200/70 text-emerald-700 text-xs font-medium">
-                  Pro active
-                </span>
-              )}
-            </div>
-            <h2
-              id="pricing-modal-title"
-              className="font-editorial text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight"
-            >
-              Pay once for your job hunt
-            </h2>
-            <p className="text-sm text-slate-600 max-w-2xl leading-relaxed">
-              The Reality Check and live startup job feed stay free forever. Job searches last a few
-              weeks — so Pro is a flat, non-renewing pass with zero recurring charges or auto-debit.
-            </p>
+    <ModalShell
+      isOpen={isOpen}
+      onClose={onClose}
+      badge={isPro ? 'PRO ACTIVE' : 'ONE-TIME PASSES · NO AUTO-RENEWAL'}
+      title="Pay once for your job hunt"
+      subtitle="The Reality Check and live startup job feed stay free forever. Pro passes are flat and non-renewing."
+      maxWidthClass="max-w-5xl"
+      footer={
+        <>
+          <div className="inline-flex items-center gap-2 text-xs" style={{ color: 'var(--text-secondary)' }}>
+            <Lock className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--ok-fg)' }} />
+            <span>Even with Pro, PDF parsing, resume tailoring, and offer math stay inside your browser.</span>
           </div>
-
-          <div className="flex items-center gap-3 shrink-0">
-            {/* INR / USD currency switcher with spring sliding pill */}
-            <div
-              className="inline-flex items-center bg-slate-100 p-1 rounded-full border border-slate-200/80"
-              role="group"
-              aria-label="Pricing currency"
-            >
-              {(['INR', 'USD'] as BillingCurrency[]).map((cur) => (
-                <button
-                  key={cur}
-                  type="button"
-                  onClick={() => setCurrency(cur)}
-                  className={`relative px-3.5 py-1 text-xs font-medium rounded-full transition-colors cursor-pointer ${
-                    currency === cur ? 'text-slate-900' : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {currency === cur && (
-                    <motion.span
-                      layoutId="jp-currency-pill"
-                      transition={SPRING_SNAPPY}
-                      className="absolute inset-0 rounded-full bg-white shadow-xs"
-                    />
-                  )}
-                  <span className="relative z-10">{cur === 'INR' ? '₹ INR' : '$ USD'}</span>
-                </button>
-              ))}
-            </div>
-
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close pricing dialog"
-              className="p-2 rounded-full border border-slate-200 bg-white text-slate-500 hover:bg-slate-50 hover:text-slate-900 transition-colors cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        {/* 3-Tier Pass Grid */}
-        <div className="p-6 sm:p-8 bg-slate-50/70 space-y-5">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            {/* Tier 1: Free Forever */}
-            <div className="bg-white border border-slate-200/80 rounded-2xl shadow-xs p-6 flex flex-col justify-between">
-              <div>
-                <div className="flex items-start justify-between gap-2 pb-4 border-b border-slate-200/80">
-                  <div>
-                    <div className="text-xs font-medium text-slate-500">Starter</div>
-                    <h3 className="font-editorial text-lg font-bold text-slate-900 mt-0.5">
-                      Free Forever
-                    </h3>
-                  </div>
-                  <div className="text-right">
-                    <div className="font-mono-data text-2xl font-bold text-slate-900">
-                      {freePrice}
-                    </div>
-                    <div className="text-[11px] text-slate-500 mt-0.5">No account needed</div>
-                  </div>
-                </div>
-
-                <ul className="mt-4 space-y-2.5">
-                  {FREE_FEATURES.map((item) => (
-                    <li key={item} className="flex items-start gap-2.5 text-sm text-slate-600">
-                      <span className="mt-0.5 inline-flex items-center justify-center w-4 h-4 rounded-full bg-emerald-50 text-emerald-600 shrink-0">
-                        <Check className="w-2.5 h-2.5" />
-                      </span>
-                      <span className="leading-snug">{item}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              <div className="mt-6 pt-4 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="w-full py-2.5 px-4 bg-white border border-slate-200 hover:bg-slate-50 text-sm font-medium text-slate-700 rounded-full transition-colors cursor-pointer"
-                >
-                  Continue on Free
-                </button>
-              </div>
-            </div>
-
-            {/* Tier 2: 14-Day Interview Sprint */}
-            <div className="bg-white border border-slate-200/80 rounded-2xl shadow-xs p-6 flex flex-col justify-between">
-              <div>
-                <div className="flex items-start justify-between gap-2 pb-4 border-b border-slate-200/80">
-                  <div>
-                    <div className="text-xs font-medium text-slate-500">Quick sprint</div>
-                    <h3 className="font-editorial text-lg font-bold text-slate-900 mt-0.5">
-                      14-Day Sprint
-                    </h3>
-                  </div>
-                  <div className="text-right">
-                    <div className="font-mono-data text-2xl font-bold text-slate-900">
-                      {sprintPrice}
-                    </div>
-                    <div className="text-[11px] text-slate-500 mt-0.5">One-time · 14 days</div>
-                  </div>
-                </div>
-
-                <ul className="mt-4 space-y-2.5">
-                  {SPRINT_FEATURES.map((item) => (
-                    <li key={item} className="flex items-start gap-2.5 text-sm text-slate-700">
-                      <span className="mt-0.5 inline-flex items-center justify-center w-4 h-4 rounded-full bg-blue-50 text-blue-600 shrink-0">
-                        <Check className="w-2.5 h-2.5" />
-                      </span>
-                      <span className="leading-snug">{item}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              <div className="mt-6 pt-4 border-t border-slate-100">
-                {hasCheckout && sprintUrl && providerLabel ? (
-                  <a
-                    href={sprintUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-full py-2.5 px-4 bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium rounded-full transition-colors inline-flex items-center justify-center gap-2"
-                  >
-                    <span>
-                      Get 14-Day Pass · {sprintPrice}
-                    </span>
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </a>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onToggleProPreview(true);
-                      onClose();
-                    }}
-                    className="w-full py-2.5 px-4 bg-white border border-slate-300 hover:bg-slate-50 text-sm font-medium text-slate-800 rounded-full transition-colors cursor-pointer"
-                  >
-                    Try Pro Preview Free
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Tier 3: 90-Day Full Job Hunt Pass (Hero) */}
-            <div className="bg-white border-2 border-blue-600 rounded-2xl shadow-sm p-6 flex flex-col justify-between relative">
-              <div>
-                <div className="flex items-start justify-between gap-2 pb-4 border-b border-slate-200/80">
-                  <div>
-                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[11px] font-medium">
-                      Best value
-                    </span>
-                    <h3 className="font-editorial text-lg font-bold text-slate-900 mt-1">
-                      90-Day Pass
-                    </h3>
-                  </div>
-                  <div className="text-right">
-                    <div className="font-mono-data text-2xl font-bold text-slate-900">
-                      {huntPrice}
-                    </div>
-                    <div className="text-[11px] text-slate-500 mt-0.5">
-                      One-time · 90 days
-                    </div>
-                  </div>
-                </div>
-
-                <ul className="mt-4 space-y-2.5">
-                  {HUNT_FEATURES.map((item) => (
-                    <li key={item} className="flex items-start gap-2.5 text-sm text-slate-700">
-                      <span className="mt-0.5 inline-flex items-center justify-center w-4 h-4 rounded-full bg-blue-50 text-blue-600 shrink-0">
-                        <Check className="w-2.5 h-2.5" />
-                      </span>
-                      <span className="leading-snug">{item}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              <div className="mt-6 pt-4 border-t border-slate-100">
-                {hasCheckout && huntUrl && providerLabel ? (
-                  <a
-                    href={huntUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-full py-2.5 px-5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-full shadow-xs transition-colors inline-flex items-center justify-center gap-2"
-                  >
-                    <span>
-                      Get 90-Day Pass · {huntPrice}
-                    </span>
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </a>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onToggleProPreview(!isPro);
-                      onClose();
-                    }}
-                    className={`w-full py-2.5 px-5 text-sm font-medium rounded-full transition-colors inline-flex items-center justify-center gap-2 cursor-pointer ${
-                      isPro
-                        ? 'bg-slate-100 hover:bg-slate-200 text-slate-700'
-                        : 'bg-blue-600 hover:bg-blue-700 text-white shadow-xs'
-                    }`}
-                  >
-                    <ShieldCheck className="w-4 h-4" />
-                    <span>
-                      {isPro ? 'Disable Pro Preview' : 'Enable Pro Preview Free'}
-                    </span>
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Honest Self-Serve Preview Bar */}
-          <div className="bg-white border border-slate-200/80 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 text-xs text-slate-600">
-              <ShieldCheck className="w-4 h-4 text-blue-600 shrink-0" />
-              <span>
-                {hasCheckout
-                  ? 'Want to inspect every Pro studio before buying a pass? Toggle free local evaluation anytime.'
-                  : 'Checkout links are optional in this static build — toggle Pro Preview to evaluate every studio with no credit card.'}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                onToggleProPreview(!isPro);
-                onClose();
-              }}
-              className="px-3.5 py-1.5 text-xs font-medium rounded-full border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 transition-colors cursor-pointer shrink-0"
-            >
-              {isPro ? 'Switch back to Free' : 'Enable Pro Preview'}
-            </button>
-          </div>
-        </div>
-
-        {/* Privacy Footer */}
-        <div className="px-6 sm:px-8 py-4 bg-white border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
-          <div className="inline-flex items-center gap-2">
-            <Lock className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-            <span>
-              Local-first privacy: even with a Pro pass, PDF parsing, resume tailoring, and offer
-              math stay inside your browser.
-            </span>
-          </div>
-          <span className="font-mono-data text-slate-500">
-            {currency === 'INR'
-              ? 'One-time UPI · Zero RBI e-mandate auto-debit'
-              : 'One-time Stripe · Zero recurring renewals'}
+          <span className="font-mono-data text-xs" style={{ color: 'var(--text-muted)' }}>
+            {providerLabel} · Non-renewing pass
           </span>
+        </>
+      }
+    >
+      <div className="space-y-5">
+        <div className="flex justify-end">
+          <Tabs
+            ariaLabel="Pricing currency"
+            value={currency}
+            onChange={setCurrency}
+            options={[
+              { id: 'INR', label: '₹ INR' },
+              { id: 'USD', label: '$ USD' },
+            ]}
+          />
         </div>
-      </motion.div>
-    </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="jp-card p-5 flex flex-col justify-between gap-5">
+            <div className="space-y-4">
+              <div className="flex items-start justify-between gap-2 pb-3 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
+                <div>
+                  <div className="font-mono-data text-[11px]" style={{ color: 'var(--text-muted)' }}>Starter</div>
+                  <h3 className="font-editorial text-lg font-bold" style={{ color: 'var(--text-primary)' }}>Free Forever</h3>
+                </div>
+                <div className="font-mono-data text-2xl font-bold" style={{ color: 'var(--text-primary)' }}>{freePrice}</div>
+              </div>
+              <ul className="space-y-2 text-xs" style={{ color: 'var(--text-secondary)' }}>
+                {FREE_FEATURES.map((item) => (
+                  <li key={item} className="flex items-start gap-2">
+                    <Check className="w-3.5 h-3.5 shrink-0 mt-0.5" style={{ color: 'var(--ok-fg)' }} />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <Button variant="secondary" size="sm" onClick={onClose} className="w-full">
+              Continue on Free
+            </Button>
+          </div>
+
+          <div className="jp-card p-5 flex flex-col justify-between gap-5">
+            <div className="space-y-4">
+              <div className="flex items-start justify-between gap-2 pb-3 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
+                <div>
+                  <div className="font-mono-data text-[11px]" style={{ color: 'var(--text-muted)' }}>14 days</div>
+                  <h3 className="font-editorial text-lg font-bold" style={{ color: 'var(--text-primary)' }}>14-Day Sprint</h3>
+                </div>
+                <div className="font-mono-data text-2xl font-bold" style={{ color: 'var(--text-primary)' }}>{sprintPrice}</div>
+              </div>
+              <ul className="space-y-2 text-xs" style={{ color: 'var(--text-secondary)' }}>
+                {SPRINT_FEATURES.map((item) => (
+                  <li key={item} className="flex items-start gap-2">
+                    <Check className="w-3.5 h-3.5 shrink-0 mt-0.5" style={{ color: 'var(--accent-text)' }} />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <Button variant="secondary" size="sm" asChild className="w-full">
+              <a href={sprintUrl} target="_blank" rel="noopener noreferrer">
+                <span>Get 14-Day Pass · {sprintPrice}</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            </Button>
+          </div>
+
+          <div className="jp-card p-5 flex flex-col justify-between gap-5" style={{ borderColor: 'var(--accent)' }}>
+            <div className="space-y-4">
+              <div className="flex items-start justify-between gap-2 pb-3 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
+                <div className="space-y-1">
+                  <Chip variant="accent">Best value</Chip>
+                  <h3 className="font-editorial text-lg font-bold" style={{ color: 'var(--text-primary)' }}>90-Day Pass</h3>
+                </div>
+                <div className="font-mono-data text-2xl font-bold" style={{ color: 'var(--text-primary)' }}>{huntPrice}</div>
+              </div>
+              <ul className="space-y-2 text-xs" style={{ color: 'var(--text-secondary)' }}>
+                {HUNT_FEATURES.map((item) => (
+                  <li key={item} className="flex items-start gap-2">
+                    <Check className="w-3.5 h-3.5 shrink-0 mt-0.5" style={{ color: 'var(--accent-text)' }} />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <Button variant="primary" size="sm" asChild className="w-full">
+              <a href={huntUrl} target="_blank" rel="noopener noreferrer">
+                <span>Get 90-Day Pass · {huntPrice}</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            </Button>
+          </div>
+        </div>
+
+        <div className="jp-card-recessed px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs" style={{ color: 'var(--text-secondary)' }}>
+            <ShieldCheck className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-text)' }} />
+            <span>Evaluate all studios locally before buying a pass.</span>
+          </div>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              onToggleProPreview(!isPro);
+              onClose();
+            }}
+          >
+            {isPro ? 'Switch back to Free' : 'Enable Pro Preview'}
+          </Button>
+        </div>
+      </div>
+    </ModalShell>
   );
 };

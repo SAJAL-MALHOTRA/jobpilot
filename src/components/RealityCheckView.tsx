@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
+import { toast } from 'sonner';
 import type { CandidateResume, FeedStats, JobMatchResult, RealJob, RealityCheckReport } from '../types';
 import { SPRING_SNAPPY } from '../lib/motionTokens';
 import { extractTextFromFile } from '../lib/pdfParser';
@@ -215,9 +216,11 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
       await downloadShareCard(report, candidate);
       trackEvent('card_exported', { format: 'png_download' });
       setShareFeedback('Report card PNG downloaded');
+      toast.success('Report card PNG downloaded');
       setTimeout(() => setShareFeedback(null), 2600);
     } catch {
       setShareFeedback('Could not export image in this browser');
+      toast.error('Could not export image in this browser');
       setTimeout(() => setShareFeedback(null), 2600);
     }
   };
@@ -230,34 +233,48 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
         await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
         trackEvent('card_exported', { format: 'png_clipboard' });
         setShareFeedback('Card image copied to clipboard');
+        toast.success('Card image copied to clipboard');
       } else {
         await downloadShareCard(report, candidate);
         trackEvent('card_exported', { format: 'png_fallback' });
         setShareFeedback('Image downloaded');
+        toast.success('Report card PNG downloaded');
       }
     } catch {
       await downloadShareCard(report, candidate);
       setShareFeedback('Image downloaded');
+      toast.success('Report card PNG downloaded');
     }
     setTimeout(() => setShareFeedback(null), 3000);
   };
 
   const handleCopyPostText = async () => {
     if (!report) return;
-    const text = `${report.shareOneLiner}\n\nChecked privately against ${report.totalJobsScanned} live startup jobs (PDF never leaves the browser): https://sajal-malhotra.github.io/jobpilot/?ref=card`;
-    await navigator.clipboard.writeText(text);
-    trackEvent('card_exported', { format: 'caption_copy' });
-    setShareFeedback('Post caption copied');
-    setTimeout(() => setShareFeedback(null), 2600);
+    try {
+      const text = `${report.shareOneLiner}\n\nChecked privately against ${report.totalJobsScanned} live startup jobs (PDF never leaves the browser): https://sajal-malhotra.github.io/jobpilot/?ref=card`;
+      await navigator.clipboard.writeText(text);
+      trackEvent('card_exported', { format: 'caption_copy' });
+      setShareFeedback('Post caption copied');
+      toast.success('Post caption copied');
+      setTimeout(() => setShareFeedback(null), 2600);
+    } catch {
+      toast.error('Clipboard unavailable in this browser');
+    }
   };
 
   const handleCopyShareLink = async () => {
     if (!report || !candidate) return;
-    const res = await createShareLink(report, candidate);
-    await navigator.clipboard.writeText(res.url);
-    trackEvent('card_exported', { format: `share_link_${res.mode}` });
-    setShareFeedback(res.mode === 'remote' ? 'Share link copied' : 'Anonymized #rc= share link copied');
-    setTimeout(() => setShareFeedback(null), 2800);
+    try {
+      const res = await createShareLink(report, candidate);
+      await navigator.clipboard.writeText(res.url);
+      trackEvent('card_exported', { format: `share_link_${res.mode}` });
+      const msg = res.mode === 'remote' ? 'Share link copied' : 'Anonymized #rc= share link copied';
+      setShareFeedback(msg);
+      toast.success(msg);
+      setTimeout(() => setShareFeedback(null), 2800);
+    } catch {
+      toast.error('Clipboard unavailable in this browser');
+    }
   };
 
   const availableSuggestions = candidate
@@ -1245,18 +1262,19 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
               placeholder="What did we miss? (e.g. missed a skill or wrong role)"
               className="jp-input flex-1 !text-xs"
             />
-            <a
-              href={`https://github.com/SAJAL-MALHOTRA/jobpilot/issues/new?title=${encodeURIComponent('Resume match feedback')}&body=${encodeURIComponent(verdictNote || 'What was off:')}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={() => {
-                trackEvent('feedback_submitted', { rating: 'off' });
-                setFeedbackSaved(true);
-              }}
-              className="jp-btn jp-btn-primary jp-btn-sm shrink-0"
-            >
-              Open GitHub issue
-            </a>
+            <Button variant="primary" size="sm" asChild className="shrink-0">
+              <a
+                href={`https://github.com/SAJAL-MALHOTRA/jobpilot/issues/new?title=${encodeURIComponent('Resume match feedback')}&body=${encodeURIComponent(verdictNote || 'What was off:')}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => {
+                  trackEvent('feedback_submitted', { rating: 'off' });
+                  setFeedbackSaved(true);
+                }}
+              >
+                Open GitHub issue
+              </a>
+            </Button>
           </div>
         )}
       </Card>

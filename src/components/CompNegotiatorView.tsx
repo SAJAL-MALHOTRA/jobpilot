@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { toast } from 'sonner';
 import type { RealJob } from '../types';
 import { isCheckoutConfigured } from '../lib/platformClient';
 import {
@@ -516,6 +517,7 @@ export const CompNegotiatorView: React.FC<CompNegotiatorViewProps> = ({
     try {
       await navigator.clipboard.writeText(text);
       setCopiedKey(kind);
+      toast.success(kind === 'subject' ? 'Counter-offer subject copied' : 'Counter-offer email copied');
       window.setTimeout(() => {
         setCopiedKey((curr) => (curr === kind ? null : curr));
       }, 2200);

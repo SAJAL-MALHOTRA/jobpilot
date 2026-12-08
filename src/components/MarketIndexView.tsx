@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { toast } from 'sonner';
 import type { FeedStats, RealJob } from '../types';
 import { extractSkillsFromText } from '../lib/resumeDetector';
 import {
@@ -216,6 +217,7 @@ export const MarketIndexView: React.FC<MarketIndexViewProps> = ({
     try {
       await navigator.clipboard.writeText(summary);
       setCopiedSummary(true);
+      toast.success('Hiring snapshot summary copied');
       window.setTimeout(() => setCopiedSummary(false), 2400);
     } catch {
       // Clipboard API unavailable

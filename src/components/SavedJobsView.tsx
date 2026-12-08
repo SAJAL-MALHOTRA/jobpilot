@@ -1,6 +1,15 @@
 import React from 'react';
+import { toast } from 'sonner';
 import type { JobMatchResult, SavedJobEntry, SavedStatus } from '../types';
-import { Button, Card, Chip, EmptyState } from './ui';
+import {
+  Button,
+  Card,
+  Chip,
+  EmptyState,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from './ui';
 import {
   ExternalLink,
   Trash2,
@@ -75,6 +84,7 @@ export const SavedJobsView: React.FC<SavedJobsViewProps> = ({
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
+    toast.success(`Exported ${activeRows.length} saved role${activeRows.length === 1 ? '' : 's'} to CSV`);
   };
 
   const pitchedCount = activeRows.filter((r) => r.entry.status === 'pitched').length;
@@ -186,27 +196,36 @@ export const SavedJobsView: React.FC<SavedJobsViewProps> = ({
                       <span>Draft note</span>
                     </Button>
 
-                    <a
-                      href={job.sourceUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="jp-btn jp-btn-secondary jp-btn-sm !px-2"
-                      title="Open original posting"
-                      aria-label={`Open ${job.company} posting`}
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                    </a>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button variant="secondary" size="sm" asChild className="!px-2">
+                          <a
+                            href={job.sourceUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label={`Open ${job.company} posting`}
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" />
+                          </a>
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>Open original posting</TooltipContent>
+                    </Tooltip>
 
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => onRemoveSaved(job.id)}
-                      className="!px-2"
-                      title="Remove from saved"
-                      aria-label={`Remove ${job.company}`}
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </Button>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => onRemoveSaved(job.id)}
+                          className="!px-2"
+                          aria-label={`Remove ${job.company}`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>Remove from saved</TooltipContent>
+                    </Tooltip>
                   </div>
                 </div>
 

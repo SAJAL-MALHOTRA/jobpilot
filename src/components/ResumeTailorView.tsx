@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { CandidateResume, RealJob } from '../types';
 import { scoreJobAgainstResume } from '../lib/realityCheck';
 import { SKILL_DICTIONARY } from '../lib/resumeDetector';
+import { toast } from 'sonner';
 import { isCheckoutConfigured } from '../lib/platformClient';
 import { Button, EmptyState } from './ui';
 import {
@@ -448,6 +449,7 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
       await navigator.clipboard.writeText(analysis.tailoredPlainText);
       setCopyStatus('copied');
       flashNotice('Single-column plaintext copied to clipboard');
+      toast.success('Single-column plaintext copied to clipboard');
     } catch {
       setCopyStatus('error');
       flashNotice('Clipboard unavailable in this browser context');

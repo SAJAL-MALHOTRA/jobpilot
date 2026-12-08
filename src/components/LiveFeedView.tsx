@@ -3,6 +3,7 @@
 // Right Pane (Desktop): Persistent detail view with Apply/Save priority, MatchBreakdown, Tailor, Prep & Outreach.
 
 import React, { useState, useMemo, useEffect } from 'react';
+import { toast } from 'sonner';
 import type { CandidateResume, FeedStats, JobMatchResult, RealJob } from '../types';
 import { buildOutreachSequence } from '../lib/pitchBuilder';
 import { DigestCard, type DigestSubscription } from './DigestCard';
@@ -272,10 +273,15 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
   }, [visible, activeMatch]);
 
   const handleCopyText = async (text: string, id: string, markJobId?: string) => {
-    await navigator.clipboard.writeText(text);
-    setCopiedId(id);
-    if (markJobId) onMarkPitched(markJobId);
-    setTimeout(() => setCopiedId(null), 2000);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(id);
+      if (markJobId) onMarkPitched(markJobId);
+      toast.success(markJobId ? 'Outreach draft copied · marked Reached out' : 'Copied to clipboard');
+      setTimeout(() => setCopiedId(null), 2000);
+    } catch {
+      toast.error('Clipboard unavailable in this browser');
+    }
   };
 
   return (
@@ -659,15 +665,16 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                 {/* Action Row: Apply & Save clearly prioritized */}
                 <div className="flex flex-wrap items-center gap-2">
                   {activeMatch.job.link && (
-                    <a
-                      href={activeMatch.job.link}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="jp-btn jp-btn-primary jp-btn-sm"
-                    >
-                      <span>Apply now</span>
-                      <ExternalLink className="w-3.5 h-3.5" />
-                    </a>
+                    <Button variant="primary" size="sm" asChild>
+                      <a
+                        href={activeMatch.job.link}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        <span>Apply now</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    </Button>
                   )}
 
                   <Button
@@ -843,14 +850,15 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                             </Button>
 
                             {activeMatch.job.contactEmail && (
-                              <a
-                                href={`mailto:${encodeURIComponent(activeMatch.job.contactEmail)}?subject=${encodeURIComponent(outreachTouches[activeTouchIdx].subject)}&body=${encodeURIComponent(outreachTouches[activeTouchIdx].body)}`}
-                                onClick={() => onMarkPitched(activeMatch.job.id)}
-                                className="jp-btn jp-btn-secondary jp-btn-sm"
-                              >
-                                <Mail className="w-3.5 h-3.5" />
-                                <span>Open in Mail</span>
-                              </a>
+                              <Button variant="secondary" size="sm" asChild>
+                                <a
+                                  href={`mailto:${encodeURIComponent(activeMatch.job.contactEmail)}?subject=${encodeURIComponent(outreachTouches[activeTouchIdx].subject)}&body=${encodeURIComponent(outreachTouches[activeTouchIdx].body)}`}
+                                  onClick={() => onMarkPitched(activeMatch.job.id)}
+                                >
+                                  <Mail className="w-3.5 h-3.5" />
+                                  <span>Open in Mail</span>
+                                </a>
+                              </Button>
                             )}
                           </div>
                         </div>
