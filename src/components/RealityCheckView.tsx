@@ -1,5 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import type { CandidateResume, FeedStats, JobMatchResult, RealJob, RealityCheckReport } from '../types';
+import { SPRING_SNAPPY } from '../lib/motionTokens';
 import { extractTextFromFile } from '../lib/pdfParser';
 import { ALL_CANONICAL_SKILLS, buildCandidateResume } from '../lib/resumeDetector';
 import { generateRealityCheck, SAMPLE_RESUMES } from '../lib/realityCheck';
@@ -285,15 +287,11 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
 
     return (
       <div className="max-w-5xl mx-auto px-4 sm:px-8 pt-10 pb-16 sm:pt-14 sm:pb-20 space-y-12 animate-paper-reveal">
-        {/* 1. CENTERED HOOK HEADLINE + VERIFIABLE SUBLINE */}
-        <section className="text-center space-y-4 max-w-4xl mx-auto">
+        {/* 1. CENTERED HOOK HEADLINE + CLEAN UNBOXED STATUS LINE */}
+        <section className="text-center space-y-3.5 max-w-4xl mx-auto">
           <div
-            className="inline-flex flex-wrap items-center justify-center gap-2 px-3 py-1 rounded-md border font-mono-data text-[11px]"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-subtle)',
-              color: 'var(--text-secondary)',
-            }}
+            className="inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-1 font-mono-data text-[11.5px]"
+            style={{ color: 'var(--text-muted)' }}
           >
             <span className="inline-flex items-center gap-1.5 font-semibold" style={{ color: 'var(--accent-text)' }}>
               <span
@@ -301,63 +299,37 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                 style={{ backgroundColor: 'var(--accent)' }}
                 aria-hidden="true"
               />
-              LIVE
+              {formattedJobs} roles
             </span>
-            <span style={{ color: 'var(--border-strong)' }}>·</span>
-            <span>{formattedJobs} startup roles</span>
-            <span style={{ color: 'var(--border-strong)' }}>·</span>
+            <span aria-hidden="true" style={{ color: 'var(--border-strong)' }}>·</span>
             <span>{atsBoards} public ATS boards + HN</span>
-            <span style={{ color: 'var(--border-strong)' }}>·</span>
+            <span aria-hidden="true" style={{ color: 'var(--border-strong)' }}>·</span>
             <span>Updated {formattedUpdated}</span>
           </div>
 
           <h1
-            className="font-editorial text-[clamp(34px,4.8vw,60px)] font-bold leading-[1.06] tracking-[-0.035em]"
+            className="font-editorial text-[clamp(34px,5vw,60px)] font-bold leading-[1.04] tracking-[-0.038em]"
             style={{ color: 'var(--text-primary)' }}
           >
             <span className="block">Drop your CV.</span>
             <span className="block md:whitespace-nowrap">See which startups actually fit.</span>
           </h1>
 
-          <p className="text-sm sm:text-base leading-relaxed max-w-2xl mx-auto" style={{ color: 'var(--text-secondary)' }}>
-            No signup. Your PDF never uploads (0 KB sent) — parsed locally in a Web Worker against public
-            Greenhouse, Lever, Ashby, and Hacker News boards.{' '}
-            {onOpenPrivacy && (
-              <button
-                type="button"
-                onClick={onOpenPrivacy}
-                className="inline-flex items-center gap-1 font-mono-data text-xs underline underline-offset-4 hover:opacity-80"
-                style={{ color: 'var(--text-primary)' }}
-              >
-                <Terminal className="w-3 h-3" />
-                <span>Verify in DevTools → Network</span>
-              </button>
-            )}
+          <p
+            className="text-sm sm:text-[15.5px] leading-relaxed max-w-xl mx-auto"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            No signup. Your PDF stays in this tab (0 KB uploaded) — matched deterministically
+            against public Greenhouse, Lever, Ashby, and Hacker News engineering roles.
           </p>
         </section>
 
-        {/* 2. CENTERED DOMINANT DROP ZONE DIRECTLY UNDER THE HOOK HEADLINE */}
-        <section className="max-w-2xl mx-auto space-y-4">
+        {/* 2. PRECISION INSTRUMENT DROP CONTAINER DIRECTLY UNDER THE HOOK HEADLINE */}
+        <section className="max-w-2xl mx-auto space-y-3.5">
           <div
-            onDragOver={(e) => {
-              e.preventDefault();
-              setIsDragging(true);
-            }}
-            onDragLeave={() => setIsDragging(false)}
-            onDrop={handleDrop}
-            onClick={() => fileInputRef.current?.click()}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                fileInputRef.current?.click();
-              }
-            }}
-            aria-label="Choose or drop resume PDF, TXT, or Markdown file"
-            className="min-h-[248px] sm:min-h-[272px] rounded-lg border-2 border-dashed p-7 sm:p-10 flex flex-col items-center justify-center text-center cursor-pointer transition-colors"
+            className="rounded-[10px] border overflow-hidden transition-colors"
             style={{
-              backgroundColor: isDragging ? 'var(--accent-soft)' : 'var(--bg-surface)',
+              backgroundColor: 'var(--bg-surface)',
               borderColor: isDragging ? 'var(--accent)' : 'var(--border-default)',
             }}
           >
@@ -369,76 +341,152 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
               className="hidden"
             />
 
+            {/* Inset machined drop tray */}
+            <div className="p-2">
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setIsDragging(true);
+                }}
+                onDragLeave={() => setIsDragging(false)}
+                onDrop={handleDrop}
+                onClick={() => fileInputRef.current?.click()}
+                className="relative rounded-[7px] border border-dashed px-6 py-9 sm:px-10 sm:py-11 flex flex-col items-center justify-center text-center cursor-pointer transition-colors"
+                style={{
+                  backgroundColor: isDragging ? 'var(--accent-soft)' : 'transparent',
+                  borderColor: isDragging ? 'var(--accent)' : 'var(--border-default)',
+                }}
+              >
+                {/* Precision corner registration ticks — highlight on drag-over */}
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-2 left-2 w-2.5 h-2.5 border-t border-l transition-colors"
+                  style={{ borderColor: isDragging ? 'var(--accent)' : 'var(--border-strong)' }}
+                />
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-2 right-2 w-2.5 h-2.5 border-t border-r transition-colors"
+                  style={{ borderColor: isDragging ? 'var(--accent)' : 'var(--border-strong)' }}
+                />
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute bottom-2 left-2 w-2.5 h-2.5 border-b border-l transition-colors"
+                  style={{ borderColor: isDragging ? 'var(--accent)' : 'var(--border-strong)' }}
+                />
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute bottom-2 right-2 w-2.5 h-2.5 border-b border-r transition-colors"
+                  style={{ borderColor: isDragging ? 'var(--accent)' : 'var(--border-strong)' }}
+                />
+
+                <motion.div
+                  animate={{ y: isDragging ? -3 : 0, scale: isDragging ? 1.04 : 1 }}
+                  transition={SPRING_SNAPPY}
+                  className="w-10 h-10 rounded-md border flex items-center justify-center mb-4"
+                  style={{
+                    backgroundColor: isDragging ? 'var(--bg-surface)' : 'var(--bg-recessed)',
+                    borderColor: isDragging ? 'var(--accent-border)' : 'var(--border-subtle)',
+                    color: isDragging ? 'var(--accent-text)' : 'var(--text-primary)',
+                  }}
+                >
+                  <Upload className="w-4 h-4" />
+                </motion.div>
+
+                <h2
+                  className="font-editorial text-lg sm:text-xl font-bold tracking-tight"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  {isParsing
+                    ? 'Parsing resume locally…'
+                    : isDragging
+                      ? 'Release to match locally'
+                      : 'Drop your PDF or TXT resume'}
+                </h2>
+
+                <p className="text-xs sm:text-[13px] mt-1.5 max-w-md" style={{ color: 'var(--text-muted)' }}>
+                  Best with single-column English PDFs · scanned or multi-column resumes can be pasted
+                </p>
+
+                <div
+                  className="mt-5 flex flex-wrap items-center justify-center gap-2"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <Button
+                    variant="primary"
+                    size="md"
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    <Upload className="w-4 h-4" />
+                    <span>Choose resume</span>
+                  </Button>
+
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    onClick={() => setShowPasteBox((v) => !v)}
+                  >
+                    <span>{showPasteBox ? 'Hide paste box' : 'Paste text'}</span>
+                  </Button>
+                </div>
+              </div>
+            </div>
+
+            {/* Integrated hairline footer rail: verifiable privacy proof + browse feed */}
             <div
-              className="w-11 h-11 rounded-md border flex items-center justify-center mb-4"
+              className="px-4 py-2.5 border-t flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-[11.5px]"
               style={{
                 backgroundColor: 'var(--bg-recessed)',
                 borderColor: 'var(--border-subtle)',
-                color: 'var(--text-primary)',
               }}
             >
-              <Upload className="w-5 h-5" />
-            </div>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono-data">
+                <span className="inline-flex items-center gap-1.5" style={{ color: 'var(--ok-fg)' }}>
+                  <Lock className="w-3.5 h-3.5 shrink-0" />
+                  <span>0 KB uploaded · local Web Worker</span>
+                </span>
+                {onOpenPrivacy && (
+                  <>
+                    <span aria-hidden="true" style={{ color: 'var(--border-strong)' }}>·</span>
+                    <button
+                      type="button"
+                      onClick={onOpenPrivacy}
+                      className="inline-flex items-center gap-1 underline underline-offset-4 hover:opacity-80"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
+                      <Terminal className="w-3 h-3" />
+                      <span>Verify in Network tab</span>
+                    </button>
+                  </>
+                )}
+              </div>
 
-            <h2
-              className="font-editorial text-xl sm:text-2xl font-bold"
-              style={{ color: 'var(--text-primary)' }}
-            >
-              {isParsing ? 'Parsing resume locally…' : 'Drop your PDF or TXT resume here'}
-            </h2>
-
-            <p className="text-xs sm:text-sm mt-1.5 max-w-md" style={{ color: 'var(--text-secondary)' }}>
-              Single-column English PDFs parse best. Scanned or multi-column resumes can be pasted as text below.
-            </p>
-
-            <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
-              <span className="jp-btn jp-btn-primary jp-btn-md pointer-events-none">
-                <Upload className="w-4 h-4" />
-                <span>Choose resume</span>
-              </span>
-            </div>
-
-            <div
-              className="mt-5 inline-flex items-center gap-1.5 font-mono-data text-[11px]"
-              style={{ color: 'var(--ok-fg)' }}
-            >
-              <Lock className="w-3.5 h-3.5 shrink-0" />
-              <span>In-browser pdfjs-dist worker · 0 KB uploaded</span>
+              <button
+                type="button"
+                onClick={onGoToFeed}
+                className="font-mono-data font-medium inline-flex items-center gap-1 hover:underline"
+                style={{ color: 'var(--text-primary)' }}
+              >
+                <span>Browse {formattedJobs} jobs</span>
+                <ArrowRight className="w-3 h-3" />
+              </button>
             </div>
           </div>
 
-          {/* Centered Sample Chips + Paste + Browse Jobs */}
-          <div className="flex flex-col items-center gap-2.5 text-xs">
-            <div className="flex flex-wrap items-center justify-center gap-1.5">
-              <span className="font-mono-data text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                Try a sample:
-              </span>
-              {SAMPLE_RESUMES.map((sample, idx) => (
-                <button
-                  key={sample.id}
-                  type="button"
-                  onClick={() => loadSamplePreset(idx)}
-                  className="jp-chip hover:border-[var(--border-strong)] transition-colors"
-                >
-                  {sample.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => setShowPasteBox((v) => !v)}
+          {/* Single Quiet Centered Sample Preset Row */}
+          <div className="flex flex-wrap items-center justify-center gap-1.5 text-xs pt-0.5">
+            <span className="font-mono-data text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              Try a sample:
+            </span>
+            {SAMPLE_RESUMES.map((sample, idx) => (
+              <button
+                key={sample.id}
+                type="button"
+                onClick={() => loadSamplePreset(idx)}
+                className="jp-chip hover:border-[var(--border-strong)] transition-colors"
               >
-                {showPasteBox ? 'Hide paste box' : 'Or paste resume text'}
-              </Button>
-
-              <Button variant="secondary" size="sm" onClick={onGoToFeed}>
-                <span>Browse {formattedJobs} jobs</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Button>
-            </div>
+                {sample.label}
+              </button>
+            ))}
           </div>
 
           {parseError && (

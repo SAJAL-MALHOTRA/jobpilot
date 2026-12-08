@@ -210,8 +210,14 @@
   transition:
     background-color var(--dur-fast) var(--ease-out-expo),
     border-color var(--dur-fast) var(--ease-out-expo),
-    color var(--dur-fast) var(--ease-out-expo);
+    color var(--dur-fast) var(--ease-out-expo),
+    transform 100ms ease,
+    box-shadow var(--dur-fast) var(--ease-out-expo);
   white-space: nowrap;
+}
+
+.jp-btn:active:not(:disabled) {
+  transform: translateY(0.5px);
 }
 
 .jp-btn-sm {
@@ -224,14 +230,17 @@
 .jp-btn-md {
   font-size: var(--text-sm);
   line-height: 1.25;
-  padding: 0.55rem 1rem;
+  padding: 0.575rem 1.05rem;
   min-height: 40px;
 }
 
 .jp-btn-primary {
   background-color: var(--accent);
   color: var(--accent-ink);
-  border-color: var(--accent);
+  border-color: var(--accent-hover);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 1px 2px rgba(17, 17, 17, 0.12);
 }
 .jp-btn-primary:hover:not(:disabled) {
   background-color: var(--accent-hover);
@@ -246,6 +255,10 @@
   background-color: var(--bg-surface);
   color: var(--text-primary);
   border-color: var(--border-default);
+  box-shadow: 0 1px 1px rgba(17, 17, 17, 0.04);
+}
+html.dark .jp-btn-secondary {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
 .jp-btn-secondary:hover:not(:disabled) {
   background-color: var(--bg-hover);
@@ -367,8 +380,8 @@
    ============================================================================ */
 
 .jp-marquee-mask {
-  mask-image: linear-gradient(90deg, transparent 0%, #000 4%, #000 96%, transparent 100%);
-  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 4%, #000 96%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 2%, #000 98%, transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 2%, #000 98%, transparent 100%);
 }
 
 @keyframes jpMarquee {
