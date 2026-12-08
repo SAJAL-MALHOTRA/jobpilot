@@ -3,6 +3,7 @@ import type { CandidateResume, RealJob } from '../types';
 import { scoreJobAgainstResume } from '../lib/realityCheck';
 import { SKILL_DICTIONARY } from '../lib/resumeDetector';
 import { isCheckoutConfigured } from '../lib/platformClient';
+import { Button, EmptyState } from './ui';
 import {
   buildDefaultHeadline,
   buildTailoredResume,
@@ -314,56 +315,18 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
             </span>
           </div>
 
-          <div className="p-6 sm:p-10 space-y-8">
-            <div className="max-w-2xl space-y-3">
-              <h1 className="font-editorial text-3xl sm:text-4xl font-bold text-slate-900 leading-tight tracking-tight">
-                Upload your resume first to tailor it for a specific role.
-              </h1>
-              <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
-                ATS Resume Tailor reads your real experience locally in this browser tab, highlights
-                missing keywords from any live role so you can confirm what you&apos;ve actually
-                used, surfaces your most relevant bullets first, and prints a clean single-column PDF.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div className="bg-slate-50/70 border border-slate-200/80 rounded-2xl p-5 space-y-1.5">
-                <div className="text-xs font-semibold text-blue-600">Fact-locked to your CV</div>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  Zero fabrication. Missing job skills stay excluded unless you explicitly confirm
-                  you&apos;ve shipped with them.
-                </p>
-              </div>
-              <div className="bg-slate-50/70 border border-slate-200/80 rounded-2xl p-5 space-y-1.5">
-                <div className="text-xs font-semibold text-slate-900">Clear change preview</div>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  Inspect every confirmed keyword and promoted experience bullet side by side before
-                  you export.
-                </p>
-              </div>
-              <div className="bg-slate-50/70 border border-slate-200/80 rounded-2xl p-5 space-y-1.5">
-                <div className="text-xs font-semibold text-emerald-700">Clean ATS PDF</div>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  One-click single-column Print-to-PDF, Markdown, and plaintext built for
-                  Greenhouse, Ashby, and Lever.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-4">
-              <button
-                type="button"
-                onClick={onGoToCheck}
-                className="px-6 py-3 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium shadow-xs inline-flex items-center gap-2 transition-colors cursor-pointer"
-              >
-                <span>Upload PDF in Reality Check</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-              <span className="text-xs text-slate-500 inline-flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                <span>100% in-browser · Your PDF is never uploaded</span>
-              </span>
-            </div>
+          <div className="p-6 sm:p-8">
+            <EmptyState
+              code="ATS RESUME TAILOR ? NO CV LOADED"
+              title="Load your resume first to tailor it for a target role"
+              description="Fact-locked to your real CV: missing skills stay excluded unless you explicitly confirm them, bullets stay verbatim, and export prints a clean single-column ATS PDF locally."
+              action={
+                <Button variant="primary" size="md" onClick={onGoToCheck}>
+                  <span>Load resume in Match</span>
+                  <ArrowRight className="w-4 h-4" />
+                </Button>
+              }
+            />
           </div>
         </div>
       </div>

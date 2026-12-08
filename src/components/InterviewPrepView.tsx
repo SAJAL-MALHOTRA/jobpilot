@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { CandidateResume, RealJob } from '../types';
 import { isCheckoutConfigured } from '../lib/platformClient';
+import { EmptyState } from './ui';
 import {
   buildInterviewDossier,
   getJobSkillBreakdown,
@@ -241,19 +242,12 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
 
   if (!activeJob || !dossier || !skillBreakdown) {
     return (
-      <div className="max-w-5xl mx-auto px-4 sm:px-8 py-12 animate-paper-reveal">
-        <div className="bg-white border border-slate-200/80 rounded-2xl shadow-sm p-8 sm:p-10 space-y-3">
-          <span className="inline-flex items-center px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-medium">
-            Interview Prep
-          </span>
-          <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-slate-900">
-            Waiting for live roles to load
-          </h1>
-          <p className="text-sm text-slate-600 max-w-xl leading-relaxed">
-            Once the startup hiring feed loads, select any live role to generate targeted technical
-            questions, grading rubrics, and founder questions derived directly from the job posting.
-          </p>
-        </div>
+      <div className="max-w-5xl mx-auto px-4 sm:px-8 py-14 animate-paper-reveal">
+        <EmptyState
+          code="INTERVIEW PREP"
+          title="No role selected yet"
+          description="Once the startup feed finishes loading, select any role to generate targeted technical questions, grading rubrics, and founder questions derived directly from the listing."
+        />
       </div>
     );
   }
