@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { motion } from 'motion/react';
-import type { CandidateResume, FeedStats, JobMatchResult, RealityCheckReport } from '../types';
+import type { CandidateResume, FeedStats, JobMatchResult, RealJob, RealityCheckReport } from '../types';
 import { extractTextFromFile } from '../lib/pdfParser';
 import { ALL_CANONICAL_SKILLS, buildCandidateResume } from '../lib/resumeDetector';
 import { SAMPLE_RESUMES } from '../lib/realityCheck';
@@ -36,6 +36,7 @@ import {
 interface RealityCheckViewProps {
   candidate: CandidateResume | null;
   report: RealityCheckReport | null;
+  jobs: RealJob[];
   totalJobs: number;
   feedStats?: FeedStats;
   fetchedAt: string;
@@ -53,6 +54,7 @@ interface RealityCheckViewProps {
 export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
   candidate,
   report,
+  jobs,
   totalJobs,
   feedStats,
   fetchedAt,
@@ -411,6 +413,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
 
           {/* MotionSites Interactive Product Showcase + Live Marquee + Count-Up Proof */}
           <MotionShowcaseSection
+            jobs={jobs}
             totalJobs={totalJobs}
             feedStats={feedStats}
             onFilterCompany={(company) => {

@@ -730,6 +730,7 @@ export function App() {
               <RealityCheckView
                 candidate={candidate}
                 report={report}
+                jobs={jobs}
                 totalJobs={jobs.length}
                 feedStats={feed.stats}
                 fetchedAt={feed.fetchedAt}
