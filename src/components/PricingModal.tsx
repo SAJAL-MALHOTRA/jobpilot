@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
+import { motion } from 'motion/react';
 import { Check, ExternalLink, Lock, ShieldCheck, X } from 'lucide-react';
+import { EASE_EXPO, SPRING_SNAPPY } from '../lib/motionTokens';
 
 export interface PricingModalProps {
   isOpen: boolean;
@@ -90,11 +92,14 @@ export const PricingModal: React.FC<PricingModalProps> = ({
         aria-hidden="true"
       />
 
-      <div
+      <motion.div
         role="dialog"
         aria-modal="true"
         aria-labelledby="pricing-modal-title"
-        className="relative z-10 w-full max-w-5xl bg-white border border-slate-200/80 rounded-2xl shadow-2xl my-auto animate-paper-reveal overflow-hidden"
+        initial={{ opacity: 0, y: 14, scale: 0.975 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ duration: 0.28, ease: EASE_EXPO }}
+        className="relative z-10 w-full max-w-5xl bg-white border border-slate-200/80 rounded-2xl shadow-2xl my-auto overflow-hidden"
       >
         {/* Header */}
         <div className="px-6 sm:px-8 py-6 bg-white border-b border-slate-200/80 flex flex-wrap items-start justify-between gap-4">
@@ -122,34 +127,31 @@ export const PricingModal: React.FC<PricingModalProps> = ({
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
-            {/* INR / USD currency switcher */}
+            {/* INR / USD currency switcher with spring sliding pill */}
             <div
               className="inline-flex items-center bg-slate-100 p-1 rounded-full border border-slate-200/80"
               role="group"
               aria-label="Pricing currency"
             >
-              <button
-                type="button"
-                onClick={() => setCurrency('INR')}
-                className={`px-3.5 py-1 text-xs font-medium rounded-full transition-all cursor-pointer ${
-                  currency === 'INR'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                ₹ INR
-              </button>
-              <button
-                type="button"
-                onClick={() => setCurrency('USD')}
-                className={`px-3.5 py-1 text-xs font-medium rounded-full transition-all cursor-pointer ${
-                  currency === 'USD'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                $ USD
-              </button>
+              {(['INR', 'USD'] as BillingCurrency[]).map((cur) => (
+                <button
+                  key={cur}
+                  type="button"
+                  onClick={() => setCurrency(cur)}
+                  className={`relative px-3.5 py-1 text-xs font-medium rounded-full transition-colors cursor-pointer ${
+                    currency === cur ? 'text-slate-900' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {currency === cur && (
+                    <motion.span
+                      layoutId="jp-currency-pill"
+                      transition={SPRING_SNAPPY}
+                      className="absolute inset-0 rounded-full bg-white shadow-xs"
+                    />
+                  )}
+                  <span className="relative z-10">{cur === 'INR' ? '₹ INR' : '$ USD'}</span>
+                </button>
+              ))}
             </div>
 
             <button
@@ -274,7 +276,7 @@ export const PricingModal: React.FC<PricingModalProps> = ({
                       Best value
                     </span>
                     <h3 className="font-editorial text-lg font-bold text-slate-900 mt-1">
-                      90-Day Hunt Pass
+                      90-Day Pass
                     </h3>
                   </div>
                   <div className="text-right">
@@ -282,7 +284,7 @@ export const PricingModal: React.FC<PricingModalProps> = ({
                       {huntPrice}
                     </div>
                     <div className="text-[11px] text-slate-500 mt-0.5">
-                      {currency === 'INR' ? 'One-time · UPI / Cards' : 'One-time · Stripe'}
+                      One-time · 90 days
                     </div>
                   </div>
                 </div>
@@ -373,7 +375,7 @@ export const PricingModal: React.FC<PricingModalProps> = ({
               : 'One-time Stripe · Zero recurring renewals'}
           </span>
         </div>
-      </div>
+      </motion.div>
     </div>
   );
 };

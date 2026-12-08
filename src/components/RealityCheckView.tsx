@@ -1,4 +1,5 @@
 import React, { useState, useRef } from 'react';
+import { motion } from 'motion/react';
 import type { CandidateResume, FeedStats, JobMatchResult, RealityCheckReport } from '../types';
 import { extractTextFromFile } from '../lib/pdfParser';
 import { ALL_CANONICAL_SKILLS, buildCandidateResume } from '../lib/resumeDetector';
@@ -6,8 +7,10 @@ import { SAMPLE_RESUMES } from '../lib/realityCheck';
 import { downloadShareCard, renderShareCardBlob } from '../lib/shareCardCanvas';
 import { trackEvent } from '../lib/analytics';
 import { createShareLink } from '../lib/platformClient';
+import { blurRiseProps, EASE_EXPO, softRiseProps } from '../lib/motionTokens';
 import { BulletRewriteModal } from './BulletRewriteModal';
 import { SignalGauge } from './SignalGauge';
+import { MotionShowcaseSection } from './MotionShowcaseSection';
 import {
   Upload,
   Lock,
@@ -40,6 +43,7 @@ interface RealityCheckViewProps {
   onAddSkill: (skill: string) => void;
   onRemoveSkill: (skill: string) => void;
   onGoToFeed: () => void;
+  onFilterCompany?: (company: string) => void;
   onInspectMatch: (match: JobMatchResult) => void;
   onOpenTailorForJob: (jobId: string) => void;
   onOpenPrepForJob: (jobId: string) => void;
@@ -56,6 +60,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
   onAddSkill,
   onRemoveSkill,
   onGoToFeed,
+  onFilterCompany,
   onInspectMatch,
   onOpenTailorForJob,
   onOpenPrepForJob,
@@ -189,58 +194,87 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
     : [];
 
   // =========================================================================
-  // STATE A: CLEAN APPLE / STRIPE / CAREERLIFT HERO FRONT DOOR
+  // STATE A: MOTION-DESIGNED APPLE / STRIPE / MOTIONSITES HERO FRONT DOOR
   // =========================================================================
   if (!candidate || !report) {
+    const formattedJobs = totalJobs.toLocaleString();
+    const runDefaultSample = () => {
+      const sample = SAMPLE_RESUMES[0];
+      const parsed = buildCandidateResume(sample.text, sample.label);
+      trackEvent('resume_uploaded', { method: 'sample', sampleId: sample.id });
+      trackEvent('report_viewed', { skills: parsed.skills.length });
+      onSetCandidate(parsed);
+    };
+
     return (
       <div className="hero-sky-wash">
-        <div className="max-w-4xl mx-auto px-5 sm:px-8 pt-12 pb-20 sm:pt-20 sm:pb-24 space-y-10 animate-paper-reveal">
-          {/* Centered Calm Hero */}
-          <div className="text-center space-y-5 max-w-2xl mx-auto">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-slate-200/90 shadow-xs text-xs text-slate-600">
-              <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 font-semibold text-[11px]">
+        <div className="max-w-5xl mx-auto px-5 sm:px-8 pt-10 pb-20 sm:pt-16 sm:pb-24 space-y-12">
+          {/* Choreographed Calm Hero */}
+          <div className="text-center space-y-5 max-w-4xl mx-auto">
+            <motion.div
+              {...softRiseProps(0.02, 10)}
+              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/90 backdrop-blur-xs border border-slate-200/90 shadow-xs text-xs text-slate-600"
+            >
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 font-semibold text-[11px]">
+                <span className="w-1.5 h-1.5 rounded-full bg-blue-600" />
                 Live
               </span>
-              <span>
-                {totalJobs} real startup jobs across {feedStats?.atsBoardsActive ?? 30} boards · updated{' '}
+              <span className="tabular-nums">
+                {formattedJobs} startup roles · {feedStats?.atsBoardsActive ?? 160} verified boards · updated{' '}
                 {formattedUpdated}
               </span>
-            </div>
+            </motion.div>
 
-            <h1 className="font-editorial text-4xl sm:text-6xl font-bold text-slate-900 leading-[1.08]">
-              Upload your CV. <br />
-              Find jobs that <span className="text-blue-600">actually fit</span> in 5 sec.
+            <h1 className="font-editorial text-[clamp(34px,4.6vw,60px)] font-bold text-slate-900 leading-[1.06] tracking-[-0.035em]">
+              <motion.span {...blurRiseProps(0.08, 20)} className="block">
+                Drop your CV.
+              </motion.span>
+              <motion.span {...blurRiseProps(0.18, 20)} className="block md:whitespace-nowrap">
+                See which startups <span className="text-blue-600">actually fit</span>.
+              </motion.span>
             </h1>
 
-            <p className="text-base sm:text-lg text-slate-500 leading-relaxed max-w-xl mx-auto">
-              See which real startup roles match your resume, the exact skills holding you back, and tailor your
-              application without spam bots.
-            </p>
+            <motion.p
+              {...softRiseProps(0.3, 14)}
+              className="text-base sm:text-lg text-slate-500 leading-relaxed max-w-xl mx-auto"
+            >
+              Match your real resume privately against live engineering roles, spot the exact skills
+              holding you back, and tailor every application without spam bots.
+            </motion.p>
 
             {/* Primary Hero Pills */}
-            <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+            <motion.div
+              {...softRiseProps(0.4, 14)}
+              className="flex flex-wrap items-center justify-center gap-3 pt-1"
+            >
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="px-6 py-3 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm shadow-blue-600/20 inline-flex items-center gap-2 transition-all active:scale-[0.99]"
+                className="group btn-primary-motion px-6 py-3 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold inline-flex items-center gap-2"
               >
                 <Upload className="w-4 h-4" />
                 <span>Match my resume</span>
+                <ArrowRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5" />
               </button>
 
               <button
                 type="button"
                 onClick={onGoToFeed}
-                className="px-5 py-3 rounded-full bg-white hover:bg-slate-50 text-slate-700 border border-slate-200/90 text-sm font-semibold shadow-xs inline-flex items-center gap-2 transition-colors"
+                className="px-5 py-3 rounded-full bg-white hover:bg-slate-50 text-slate-700 border border-slate-200/90 text-sm font-semibold shadow-xs inline-flex items-center gap-2 transition-all active:scale-[0.98]"
               >
                 <Briefcase className="w-4 h-4 text-slate-400" />
-                <span>Browse {totalJobs} jobs</span>
+                <span className="tabular-nums">Browse {formattedJobs} jobs</span>
               </button>
-            </div>
+            </motion.div>
           </div>
 
-          {/* Crisp Floating White Dropzone Card */}
-          <div className="max-w-2xl mx-auto space-y-4">
+          {/* Crisp Floating White Dropzone Stage */}
+          <motion.div
+            initial={{ opacity: 0, y: 24, scale: 0.985 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.72, delay: 0.46, ease: EASE_EXPO }}
+            className="max-w-2xl mx-auto space-y-4"
+          >
             <div
               onDragOver={(e) => {
                 e.preventDefault();
@@ -257,12 +291,19 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                   fileInputRef.current?.click();
                 }
               }}
-              className={`group cursor-pointer rounded-3xl border-2 border-dashed p-10 sm:p-12 text-center transition-all bg-white shadow-[0_2px_8px_rgba(15,23,42,0.03),0_16px_40px_rgba(15,23,42,0.05)] ${
+              className={`relative overflow-hidden group cursor-pointer rounded-3xl border-2 border-dashed p-9 sm:p-11 text-center transition-all duration-300 bg-white shadow-[0_2px_8px_rgba(15,23,42,0.03),0_18px_44px_rgba(15,23,42,0.055)] ${
                 isDragging
-                  ? 'border-blue-500 bg-blue-50/40'
-                  : 'border-slate-200 hover:border-blue-400'
+                  ? 'border-blue-500 bg-blue-50/40 scale-[1.01]'
+                  : 'border-slate-200 hover:border-blue-400 hover:shadow-[0_4px_12px_rgba(15,23,42,0.04),0_22px_50px_rgba(37,99,235,0.08)]'
               }`}
             >
+              {(isDragging || isParsing) && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-blue-500/0 via-blue-500/15 to-blue-500/0 animate-scan-beam"
+                />
+              )}
+
               <input
                 ref={fileInputRef}
                 type="file"
@@ -271,7 +312,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                 className="hidden"
               />
 
-              <div className="w-14 h-14 mx-auto rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mb-4 group-hover:scale-105 transition-transform">
+              <div className="w-14 h-14 mx-auto rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mb-4 transition-transform duration-300 ease-out group-hover:-translate-y-0.5 group-hover:scale-105">
                 <FileText className="w-6 h-6" />
               </div>
 
@@ -282,16 +323,16 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                 PDF, TXT, or Markdown · click to browse
               </p>
 
-              <div className="mt-6 flex items-center justify-center gap-2 text-xs text-emerald-700 font-medium">
-                <Lock className="w-3.5 h-3.5" />
+              <div className="mt-5 flex items-center justify-center gap-2 text-xs text-emerald-700 font-medium">
+                <Lock className="w-3.5 h-3.5 shrink-0" />
                 <span>Private by design — your resume never leaves your browser</span>
               </div>
             </div>
 
-            {/* Quiet Paste Toggle + Sample Chips */}
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-1 text-xs text-slate-500">
+            {/* Cleanly Centered Sample Chips + Paste Toggle */}
+            <div className="flex flex-col items-center gap-2.5 text-xs text-slate-500">
               <div className="flex flex-wrap items-center justify-center gap-1.5">
-                <span className="text-slate-400">Try a sample:</span>
+                <span className="text-slate-400 mr-0.5">Try a sample:</span>
                 {SAMPLE_RESUMES.map((sample) => (
                   <button
                     key={sample.id}
@@ -302,20 +343,19 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                       trackEvent('report_viewed', { skills: parsed.skills.length });
                       onSetCandidate(parsed);
                     }}
-                    className="px-3 py-1 rounded-full bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 font-medium transition-colors"
+                    className="px-3 py-1.5 rounded-full bg-slate-100/90 hover:bg-blue-50 hover:text-blue-700 text-slate-700 font-medium transition-colors"
                   >
                     {sample.label}
                   </button>
                 ))}
+                <button
+                  type="button"
+                  onClick={() => setShowPasteBox((v) => !v)}
+                  className="px-3 py-1.5 rounded-full text-blue-600 hover:bg-blue-50 font-medium transition-colors"
+                >
+                  {showPasteBox ? 'Hide paste box' : 'Or paste text'}
+                </button>
               </div>
-
-              <button
-                type="button"
-                onClick={() => setShowPasteBox((v) => !v)}
-                className="text-blue-600 hover:text-blue-700 font-medium shrink-0"
-              >
-                {showPasteBox ? 'Hide paste box' : 'Or paste resume text'}
-              </button>
             </div>
 
             {parseError && (
@@ -326,7 +366,12 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
             )}
 
             {showPasteBox && (
-              <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-3 animate-paper-reveal">
+              <motion.div
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.24, ease: EASE_EXPO }}
+                className="p-5 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-3"
+              >
                 <textarea
                   rows={7}
                   value={pasteText}
@@ -347,31 +392,20 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
-              </div>
+              </motion.div>
             )}
-          </div>
+          </motion.div>
 
-          {/* Subtle 3-Pillar Product Summary */}
-          <div className="pt-8 grid grid-cols-1 sm:grid-cols-3 gap-6 max-w-3xl mx-auto">
-            <div className="p-5 rounded-2xl bg-slate-50/70 border border-slate-200/70 space-y-1.5">
-              <div className="text-sm font-semibold text-slate-900">Honest skill matching</div>
-              <p className="text-xs text-slate-500 leading-relaxed">
-                See both what matches and what’s missing on every single role — ranked against live startup demand.
-              </p>
-            </div>
-            <div className="p-5 rounded-2xl bg-slate-50/70 border border-slate-200/70 space-y-1.5">
-              <div className="text-sm font-semibold text-slate-900">ATS resume tailor</div>
-              <p className="text-xs text-slate-500 leading-relaxed">
-                Re-order bullets and surface real skills for a specific startup, then export a clean single-column PDF.
-              </p>
-            </div>
-            <div className="p-5 rounded-2xl bg-slate-50/70 border border-slate-200/70 space-y-1.5">
-              <div className="text-sm font-semibold text-slate-900">Prep &amp; offer tools</div>
-              <p className="text-xs text-slate-500 leading-relaxed">
-                Drill the exact technical gaps interviewers will probe, and compare real cash vs startup ESOP offers.
-              </p>
-            </div>
-          </div>
+          {/* MotionSites Interactive Product Showcase + Live Marquee + Count-Up Proof */}
+          <MotionShowcaseSection
+            totalJobs={totalJobs}
+            feedStats={feedStats}
+            onFilterCompany={(company) => {
+              if (onFilterCompany) onFilterCompany(company);
+              else onGoToFeed();
+            }}
+            onTrySample={runDefaultSample}
+          />
         </div>
       </div>
     );
