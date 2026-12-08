@@ -160,17 +160,33 @@ export const MarketIndexView: React.FC<MarketIndexViewProps> = ({
       .sort((a, b) => b.openCount - a.openCount || a.company.localeCompare(b.company))
       .slice(0, 12);
 
+    const parsedFetchedMs = fetchedAt ? Date.parse(fetchedAt) : Number.NaN;
+    const validRefMs = Number.isNaN(parsedFetchedMs)
+      ? jobs.reduce((maxMs, j) => {
+          const ts = Date.parse(j.postedAt);
+          return !Number.isNaN(ts) && ts > maxMs ? ts : maxMs;
+        }, 0)
+      : parsedFetchedMs;
+    const staleOver30Count =
+      validRefMs > 0
+        ? jobs.filter((j) => {
+            const postedMs = Date.parse(j.postedAt);
+            return !Number.isNaN(postedMs) && validRefMs - postedMs > 30 * 86_400_000;
+          }).length
+        : 0;
+
     return {
       totalRoles: jobs.length,
       uniqueCompanies: companyMap.size,
       indiaRolesCount: indiaJobs.length,
       globalRemoteCount: globalRemoteJobs.length,
+      staleOver30Count,
       topSkills,
       indiaSkills,
       globalRemoteSkills,
       topCompanies,
     };
-  }, [jobs]);
+  }, [jobs, fetchedAt]);
 
   const formattedUpdated = formatEditionDate(fetchedAt);
 
@@ -190,11 +206,11 @@ export const MarketIndexView: React.FC<MarketIndexViewProps> = ({
       : 'N/A';
 
     const summary = [
-      `State of Startup Hiring (${formattedUpdated}) — ${analytics.totalRoles} live roles across ${analytics.uniqueCompanies} startups:`,
-      `1. Most-requested skills overall: ${top3 || 'N/A'}.`,
-      `2. India roles (${analytics.indiaRolesCount}) lead with ${topIndia}; Global Remote (${analytics.globalRemoteCount}) leads with ${topRemote}.`,
-      `3. Most actively hiring startup right now: ${topHirer}.`,
-      `Live verifiable index (no black-box estimates): https://sajal-malhotra.github.io/jobpilot/?ref=index`,
+      `State of Startup Hiring (${formattedUpdated}) — n=${analytics.totalRoles} roles across ${analytics.uniqueCompanies} startups:`,
+      `1. Most-requested skills overall (n=${analytics.totalRoles}): ${top3 || 'N/A'}.`,
+      `2. India roles (n=${analytics.indiaRolesCount}) lead with ${topIndia}; Global Remote (n=${analytics.globalRemoteCount}) leads with ${topRemote}.`,
+      `3. Most listings in feed snapshot (capped at 24–30/board): ${topHirer}.`,
+      `Computed directly from public/jobs.json: https://sajal-malhotra.github.io/jobpilot/?ref=index`,
     ].join('\n');
 
     try {
@@ -227,8 +243,9 @@ export const MarketIndexView: React.FC<MarketIndexViewProps> = ({
             </h1>
 
             <p className="text-sm sm:text-base text-slate-500 leading-relaxed max-w-2xl">
-              Every percentage below is counted directly from live startup engineering job posts — zero surveys, zero
-              estimates. Click any skill or company to jump straight into the matching roles.
+              Every percentage below is counted directly from the {analytics.totalRoles.toLocaleString()} job posts in
+              the {formattedUpdated} snapshot ({analytics.staleOver30Count.toLocaleString()} posted &gt;30 days ago;
+              public ATS boards are sampled at up to 24–30 roles per board). Click any skill or company to filter.
             </p>
           </div>
 
@@ -286,7 +303,8 @@ export const MarketIndexView: React.FC<MarketIndexViewProps> = ({
           <h2 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-900">
             Top 15 most-requested skills right now
           </h2>
-          <span className="text-xs text-slate-500">
+          <span className="text-xs text-slate-500 tabular-nums">
+            n = {analytics.totalRoles.toLocaleString()} roles ·{' '}
             {candidateSkills.length > 0
               ? 'Matched against your CV · click any bar to filter'
               : 'Click any skill to inspect matching roles'}
@@ -380,7 +398,7 @@ export const MarketIndexView: React.FC<MarketIndexViewProps> = ({
                 <h3 className="text-sm font-semibold text-slate-900">India On-Site &amp; Hybrid</h3>
               </div>
               <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 text-xs font-medium tabular-nums">
-                {analytics.indiaRolesCount} roles
+                n = {analytics.indiaRolesCount}
               </span>
             </div>
 
@@ -431,7 +449,7 @@ export const MarketIndexView: React.FC<MarketIndexViewProps> = ({
                 <h3 className="text-sm font-semibold text-slate-900">Global Remote</h3>
               </div>
               <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 text-xs font-medium tabular-nums">
-                {analytics.globalRemoteCount} roles
+                n = {analytics.globalRemoteCount}
               </span>
             </div>
 
@@ -474,14 +492,14 @@ export const MarketIndexView: React.FC<MarketIndexViewProps> = ({
         </div>
       </section>
 
-      {/* Section 3: Most Actively Hiring Startups Today */}
+      {/* Section 3: Most Listings in Feed Snapshot (Per-Board Capped) */}
       <section className="space-y-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-900">
-            Most actively hiring startups today
+            Most listings in current feed snapshot
           </h2>
           <span className="text-xs text-slate-500">
-            Top 12 by live engineering openings
+            Top 12 in feed · each public ATS board is capped at 24–30 sampled roles, not total company headcount
           </span>
         </div>
 

@@ -476,14 +476,14 @@ async function main() {
     sources: [
       ...hnResult.sources,
       {
-        title: `${activeBoardsCount} verified startup ATS boards (Greenhouse, Lever, Ashby)`,
+        title: `${activeBoardsCount} public startup ATS boards (Greenhouse, Lever, Ashby)`,
         url: 'https://github.com/SAJAL-MALHOTRA/jobpilot/blob/master/scripts/startup-boards.json',
       },
     ],
     stats: {
       total: merged.length,
-      hnCount: hnResult.jobs.length,
-      atsCount: atsJobs.length,
+      hnCount: merged.filter((j) => j.sourceType === 'hn').length,
+      atsCount: merged.filter((j) => j.sourceType === 'ats').length,
       atsBoardsActive: activeBoardsCount,
       indiaCount: merged.filter((j) => j.indiaOnSite).length,
       remoteCount: merged.filter((j) => j.remote).length,

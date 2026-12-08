@@ -2,6 +2,8 @@ import React, { useMemo, useState } from 'react';
 import type { RealJob } from '../types';
 import {
   DEFAULT_FX_RATE,
+  DEFAULT_PRIVATE_MULTIPLIERS,
+  MIN_SALARY_BENCHMARK_SAMPLE,
   STAGE_CONFIG,
   buildCounterOfferEmail,
   evaluateOffer,
@@ -17,6 +19,7 @@ import {
   type CompCurrency,
   type CompanyStage,
   type OfferInput,
+  type ScenarioMultipliers,
 } from '../lib/compEngine';
 import {
   ArrowLeftRight,
@@ -394,6 +397,9 @@ export const CompNegotiatorView: React.FC<CompNegotiatorViewProps> = ({
   const [fxRateInput, setFxRateInput] = useState<string>(String(DEFAULT_FX_RATE));
   const [offerA, setOfferA] = useState<OfferInput>(DEFAULT_OFFER_A);
   const [offerB, setOfferB] = useState<OfferInput>(DEFAULT_OFFER_B);
+  const [privateMultipliers, setPrivateMultipliers] = useState<ScenarioMultipliers>(
+    DEFAULT_PRIVATE_MULTIPLIERS,
+  );
 
   // Counter-offer script state
   const [company, setCompany] = useState<string>('Bengaluru Series A Startup');
@@ -418,8 +424,14 @@ export const CompNegotiatorView: React.FC<CompNegotiatorViewProps> = ({
     return sanitizeFxRate(parsed);
   }, [fxRateInput]);
 
-  const valA = useMemo(() => evaluateOffer(offerA, fxRate), [offerA, fxRate]);
-  const valB = useMemo(() => evaluateOffer(offerB, fxRate), [offerB, fxRate]);
+  const valA = useMemo(
+    () => evaluateOffer(offerA, fxRate, privateMultipliers),
+    [offerA, fxRate, privateMultipliers],
+  );
+  const valB = useMemo(
+    () => evaluateOffer(offerB, fxRate, privateMultipliers),
+    [offerB, fxRate, privateMultipliers],
+  );
 
   const marketBands = useMemo(() => extractLiveMarketBands(jobs), [jobs]);
   const inrBands = useMemo(() => extractLiveInrBands(jobs), [jobs]);
@@ -470,6 +482,7 @@ export const CompNegotiatorView: React.FC<CompNegotiatorViewProps> = ({
     setOfferA(DEFAULT_OFFER_A);
     setOfferB(DEFAULT_OFFER_B);
     setFxRateInput(String(DEFAULT_FX_RATE));
+    setPrivateMultipliers(DEFAULT_PRIVATE_MULTIPLIERS);
   };
 
   const handleSyncCounterFromOffers = () => {
@@ -605,6 +618,9 @@ export const CompNegotiatorView: React.FC<CompNegotiatorViewProps> = ({
                 <span>Reset</span>
               </button>
             </div>
+            <span className="text-[11px] text-slate-500">
+              Default ₹{DEFAULT_FX_RATE}/USD is a static manual reference (Dec 2024) — edit to current FX; not a live feed.
+            </span>
           </div>
         </div>
       </section>
@@ -615,18 +631,20 @@ export const CompNegotiatorView: React.FC<CompNegotiatorViewProps> = ({
           <div className="flex items-center gap-2">
             <TrendingUp className="w-4 h-4 text-blue-600" />
             <span className="text-sm font-semibold text-slate-900">
-              Live market salary benchmarks
+              Posted salary ranges in current feed
             </span>
           </div>
           <span className="text-xs text-slate-500">
-            Calculated directly from {jobs.length.toLocaleString('en-US')} active job postings
+            Parsed from {jobs.length.toLocaleString('en-US')} job listings · posted ranges are not accepted offers (min sample n={MIN_SALARY_BENCHMARK_SAMPLE})
           </span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-slate-200/80">
           <div className="p-5 sm:p-6">
-            <div className="text-xs font-medium text-slate-500">Live startup USD median</div>
-            {marketBands.usdSampleCount > 0 ? (
+            <div className="text-xs font-medium text-slate-500">
+              Posted USD listing median (n = {marketBands.usdSampleCount})
+            </div>
+            {marketBands.usdSampleCount >= MIN_SALARY_BENCHMARK_SAMPLE ? (
               <>
                 <div className="font-mono-data text-2xl font-bold text-slate-900 mt-1.5">
                   {formatUsdCompact(marketBands.medianMinUsd)} –{' '}
@@ -638,65 +656,65 @@ export const CompNegotiatorView: React.FC<CompNegotiatorViewProps> = ({
                   </span>{' '}
                   ·{' '}
                   <span className="text-emerald-700 font-medium">
-                    {marketBands.usdSampleCount} USD disclosures
+                    n = {marketBands.usdSampleCount} posted ranges
                   </span>
                 </div>
               </>
             ) : (
               <div className="text-xs text-slate-500 mt-2">
-                No explicit USD ranges detected in the current feed snapshot.
+                Median hidden — insufficient sample (n = {marketBands.usdSampleCount}; minimum n = {MIN_SALARY_BENCHMARK_SAMPLE} required).
               </div>
             )}
           </div>
 
           <div className="p-5 sm:p-6">
-            <div className="text-xs font-medium text-slate-500">Live India INR disclosures</div>
-            {inrBands.inrSampleCount > 0 ? (
+            <div className="text-xs font-medium text-slate-500">
+              Posted India INR listing median (n = {inrBands.inrSampleCount})
+            </div>
+            {inrBands.inrSampleCount >= MIN_SALARY_BENCHMARK_SAMPLE ? (
               <>
                 <div className="font-mono-data text-2xl font-bold text-slate-900 mt-1.5">
                   ₹{inrBands.medianMinInrLpa} – ₹{inrBands.medianMaxInrLpa} LPA
                 </div>
                 <div className="text-xs text-slate-600 mt-1.5">
-                  Median across{' '}
+                  Posted range median across{' '}
                   <span className="text-emerald-700 font-medium">
-                    {marketBands.inrSampleCount} INR postings
-                  </span>{' '}
-                  (most India boards omit pay publicly)
+                    n = {inrBands.inrSampleCount} INR listings
+                  </span>
                 </div>
               </>
             ) : (
               <>
-                <div className="font-mono-data text-lg font-semibold text-slate-900 mt-1.5">
-                  0 public LPA bands today
+                <div className="font-mono-data text-base font-semibold text-slate-900 mt-1.5">
+                  Hidden — insufficient sample (n = {inrBands.inrSampleCount})
                 </div>
                 <div className="text-xs text-slate-500 mt-1.5 leading-relaxed">
-                  Indian startups rarely publish LPA bands publicly; compare Offer A against US
-                  remote FX parity below.
+                  Requires at least {MIN_SALARY_BENCHMARK_SAMPLE} INR pay disclosures before showing a median. Most India ATS boards omit pay ranges publicly.
                 </div>
               </>
             )}
           </div>
 
           <div className="p-5 sm:p-6">
-            <div className="text-xs font-medium text-slate-500">Your offers vs US market floor</div>
-            {marketBands.usdSampleCount > 0 ? (
+            <div className="text-xs font-medium text-slate-500">Your offers vs posted USD range floor</div>
+            {marketBands.usdSampleCount >= MIN_SALARY_BENCHMARK_SAMPLE ? (
               <div className="mt-2 space-y-2 text-xs">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-slate-600 truncate">Offer A (Risk-adjusted)</span>
                   <span className="font-mono-data font-semibold text-slate-900 shrink-0">
-                    {Math.round((valA.riskAdjustedAnnualUsd / marketBands.medianMinUsd) * 100)}% of US floor
+                    {Math.round((valA.riskAdjustedAnnualUsd / marketBands.medianMinUsd) * 100)}% of posted floor
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-slate-600 truncate">Offer B (Risk-adjusted)</span>
                   <span className="font-mono-data font-semibold text-emerald-700 shrink-0">
-                    {Math.round((valB.riskAdjustedAnnualUsd / marketBands.medianMinUsd) * 100)}% of US floor
+                    {Math.round((valB.riskAdjustedAnnualUsd / marketBands.medianMinUsd) * 100)}% of posted floor
                   </span>
                 </div>
               </div>
             ) : (
               <div className="text-xs text-slate-500 mt-2">
-                Benchmarks update automatically when live salary disclosures load.
+                Requires n ≥ {MIN_SALARY_BENCHMARK_SAMPLE} USD disclosures to compare against the posted floor.
               </div>
             )}
           </div>
@@ -826,16 +844,55 @@ export const CompNegotiatorView: React.FC<CompNegotiatorViewProps> = ({
             </div>
           </div>
 
+          {/* Editable Illustrative Assumptions Bar */}
+          <div className="rounded-xl bg-amber-50/70 border border-amber-200/80 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <div className="text-xs font-semibold text-amber-900">
+                Editable illustrative exit multiples — not predictions or empirical outcomes
+              </div>
+              <p className="text-[11px] text-amber-800/90">
+                Adjust the private-company Bear / Base / Bull exit multiples below to stress-test your own assumptions.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              {(['bear', 'base', 'bull'] as const).map((key) => (
+                <label
+                  key={key}
+                  className="inline-flex items-center gap-1.5 bg-white border border-amber-200 rounded-lg px-2.5 py-1 text-xs"
+                >
+                  <span className="capitalize font-medium text-slate-600">{key}</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={25}
+                    step={0.5}
+                    value={privateMultipliers[key]}
+                    onChange={(e) => {
+                      const n = Number(e.target.value);
+                      setPrivateMultipliers((prev) => ({
+                        ...prev,
+                        [key]: Number.isFinite(n) && n >= 0 ? n : 0,
+                      }));
+                    }}
+                    aria-label={`${key} illustrative private exit multiple`}
+                    className="w-12 font-mono-data font-semibold text-slate-900 text-right focus:outline-none"
+                  />
+                  <span className="font-mono-data text-slate-400">x</span>
+                </label>
+              ))}
+            </div>
+          </div>
+
           <div className="space-y-6">
             {([0, 1, 2] as const).map((idx) => {
               const scenA = valA.scenarios[idx];
               const scenB = valB.scenarios[idx];
               const scenarioTitle =
                 idx === 0
-                  ? 'Bear case · 0x Private / 0.6x Public'
+                  ? `Bear (illustrative) · ${privateMultipliers.bear}x Private / 0.6x Public`
                   : idx === 1
-                    ? 'Base case · 1.5x Private / 1.0x Public'
-                    : 'Bull case · 4.0x Private / 1.8x Public';
+                    ? `Base (illustrative) · ${privateMultipliers.base}x Private / 1.0x Public`
+                    : `Bull (illustrative) · ${privateMultipliers.bull}x Private / 1.8x Public`;
 
               const rows = [
                 {
@@ -966,9 +1023,11 @@ export const CompNegotiatorView: React.FC<CompNegotiatorViewProps> = ({
 
           {/* Transparent methodology note */}
           <div className="pt-4 border-t border-slate-200/80 text-xs text-slate-500 leading-relaxed">
-            Formula: Annual Equity = (4-yr Grant ÷ Vesting Years) × Exit Multiple × (1 − Stage
-            Dilution) × (1 − Strike Haircut). Risk-Adjusted Value weights Bear / Base / Bull at
-            60/30/10 (Seed), 45/40/15 (Series A), 35/50/15 (Series B+), and 30/55/15 (Public).
+            Formula: Annual Net Equity = max(0, (Grant ÷ Vesting) × (1 − Stage Dilution) × Exit
+            Multiple − (Grant ÷ Vesting) × Strike%). Fixed option strike cost does not scale with
+            exit multiples; underwater options expire at $0. Risk-Adjusted Value uses illustrative
+            heuristic weights (not empirical VC outcome statistics): Bear / Base / Bull at 60/30/10
+            (Seed), 45/40/15 (Series A), 35/50/15 (Series B+), and 30/55/15 (Public).
           </div>
         </div>
       </section>

@@ -148,6 +148,16 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
     ? new Date(fetchedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
     : '';
 
+  const { hnSourceCount, atsSourceCount } = useMemo(() => {
+    let hn = 0;
+    let ats = 0;
+    for (const m of matches) {
+      if (m.job.sourceType === 'ats') ats += 1;
+      else hn += 1;
+    }
+    return { hnSourceCount: hn, atsSourceCount: ats };
+  }, [matches]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = matches.filter((m) => {
@@ -334,8 +344,8 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
               className="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-700 outline-none cursor-pointer"
             >
               <option value="ALL">All sources ({matches.length})</option>
-              <option value="HN">HN Direct ({feedStats?.hnCount ?? '—'})</option>
-              <option value="ATS">Startup ATS boards ({feedStats?.atsCount ?? '—'})</option>
+              <option value="HN">HN Direct ({hnSourceCount})</option>
+              <option value="ATS">Public ATS boards ({atsSourceCount})</option>
             </select>
 
             <select

@@ -5,7 +5,26 @@
 
 import type { RealJob } from '../types';
 
-export const DEFAULT_FX_RATE = 84.5; // 1 USD = 84.5 INR
+export const DEFAULT_FX_RATE = 84.5; // Static manual reference rate (1 USD = 84.5 INR); editable, not a live FX feed
+export const MIN_SALARY_BENCHMARK_SAMPLE = 10;
+
+export interface ScenarioMultipliers {
+  bear: number;
+  base: number;
+  bull: number;
+}
+
+export const DEFAULT_PRIVATE_MULTIPLIERS: ScenarioMultipliers = {
+  bear: 0,
+  base: 1.5,
+  bull: 4.0,
+};
+
+export const DEFAULT_PUBLIC_MULTIPLIERS: ScenarioMultipliers = {
+  bear: 0.6,
+  base: 1.0,
+  bull: 1.8,
+};
 
 export type CompCurrency = 'INR_LPA' | 'USD';
 export type CompanyStage = 'seed' | 'series_a' | 'series_b_plus' | 'public';
@@ -133,7 +152,12 @@ function toUsd(amount: number, currency: CompCurrency, fxRate: number): number {
   return currency === 'INR_LPA' ? inrLpaToUsd(safe, fxRate) : safe;
 }
 
-export function evaluateOffer(offer: OfferInput, fxRate: number = DEFAULT_FX_RATE): OfferValuation {
+export function evaluateOffer(
+  offer: OfferInput,
+  fxRate: number = DEFAULT_FX_RATE,
+  customPrivateMultipliers?: ScenarioMultipliers,
+  customPublicMultipliers?: ScenarioMultipliers,
+): OfferValuation {
   const safeFx = sanitizeFxRate(fxRate);
   const stageMeta = STAGE_CONFIG[offer.stage];
   const vestingYears = Math.max(1, sanitizeNonNegative(offer.vestingYears) || 4);
@@ -145,35 +169,53 @@ export function evaluateOffer(offer: OfferInput, fxRate: number = DEFAULT_FX_RAT
   const annualCashUsd = baseUsd + bonusUsd + signingAnnualUsd;
   const annualCashInrLpa = usdToInrLpa(annualCashUsd, safeFx);
 
+  // Annual paper grant value before exit multiple, dilution, and fixed option strike exercise cost.
+  // Net realized equity = max(0, annualPaper * (1 - dilution) * multiple - annualPaper * (strikePct / 100))
+  // Fixed option strike cost does NOT scale with exit multiple or dilution; underwater options expire at $0.
   const annualPaperEquityUsd = toUsd(offer.equityGrantValue, offer.currency, safeFx) / vestingYears;
   const dilutionRetention = 1 - stageMeta.dilutionPct / 100;
-  const strikeRetention = 1 - strikeHaircutPct / 100;
-  const netEquityUnitUsd = annualPaperEquityUsd * dilutionRetention * strikeRetention;
+  const strikeCostAnnualUsd = annualPaperEquityUsd * (strikeHaircutPct / 100);
 
   const isPublic = offer.stage === 'public';
+  const activeMult = isPublic
+    ? {
+        bear: sanitizeNonNegative(customPublicMultipliers?.bear ?? stageMeta.multipliers.bear),
+        base: sanitizeNonNegative(customPublicMultipliers?.base ?? stageMeta.multipliers.base),
+        bull: sanitizeNonNegative(customPublicMultipliers?.bull ?? stageMeta.multipliers.bull),
+      }
+    : {
+        bear: sanitizeNonNegative(customPrivateMultipliers?.bear ?? stageMeta.multipliers.bear),
+        base: sanitizeNonNegative(customPrivateMultipliers?.base ?? stageMeta.multipliers.base),
+        bull: sanitizeNonNegative(customPrivateMultipliers?.bull ?? stageMeta.multipliers.bull),
+      };
 
-  const bearEquityUsd = netEquityUnitUsd * stageMeta.multipliers.bear;
-  const baseEquityUsd = netEquityUnitUsd * stageMeta.multipliers.base;
-  const bullEquityUsd = netEquityUnitUsd * stageMeta.multipliers.bull;
+  const realizedForMultiple = (mult: number): number =>
+    Math.max(0, annualPaperEquityUsd * dilutionRetention * mult - strikeCostAnnualUsd);
+
+  const bearEquityUsd = realizedForMultiple(activeMult.bear);
+  const baseEquityUsd = realizedForMultiple(activeMult.base);
+  const bullEquityUsd = realizedForMultiple(activeMult.bull);
+
+  const fmtMult = (n: number) => (Number.isInteger(n) ? `${n}x` : `${Number(n.toFixed(2))}x`);
 
   const scenarios: ScenarioAnnualComp[] = [
     {
       scenario: 'bear_0x',
-      label: isPublic ? 'Bear · 0.6x Drawdown' : 'Bear · 0x Illiquid',
+      label: isPublic ? `Bear · ${fmtMult(activeMult.bear)} Drawdown` : `Bear · ${fmtMult(activeMult.bear)} Illiquid`,
       annualEquityUsd: Math.round(bearEquityUsd),
       annualTotalUsd: Math.round(annualCashUsd + bearEquityUsd),
       annualTotalInrLpa: Number(usdToInrLpa(annualCashUsd + bearEquityUsd, safeFx).toFixed(2)),
     },
     {
       scenario: 'base_1_5x',
-      label: isPublic ? 'Base · 1.0x Flat' : 'Base · 1.5x Exit',
+      label: isPublic ? `Base · ${fmtMult(activeMult.base)} Flat` : `Base · ${fmtMult(activeMult.base)} Exit`,
       annualEquityUsd: Math.round(baseEquityUsd),
       annualTotalUsd: Math.round(annualCashUsd + baseEquityUsd),
       annualTotalInrLpa: Number(usdToInrLpa(annualCashUsd + baseEquityUsd, safeFx).toFixed(2)),
     },
     {
       scenario: 'bull_4x',
-      label: isPublic ? 'Bull · 1.8x Rally' : 'Bull · 4.0x Breakout',
+      label: isPublic ? `Bull · ${fmtMult(activeMult.bull)} Breakout` : `Bull · ${fmtMult(activeMult.bull)} Breakout`,
       annualEquityUsd: Math.round(bullEquityUsd),
       annualTotalUsd: Math.round(annualCashUsd + bullEquityUsd),
       annualTotalInrLpa: Number(usdToInrLpa(annualCashUsd + bullEquityUsd, safeFx).toFixed(2)),
