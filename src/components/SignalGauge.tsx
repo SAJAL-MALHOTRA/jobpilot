@@ -1,4 +1,4 @@
-// Clean Apple / Stripe Circular Fit Score Ring with smooth spring motion on pure white.
+// Clean Circular Fit Score Ring with transparent formula readout.
 
 import React from 'react';
 import { motion } from 'motion/react';
@@ -15,12 +15,14 @@ export interface SignalGaugeProps {
   score: number;
   label: string;
   editionNumber: string;
+  formulaNote?: string;
   axes: SignalAxis[];
 }
 
 export const SignalGauge: React.FC<SignalGaugeProps> = ({
   score,
   label,
+  formulaNote,
   axes,
 }) => {
   const clamped = Math.max(0, Math.min(100, Math.round(score)));
@@ -37,7 +39,7 @@ export const SignalGauge: React.FC<SignalGaugeProps> = ({
         : 'bg-slate-100 text-slate-600';
 
   return (
-    <div className="bg-slate-50/70 rounded-2xl border border-slate-200/80 p-6 flex flex-col justify-between gap-6 h-full">
+    <div className="bg-slate-50/70 rounded-2xl border border-slate-200/80 p-6 flex flex-col justify-between gap-5 h-full">
       <div className="flex items-center justify-between">
         <span className="text-xs font-semibold text-slate-500">Market Readiness</span>
         <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${badgeClasses}`}>
@@ -45,8 +47,8 @@ export const SignalGauge: React.FC<SignalGaugeProps> = ({
         </span>
       </div>
 
-      {/* Crisp Apple-style animated circular ring */}
-      <div className="flex flex-col items-center justify-center py-2">
+      {/* Animated circular ring */}
+      <div className="flex flex-col items-center justify-center py-1">
         <div className="relative w-36 h-36 flex items-center justify-center">
           <svg
             className="w-36 h-36 -rotate-90"
@@ -85,7 +87,7 @@ export const SignalGauge: React.FC<SignalGaugeProps> = ({
         </div>
       </div>
 
-      {/* 4 Clean Animated Progress Bars (GPU scaleX, zero layout thrash) */}
+      {/* 4 Weighted Component Progress Bars */}
       <div className="grid grid-cols-2 gap-3.5 pt-4 border-t border-slate-200/80">
         {axes.map((ax, idx) => (
           <div key={ax.label} className="space-y-1.5">
@@ -107,6 +109,12 @@ export const SignalGauge: React.FC<SignalGaugeProps> = ({
           </div>
         ))}
       </div>
+
+      {formulaNote && (
+        <p className="text-[11px] text-slate-500 leading-relaxed pt-2 border-t border-slate-200/60">
+          {formulaNote}
+        </p>
+      )}
     </div>
   );
 };

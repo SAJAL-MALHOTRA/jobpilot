@@ -130,7 +130,7 @@ export function buildOutreachSequence(
       : cleanMetric
         ? `Having shipped similar work (${cleanMetric}), I would be glad to share a concise 5-bullet technical note on how I would approach your immediate roadmap.`
         : missingSkills[0]
-          ? `I also built a focused prototype around ${missingSkills[0]} this week and can send a 5-bullet technical note showing how I would ramp in week one.`
+          ? `While ${missingSkills[0]} would be newer for me in production, I can send a concise 5-bullet note on how my existing stack maps to your first 30 days.`
           : `I would be glad to share a short code sample or a 5-bullet technical note outlining how I would approach your first 30 days.`;
 
   const day4Sentence3 = `Let me know if that would be useful — otherwise no worries at all if you have already moved ahead with finalists.`;

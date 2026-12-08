@@ -123,19 +123,46 @@ export function extractMetricSnippets(raw: string): string[] {
     .slice(0, 3);
 }
 
-// Estimate YOE either from explicit statement ("4+ years") or earliest work year
+// Estimate YOE either from explicit statement ("4+ years") or earliest work year (excluding education)
 function detectYearsOfExperience(raw: string): number | null {
   const explicit = raw.match(
     /(\d{1,2}(?:\.\d)?)\+?\s*(?:years?|yrs?)\s+(?:of\s+)?(?:professional\s+|industry\s+|work\s+|software\s+|engineering\s+)?experience/i,
   );
   if (explicit) return Math.min(35, parseFloat(explicit[1]));
 
-  // Look for employment date spans in an Experience section (avoid education graduation years if possible)
-  const years = [...raw.matchAll(/\b(201\d|202[0-6])\b/g)].map((m) => Number(m[1]));
+  const currentYear = new Date().getFullYear();
+
+  // Exclude Education / Academic sections and degree lines so graduation years don't inflate YOE
+  const lines = raw.split('\n');
+  const workLines: string[] = [];
+  let inEducation = false;
+  const eduStartRe = /^\s*(?:education|academic(?:s|\s+background)?|qualifications?)\b/i;
+  const otherSectionRe = /^\s*(?:experience|work\s+history|employment|projects?|skills?|technical\s+skills?|summary|publications?|awards?)\b/i;
+  const degreeLineRe = /\b(b\.?tech|b\.?e\.?|b\.?s\.?c?|m\.?tech|m\.?s\.?c?|mba|ph\.?d|bachelor|master|university|college|institute\s+of|iit\b|nit\b|iiit\b|graduated|cgpa|gpa)\b/i;
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (eduStartRe.test(trimmed) && trimmed.length < 48) {
+      inEducation = true;
+      continue;
+    }
+    if (inEducation && otherSectionRe.test(trimmed) && trimmed.length < 48) {
+      inEducation = false;
+    }
+    if (inEducation) continue;
+    if (degreeLineRe.test(trimmed)) continue;
+    workLines.push(line);
+  }
+
+  const workText = workLines.join('\n');
+  const years = [...workText.matchAll(/\b(199\d|20[0-3]\d)\b/g)]
+    .map((m) => Number(m[1]))
+    .filter((yr) => yr >= 1995 && yr <= currentYear);
+
   if (years.length >= 2) {
     const earliest = Math.min(...years);
-    const span = 2026 - earliest;
-    if (span >= 1 && span <= 18) return span;
+    const span = currentYear - earliest;
+    if (span >= 1 && span <= 25) return span;
   }
   return null;
 }
@@ -181,7 +208,7 @@ export function buildCandidateResume(raw: string, sourceLabel: string): Candidat
       !candidateLine.includes('http') &&
       !/resume|curriculum|vitae/i.test(candidateLine)
     ) {
-      const cleanedName = candidateLine.replace(/[^a-zA-Z.\-\s]/g, '').trim();
+      const cleanedName = candidateLine.replace(/[^\p{L}.\-\s]/gu, '').trim();
       if (cleanedName.length >= 2) name = cleanedName;
     }
   }

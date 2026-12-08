@@ -99,6 +99,7 @@ export interface RealityCheckReport {
   verdictSubline: string;
   shareOneLiner: string;
   totalJobsScanned: number;
+  relevantPoolCount: number;
   strongFitCount: number;
   goodFitCount: number;
   remoteFitCount: number;

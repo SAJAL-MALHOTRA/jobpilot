@@ -443,11 +443,11 @@ function buildFactLockedSummary(
   if (leadStack.length > 0) {
     const extraClause =
       supportStack.length > 0 ? `, backed by additional experience in ${supportStack.join(', ')}` : '';
-    sentence2 = `Verified technical overlap with ${job.company}'s ${job.title} stack across ${leadStack.join(', ')}${extraClause}.`;
+    sentence2 = `Experience aligned with ${job.company}'s ${job.title} stack across ${leadStack.join(', ')}${extraClause}.`;
   } else if (bulletCount > 0) {
-    sentence2 = `Hands-on engineering background documented across ${bulletCount} verified project and production delivery outcomes for ${job.company}'s ${job.title} team.`;
+    sentence2 = `Hands-on engineering background documented across ${bulletCount} resume project and delivery bullets for ${job.company}'s ${job.title} team.`;
   } else {
-    sentence2 = `Prepared for ${job.company}'s ${job.title} role with direct engineering ownership and clean, verifiable stack fundamentals.`;
+    sentence2 = `Prepared for ${job.company}'s ${job.title} role with direct engineering ownership and clean stack fundamentals.`;
   }
 
   return `${sentence1} ${sentence2}`;
@@ -595,7 +595,7 @@ export function buildTailoredResume(
   }
   if (remainingVerifiedSkills.length > 0) {
     plainLines.push(
-      `${alignedKeywords.length > 0 ? 'Additional Verified Skills' : 'Core Skills'}: ${remainingVerifiedSkills.join(', ')}`,
+      `${alignedKeywords.length > 0 ? 'Additional Resume Skills' : 'Core Skills'}: ${remainingVerifiedSkills.join(', ')}`,
     );
   }
   if (alignedKeywords.length === 0 && remainingVerifiedSkills.length === 0) {
@@ -641,7 +641,7 @@ export function buildTailoredResume(
   }
   if (remainingVerifiedSkills.length > 0) {
     mdLines.push(
-      `- **${alignedKeywords.length > 0 ? 'Additional Verified Skills' : 'Core Skills'}:** ${remainingVerifiedSkills.join(', ')}`,
+      `- **${alignedKeywords.length > 0 ? 'Additional Resume Skills' : 'Core Skills'}:** ${remainingVerifiedSkills.join(', ')}`,
     );
   }
   if (alignedKeywords.length === 0 && remainingVerifiedSkills.length === 0) {

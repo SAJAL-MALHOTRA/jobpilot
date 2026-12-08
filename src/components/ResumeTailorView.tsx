@@ -327,7 +327,7 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="bg-slate-50/70 border border-slate-200/80 rounded-2xl p-5 space-y-1.5">
-                <div className="text-xs font-semibold text-blue-600">Honest &amp; fact-checked</div>
+                <div className="text-xs font-semibold text-blue-600">Fact-locked to your CV</div>
                 <p className="text-xs text-slate-600 leading-relaxed">
                   Zero fabrication. Missing job skills stay excluded unless you explicitly confirm
                   you&apos;ve shipped with them.
@@ -1384,7 +1384,7 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                     <p>
                       <strong className="font-semibold text-slate-900">
                         {alignedKeywords.length > 0
-                          ? 'Additional Verified Skills:'
+                          ? 'Additional Resume Skills:'
                           : 'Core Technologies:'}
                       </strong>{' '}
                       {remainingVerifiedSkills.join(', ')}

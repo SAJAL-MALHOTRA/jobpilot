@@ -312,6 +312,7 @@ export function generateRealityCheck(candidate: CandidateResume, jobs: RealJob[]
     verdictSubline,
     shareOneLiner,
     totalJobsScanned: jobs.length,
+    relevantPoolCount: relevantPool.length,
     strongFitCount,
     goodFitCount,
     remoteFitCount,

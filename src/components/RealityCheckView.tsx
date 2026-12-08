@@ -69,6 +69,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
   const [isDragging, setIsDragging] = useState(false);
   const [isParsing, setIsParsing] = useState(false);
   const [parseError, setParseError] = useState<string | null>(null);
+  const [parseWarning, setParseWarning] = useState<string | null>(null);
   const [showPasteBox, setShowPasteBox] = useState(false);
   const [pasteText, setPasteText] = useState('');
   const [skillInput, setSkillInput] = useState('');
@@ -85,6 +86,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
 
   const handleFile = async (file: File) => {
     setParseError(null);
+    setParseWarning(null);
     setIsParsing(true);
     try {
       const result = await extractTextFromFile(file);
@@ -95,6 +97,14 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
         setShowPasteBox(true);
         return;
       }
+      const warnings: string[] = [];
+      if (result.hasMultiColumnLayout) {
+        warnings.push('Multi-column PDF layout detected — side-by-side text may merge across lines; verify your extracted skills below or paste plain text.');
+      }
+      if (result.isLikelyNonEnglish) {
+        warnings.push('Non-English text detected — standard tech keywords still match, while years of experience and metric checks are tuned for English resumes.');
+      }
+      if (warnings.length > 0) setParseWarning(warnings.join(' '));
       const parsed = buildCandidateResume(result.text, file.name);
       trackEvent('resume_uploaded', { method: 'file', skills: parsed.skills.length });
       trackEvent('report_viewed', { skills: parsed.skills.length });
@@ -220,7 +230,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                 Live
               </span>
               <span className="tabular-nums">
-                {formattedJobs} startup roles · {feedStats?.atsBoardsActive ?? 160} verified boards · updated{' '}
+                {formattedJobs} startup roles · {feedStats?.atsBoardsActive ?? 160} public ATS boards · updated{' '}
                 {formattedUpdated}
               </span>
             </motion.div>
@@ -322,6 +332,9 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
               <p className="text-sm text-slate-500 mt-1.5">
                 PDF, TXT, or Markdown · click to browse
               </p>
+              <p className="text-xs text-slate-400 mt-1">
+                Best with single-column English PDFs · scanned or multi-column resumes can be pasted below
+              </p>
 
               <div className="mt-5 flex items-center justify-center gap-2 text-xs text-emerald-700 font-medium">
                 <Lock className="w-3.5 h-3.5 shrink-0" />
@@ -418,10 +431,18 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
   const topMatchId = topPreviewMatches[0]?.job.id ?? '';
   const passedSignals = report.signalAudit.filter((s) => s.passed).length;
 
-  const reachScore = Math.min(100, Math.round(((report.strongFitCount * 2 + report.goodFitCount) / 80) * 100));
+  const relevantPool = Math.max(1, report.relevantPoolCount);
+  const directEmailPool = Math.max(1, report.matches.filter((m) => Boolean(m.job.contactEmail)).length);
+  const reachScore = Math.min(
+    100,
+    Math.round(((report.strongFitCount + report.goodFitCount * 0.5) / Math.max(1, relevantPool * 0.25)) * 100),
+  );
   const proofScore = Math.round((passedSignals / report.signalAudit.length) * 100);
   const stackScore = Math.min(100, Math.round((candidate.skills.length / 10) * 100));
-  const accessScore = Math.min(100, Math.round((report.directEmailFitCount / 20) * 100));
+  const accessScore = Math.min(
+    100,
+    Math.round((report.directEmailFitCount / Math.max(1, directEmailPool * 0.35)) * 100),
+  );
   const compositeReadiness = Math.round(reachScore * 0.4 + proofScore * 0.3 + stackScore * 0.2 + accessScore * 0.1);
   const dialLabel =
     compositeReadiness >= 75 ? 'Strong standing' : compositeReadiness >= 50 ? 'Competitive' : 'Room to grow';
@@ -440,7 +461,10 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
         <div className="flex items-center gap-2.5">
           <button
             type="button"
-            onClick={() => onSetCandidate(null)}
+            onClick={() => {
+              setParseWarning(null);
+              onSetCandidate(null);
+            }}
             className="px-3.5 py-2 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
           >
             <RotateCcw className="w-3.5 h-3.5 text-slate-400" />
@@ -457,6 +481,23 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
           </button>
         </div>
       </div>
+
+      {parseWarning && (
+        <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200/80 text-xs text-amber-900 flex items-start justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+            <span>{parseWarning}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setParseWarning(null)}
+            className="text-amber-700 hover:text-amber-900 p-0.5"
+            aria-label="Dismiss parsing warning"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* HERO SUMMARY CARD + CIRCULAR READINESS RING */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
@@ -572,11 +613,12 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
             score={compositeReadiness}
             label={dialLabel}
             editionNumber={report.editionNumber}
+            formulaNote={`Formula: 40% feed reach (${reachScore}) + 30% CV checks (${proofScore}) + 20% stack depth (${stackScore}) + 10% direct-email fits (${accessScore}), scaled to n=${relevantPool.toLocaleString()} relevant roles.`}
             axes={[
-              { code: '', label: 'Strong fits', value: reachScore, readout: String(report.strongFitCount) },
-              { code: '', label: 'Good fits', value: Math.min(100, report.goodFitCount * 2), readout: String(report.goodFitCount) },
-              { code: '', label: 'CV checks', value: proofScore, readout: `${passedSignals}/4` },
-              { code: '', label: 'Direct emails', value: accessScore, readout: String(report.directEmailFitCount) },
+              { code: '', label: 'Feed reach (40%)', value: reachScore, readout: `${report.strongFitCount}S · ${report.goodFitCount}G` },
+              { code: '', label: 'CV checks (30%)', value: proofScore, readout: `${passedSignals}/4` },
+              { code: '', label: 'Stack depth (20%)', value: stackScore, readout: `${candidate.skills.length}/10` },
+              { code: '', label: 'Direct emails (10%)', value: accessScore, readout: `${report.directEmailFitCount}/${directEmailPool}` },
             ]}
           />
         </div>
@@ -649,9 +691,9 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
         <div className="lg:col-span-5 space-y-6">
           {/* Top 3 Missing Skills */}
           <div className="card-clean p-6 space-y-5">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <h2 className="font-editorial text-lg font-bold text-slate-900">Top skills to add next</h2>
-              <span className="text-xs text-slate-400">Live demand</span>
+              <span className="text-xs text-slate-500 tabular-nums">of {report.relevantPoolCount.toLocaleString()} relevant roles</span>
             </div>
 
             {report.topMissingSkills.length === 0 ? (
@@ -782,7 +824,12 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
       {/* TOP 5 MATCHES */}
       <section className="card-clean overflow-hidden">
         <div className="px-6 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-editorial text-lg font-bold text-slate-900">Your top matches today</h2>
+          <div>
+            <h2 className="font-editorial text-lg font-bold text-slate-900">Your top matches today</h2>
+            <p className="text-[11px] text-slate-500 mt-0.5">
+              Deterministic per-job score: up to 72 pts skill overlap + 18 pts role fit + 8 pts depth (clamped 8–98).
+            </p>
+          </div>
           <button
             type="button"
             onClick={onGoToFeed}
