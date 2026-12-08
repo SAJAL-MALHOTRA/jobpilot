@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import type { CandidateResume, JobMatchResult } from '../types';
 import { buildHonestPitch } from '../lib/pitchBuilder';
+import { trackEvent } from '../lib/analytics';
 import {
   X,
   ExternalLink,
@@ -98,6 +99,7 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
   const handleCopyPitch = async () => {
     await navigator.clipboard.writeText(`Subject: ${pitchSubject}\n\n${pitchBody}`);
     setCopied('pitch');
+    trackEvent('pitch_copied', { sourceType: job.sourceType ?? 'hn' });
     onMarkPitched?.(job.id);
     setTimeout(() => setCopied(null), 2000);
   };
@@ -210,7 +212,7 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
                 rel="noopener noreferrer"
                 className="px-3.5 py-2 rounded border border-[#D6D0C4] bg-white hover:border-[#141413] text-[#141413] text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
               >
-                <span>Source on HN</span>
+                <span>{job.sourceType === 'ats' ? `Source: ${job.source}` : 'Source on HN'}</span>
                 <ExternalLink className="w-3.5 h-3.5 text-[#78716C]" />
               </a>
 

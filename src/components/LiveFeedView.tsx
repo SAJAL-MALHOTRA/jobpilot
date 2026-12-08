@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import type { CandidateResume, JobMatchResult, RealJob } from '../types';
+import type { CandidateResume, FeedStats, JobMatchResult, RealJob } from '../types';
 import {
   Search,
   Bookmark,
@@ -14,6 +14,7 @@ import {
 interface LiveFeedViewProps {
   matches: JobMatchResult[];
   candidate: CandidateResume | null;
+  feedStats?: FeedStats;
   fetchedAt: string;
   newSinceLastVisit: number;
   savedIds: Set<string>;
@@ -22,7 +23,8 @@ interface LiveFeedViewProps {
   onGoToCheck: () => void;
 }
 
-type RegionFilter = 'ALL' | 'INDIA_GLOBAL' | 'REMOTE';
+type RegionFilter = 'ALL' | 'INDIA' | 'INDIA_GLOBAL' | 'REMOTE';
+type SourceFilter = 'ALL' | 'HN' | 'ATS';
 type SortMode = 'BEST_FIT' | 'NEWEST';
 
 function formatRelativeDate(iso: string): string {
@@ -48,6 +50,7 @@ function getJobSnippet(job: RealJob): string {
 export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
   matches,
   candidate,
+  feedStats,
   fetchedAt,
   newSinceLastVisit,
   savedIds,
@@ -57,6 +60,7 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
 }) => {
   const [query, setQuery] = useState('');
   const [region, setRegion] = useState<RegionFilter>('ALL');
+  const [sourceFilter, setSourceFilter] = useState<SourceFilter>('ALL');
   const [directEmailOnly, setDirectEmailOnly] = useState(false);
   const [ycOnly, setYcOnly] = useState(false);
   const [sortMode, setSortMode] = useState<SortMode>(candidate ? 'BEST_FIT' : 'NEWEST');
@@ -70,13 +74,16 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
     const q = query.trim().toLowerCase();
     const list = matches.filter((m) => {
       const { job } = m;
+      if (region === 'INDIA' && !job.indiaOnSite) return false;
       if (region === 'INDIA_GLOBAL' && !job.indiaFriendly) return false;
       if (region === 'REMOTE' && !job.remote) return false;
+      if (sourceFilter === 'HN' && job.sourceType === 'ats') return false;
+      if (sourceFilter === 'ATS' && job.sourceType !== 'ats') return false;
       if (directEmailOnly && !job.contactEmail) return false;
       if (ycOnly && !job.ycBacked) return false;
 
       if (q) {
-        const hay = `${job.company} ${job.title} ${job.location} ${job.salary} ${m.jobSkills.join(' ')} ${job.text.slice(0, 800)}`.toLowerCase();
+        const hay = `${job.company} ${job.title} ${job.location} ${job.salary} ${m.jobSkills.join(' ')} ${job.text.slice(0, 600)}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -88,10 +95,10 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
     return [...list].sort(
       (a, b) => b.score - a.score || b.job.postedAt.localeCompare(a.job.postedAt),
     );
-  }, [matches, query, region, directEmailOnly, ycOnly, sortMode, candidate]);
+  }, [matches, query, region, sourceFilter, directEmailOnly, ycOnly, sortMode, candidate]);
 
   const visible = filtered.slice(0, visibleCount);
-  const hasFilters = Boolean(query.trim() || region !== 'ALL' || directEmailOnly || ycOnly);
+  const hasFilters = Boolean(query.trim() || region !== 'ALL' || sourceFilter !== 'ALL' || directEmailOnly || ycOnly);
 
   return (
     <div className="max-w-5xl mx-auto px-5 sm:px-8 py-8 sm:py-10 space-y-6 animate-paper-reveal">
@@ -99,7 +106,10 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono-data uppercase tracking-wider text-[#57534E]">
-            <span>{matches.length} real startup posts · HN Who’s Hiring</span>
+            <span>
+              {matches.length} real startup roles
+              {feedStats ? ` · ${feedStats.atsBoardsActive} ATS boards + HN Who’s Hiring` : ''}
+            </span>
             {formattedFetch && (
               <>
                 <span>·</span>
@@ -165,10 +175,11 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
           </div>
 
           {/* Region Segmented Control */}
-          <div className="inline-flex items-center rounded border border-[#D6D0C4] bg-[#FDFBF7] p-0.5 text-xs self-start md:self-auto">
+          <div className="inline-flex flex-wrap items-center rounded border border-[#D6D0C4] bg-[#FDFBF7] p-0.5 text-xs self-start md:self-auto">
             {(
               [
                 { id: 'ALL', label: 'All global' },
+                { id: 'INDIA', label: 'India' },
                 { id: 'INDIA_GLOBAL', label: 'India / Worldwide' },
                 { id: 'REMOTE', label: 'Remote' },
               ] as { id: RegionFilter; label: string }[]
@@ -194,7 +205,21 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
 
         {/* Secondary Checkboxes & Sort */}
         <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-[#57534E]">
-          <div className="flex flex-wrap items-center gap-5">
+          <div className="flex flex-wrap items-center gap-4">
+            <select
+              value={sourceFilter}
+              onChange={(e) => {
+                setSourceFilter(e.target.value as SourceFilter);
+                setVisibleCount(40);
+              }}
+              aria-label="Filter by source"
+              className="bg-transparent border border-[#D6D0C4] rounded px-2 py-1 text-xs font-medium text-[#141413] outline-none cursor-pointer"
+            >
+              <option value="ALL">Source: All ({matches.length})</option>
+              <option value="HN">HN Direct ({feedStats?.hnCount ?? '—'})</option>
+              <option value="ATS">Startup ATS Boards ({feedStats?.atsCount ?? '—'})</option>
+            </select>
+
             <label className="inline-flex items-center gap-1.5 cursor-pointer select-none hover:text-[#141413]">
               <input
                 type="checkbox"
@@ -205,7 +230,7 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                 }}
                 className="accent-[#141413] rounded"
               />
-              <span>Direct email in post</span>
+              <span>Direct email</span>
             </label>
 
             <label className="inline-flex items-center gap-1.5 cursor-pointer select-none hover:text-[#141413]">
@@ -227,12 +252,13 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                 onClick={() => {
                   setQuery('');
                   setRegion('ALL');
+                  setSourceFilter('ALL');
                   setDirectEmailOnly(false);
                   setYcOnly(false);
                 }}
                 className="text-[#9A3412] hover:underline font-medium"
               >
-                Reset filters
+                Reset
               </button>
             )}
           </div>
@@ -373,7 +399,7 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                         </span>
                       )}
                       <span className="text-[11px] font-mono-data text-[#78716C]">
-                        {formatRelativeDate(job.postedAt)}
+                        {job.sourceType === 'ats' ? job.source.replace(' ATS', '') : 'HN'} · {formatRelativeDate(job.postedAt)}
                       </span>
                     </div>
 

@@ -5,13 +5,16 @@ export interface RealJob {
   location: string;
   salary: string;
   remote: boolean;
+  indiaOnSite?: boolean;
   indiaFriendly: boolean;
   ycBacked: boolean;
   contactEmail: string;
   link: string;
   sourceUrl: string;
   source: string;
+  sourceType?: 'hn' | 'ats';
   postedAt: string;
+  skills?: string[];
   text: string;
 }
 
@@ -20,15 +23,25 @@ export interface FeedSourceMeta {
   url: string;
 }
 
+export interface FeedStats {
+  total: number;
+  hnCount: number;
+  atsCount: number;
+  atsBoardsActive: number;
+  indiaCount: number;
+  remoteCount: number;
+}
+
 export interface JobsFeedPayload {
   fetchedAt: string;
   sources: FeedSourceMeta[];
+  stats?: FeedStats;
   count: number;
   jobs: RealJob[];
 }
 
 export interface CandidateResume {
-  sourceLabel: string; // e.g., "arjun_resume.pdf", "Pasted text", or sample name
+  sourceLabel: string;
   rawText: string;
   name: string;
   email: string | null;
@@ -46,7 +59,7 @@ export type MatchTier = 'strong' | 'good' | 'stretch';
 
 export interface JobMatchResult {
   job: RealJob;
-  score: number; // 0-99
+  score: number;
   tier: MatchTier;
   tierLabel: 'Strong fit' | 'Good fit' | 'Stretch';
   jobSkills: string[];
@@ -60,7 +73,7 @@ export interface MissingSkillStat {
   skill: string;
   demandCount: number;
   demandPct: number;
-  unlocksCount: number; // how many additional jobs reach Strong/Good if learned
+  unlocksCount: number;
 }
 
 export interface RoleFitEvidence {

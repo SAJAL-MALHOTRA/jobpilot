@@ -42,12 +42,16 @@ export interface PitchDraft {
 
 export function buildHonestPitch(match: JobMatchResult, candidate: CandidateResume | null): PitchDraft {
   const { job, matchedSkills, missingSkills } = match;
-  const posterName = detectPosterName(job.text);
+  const isHn = job.sourceType !== 'ats';
+  const posterName = isHn ? detectPosterName(job.text) : null;
   const greeting = posterName ? `Hi ${posterName},` : `Hi ${job.company} team,`;
 
   const whatTheyBuild = detectWhatTheyBuild(job.text, job.company);
   const roleShort = job.title.length > 52 ? `${job.title.slice(0, 49)}…` : job.title;
-  const subject = `${roleShort} — ${candidate?.name && candidate.name !== 'Candidate' ? candidate.name : 'Engineer'} (saw your HN post)`;
+  const candName = candidate?.name && candidate.name !== 'Candidate' ? candidate.name : 'Engineer';
+  const subject = isHn
+    ? `${roleShort} — ${candName} (saw your HN post)`
+    : `${roleShort} — ${candName}`;
 
   const stackLine =
     matchedSkills.length > 0
@@ -66,9 +70,13 @@ export function buildHonestPitch(match: JobMatchResult, candidate: CandidateResu
   const linkLine = candidate?.githubUrl ? `\nCode / profile: ${candidate.githubUrl}` : '';
   const signoff = candidate?.name && candidate.name !== 'Candidate' ? candidate.name : '[Your name]';
 
+  const opener = isHn
+    ? `Saw your Hacker News post about ${job.company} — caught my eye because ${whatTheyBuild.charAt(0).toLowerCase()}${whatTheyBuild.slice(1)}`
+    : `Saw the ${roleShort} opening at ${job.company} (${job.location || 'Remote'}) and wanted to reach out directly with a short note instead of only sitting in the ATS queue.`;
+
   const body = `${greeting}
 
-Saw your Hacker News post about ${job.company} — caught my eye because ${whatTheyBuild.charAt(0).toLowerCase()}${whatTheyBuild.slice(1)}
+${opener}
 
 ${stackLine}. ${proofLine}${gapHonesty}${linkLine}
 

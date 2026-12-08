@@ -1,9 +1,10 @@
 import React, { useState, useRef } from 'react';
-import type { CandidateResume, JobMatchResult, RealityCheckReport } from '../types';
+import type { CandidateResume, FeedStats, JobMatchResult, RealityCheckReport } from '../types';
 import { extractTextFromFile } from '../lib/pdfParser';
 import { ALL_CANONICAL_SKILLS, buildCandidateResume } from '../lib/resumeDetector';
 import { SAMPLE_RESUMES } from '../lib/realityCheck';
 import { downloadShareCard, renderShareCardBlob } from '../lib/shareCardCanvas';
+import { trackEvent } from '../lib/analytics';
 import {
   Upload,
   Lock,
@@ -24,6 +25,7 @@ interface RealityCheckViewProps {
   candidate: CandidateResume | null;
   report: RealityCheckReport | null;
   totalJobs: number;
+  feedStats?: FeedStats;
   fetchedAt: string;
   onSetCandidate: (resume: CandidateResume | null) => void;
   onAddSkill: (skill: string) => void;
@@ -36,6 +38,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
   candidate,
   report,
   totalJobs,
+  feedStats,
   fetchedAt,
   onSetCandidate,
   onAddSkill,
@@ -50,6 +53,9 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
   const [pasteText, setPasteText] = useState('');
   const [skillInput, setSkillInput] = useState('');
   const [shareFeedback, setShareFeedback] = useState<string | null>(null);
+  const [verdictVote, setVerdictVote] = useState<'spot_on' | 'off' | null>(null);
+  const [verdictNote, setVerdictNote] = useState('');
+  const [feedbackSaved, setFeedbackSaved] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const formattedUpdated = fetchedAt
@@ -69,6 +75,8 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
         return;
       }
       const parsed = buildCandidateResume(result.text, file.name);
+      trackEvent('resume_uploaded', { method: 'file', skills: parsed.skills.length });
+      trackEvent('report_viewed', { skills: parsed.skills.length });
       onSetCandidate(parsed);
     } catch (err) {
       setParseError(err instanceof Error ? err.message : 'Could not read that file. Try pasting your resume text.');
@@ -99,6 +107,8 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
     }
     setParseError(null);
     const parsed = buildCandidateResume(trimmed, 'Pasted resume');
+    trackEvent('resume_uploaded', { method: 'paste', skills: parsed.skills.length });
+    trackEvent('report_viewed', { skills: parsed.skills.length });
     onSetCandidate(parsed);
     setShowPasteBox(false);
   };
@@ -107,6 +117,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
     if (!report || !candidate) return;
     try {
       await downloadShareCard(report, candidate);
+      trackEvent('card_exported', { format: 'png_download' });
       setShareFeedback('PNG report card downloaded');
       setTimeout(() => setShareFeedback(null), 2600);
     } catch {
@@ -121,9 +132,11 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
       const blob = await renderShareCardBlob(report, candidate);
       if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
         await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        trackEvent('card_exported', { format: 'png_clipboard' });
         setShareFeedback('Card image copied — paste into LinkedIn, X, or WhatsApp');
       } else {
         await downloadShareCard(report, candidate);
+        trackEvent('card_exported', { format: 'png_fallback' });
         setShareFeedback('Image downloaded (clipboard image copy unsupported here)');
       }
     } catch {
@@ -135,8 +148,9 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
 
   const handleCopyPostText = async () => {
     if (!report) return;
-    const text = `${report.shareOneLiner}\n\nChecked locally against ${report.totalJobsScanned} live HN startup posts (PDF never leaves the browser): https://sajal-malhotra.github.io/jobpilot/`;
+    const text = `${report.shareOneLiner}\n\nChecked locally against ${report.totalJobsScanned} live startup roles (PDF never leaves the browser): https://sajal-malhotra.github.io/jobpilot/?ref=card`;
     await navigator.clipboard.writeText(text);
+    trackEvent('card_exported', { format: 'caption_copy' });
     setShareFeedback('Post caption copied to clipboard');
     setTimeout(() => setShareFeedback(null), 2600);
   };
@@ -159,7 +173,11 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
         <div className="space-y-5 text-center sm:text-left">
           <div className="inline-flex flex-wrap items-center gap-2 text-[11px] font-mono-data uppercase tracking-widest text-[#57534E]">
             <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#0F5132]" />
-            <span>{totalJobs} live HN startup posts · updated {formattedUpdated}</span>
+            <span>
+              {totalJobs} live startup roles
+              {feedStats ? ` · ${feedStats.atsBoardsActive} ATS boards + HN Who’s Hiring` : ''} · updated{' '}
+              {formattedUpdated}
+            </span>
           </div>
 
           <h1 className="font-editorial text-5xl sm:text-6xl md:text-[68px] text-[#141413] leading-[1.03] tracking-[-0.015em]">
@@ -285,7 +303,12 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
               <button
                 key={sample.id}
                 type="button"
-                onClick={() => onSetCandidate(buildCandidateResume(sample.text, sample.label))}
+                onClick={() => {
+                  const parsed = buildCandidateResume(sample.text, sample.label);
+                  trackEvent('resume_uploaded', { method: 'sample', sampleId: sample.id });
+                  trackEvent('report_viewed', { skills: parsed.skills.length });
+                  onSetCandidate(parsed);
+                }}
                 className="text-left p-3.5 rounded bg-[#FDFBF7] border border-[#E2DDD3] hover:border-[#141413] hover:bg-white transition-all group"
               >
                 <div className="flex items-center justify-between gap-2">
@@ -614,7 +637,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
 
               <div className="space-y-1.5">
                 <div className="text-[10px] font-mono-data uppercase tracking-wider text-[#0F5132] font-semibold">
-                  {candidate.roles[0]} · {report.totalJobsScanned} live HN posts
+                  {candidate.roles[0]} · {report.totalJobsScanned} live roles
                 </div>
                 <p className="font-editorial text-2xl text-[#141413] leading-tight">
                   {report.verdictHeadline}
@@ -738,6 +761,70 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
             </button>
           ))}
         </div>
+      </section>
+
+      {/* Quiet Verdict Accuracy Feedback (Phase 1 Validation) */}
+      <section className="p-4 rounded bg-[#FDFBF7] border border-[#E2DDD3] space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
+          <span className="font-medium text-[#44403C]">
+            Was this Reality Check accurate for your resume?
+          </span>
+
+          {feedbackSaved ? (
+            <span className="font-mono-data text-[#0F5132]">
+              Thanks — noted. Helps us sharpen the parser.
+            </span>
+          ) : (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setVerdictVote('spot_on');
+                  setFeedbackSaved(true);
+                  trackEvent('feedback_submitted', { rating: 'spot_on' });
+                }}
+                className="px-3 py-1 rounded border border-[#D6D0C4] bg-white hover:border-[#0F5132] hover:text-[#0F5132] font-medium text-[#141413] transition-colors"
+              >
+                Spot on
+              </button>
+              <button
+                type="button"
+                onClick={() => setVerdictVote('off')}
+                className={`px-3 py-1 rounded border font-medium transition-colors ${
+                  verdictVote === 'off'
+                    ? 'border-[#9A3412] bg-[#FEF3EC] text-[#9A3412]'
+                    : 'border-[#D6D0C4] bg-white hover:border-[#9A3412] text-[#141413]'
+                }`}
+              >
+                Slightly off
+              </button>
+            </div>
+          )}
+        </div>
+
+        {verdictVote === 'off' && !feedbackSaved && (
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1">
+            <input
+              type="text"
+              value={verdictNote}
+              onChange={(e) => setVerdictNote(e.target.value)}
+              placeholder="What did we miss? (e.g. missed Scala, misread YOE, wrong role…)"
+              className="flex-1 px-3 py-1.5 rounded bg-white border border-[#D6D0C4] focus:border-[#141413] text-xs text-[#141413] outline-none"
+            />
+            <a
+              href={`https://github.com/SAJAL-MALHOTRA/jobpilot/issues/new?title=${encodeURIComponent('Reality Check parser feedback')}&body=${encodeURIComponent(verdictNote || 'What was off:')}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => {
+                trackEvent('feedback_submitted', { rating: 'off' });
+                setFeedbackSaved(true);
+              }}
+              className="px-3.5 py-1.5 rounded bg-[#141413] text-[#F7F5F0] text-xs font-semibold text-center hover:bg-[#292524] transition-colors shrink-0"
+            >
+              Send feedback ↗
+            </a>
+          </div>
+        )}
       </section>
     </div>
   );

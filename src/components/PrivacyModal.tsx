@@ -72,9 +72,10 @@ export const PrivacyModal: React.FC<PrivacyModalProps> = ({
               2. Only real, public job sources
             </h3>
             <p className="text-[13px] mb-2">
-              Every listing is fetched from public Hacker News “Who is hiring?” threads via the official Algolia HN API.
-              Last refreshed <span className="font-mono-data text-[#141413]">{formattedFetch}</span>. No fake companies
-              and no guessed emails.
+              Every listing is fetched from public Hacker News “Who is hiring?” threads and official public startup ATS
+              job board APIs (Greenhouse, Lever, Ashby). Last refreshed{' '}
+              <span className="font-mono-data text-[#141413]">{formattedFetch}</span>. No fake companies and no guessed
+              emails.
             </p>
             {sources.length > 0 && (
               <ul className="space-y-1">

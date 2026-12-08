@@ -9,6 +9,7 @@ import type {
 } from './types';
 import { generateRealityCheck } from './lib/realityCheck';
 import { extractSkillsFromText } from './lib/resumeDetector';
+import { captureReferralParam, trackEvent } from './lib/analytics';
 import { RealityCheckView } from './components/RealityCheckView';
 import { LiveFeedView } from './components/LiveFeedView';
 import { SavedJobsView } from './components/SavedJobsView';
@@ -47,6 +48,11 @@ export function App() {
 
   const [inspected, setInspected] = useState<{ jobId: string; initialView: 'post' | 'pitch' } | null>(null);
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
+
+  // Capture ?ref=card referral visits once on initial load
+  useEffect(() => {
+    captureReferralParam();
+  }, []);
 
   // Fetch real daily startup jobs JSON
   useEffect(() => {
@@ -116,7 +122,7 @@ export function App() {
   const allMatches = useMemo<JobMatchResult[]>(() => {
     if (report) return report.matches;
     return jobs.map((job) => {
-      const jobSkills = extractSkillsFromText(`${job.title} ${job.text}`);
+      const jobSkills = job.skills ?? extractSkillsFromText(`${job.title} ${job.text}`);
       return {
         job,
         score: 0,
@@ -308,12 +314,16 @@ export function App() {
                 candidate={candidate}
                 report={report}
                 totalJobs={jobs.length}
+                feedStats={feed.stats}
                 fetchedAt={feed.fetchedAt}
                 onSetCandidate={setCandidate}
                 onAddSkill={handleAddSkill}
                 onRemoveSkill={handleRemoveSkill}
                 onGoToFeed={() => setScreen('FEED')}
-                onInspectMatch={(m) => setInspected({ jobId: m.job.id, initialView: 'post' })}
+                onInspectMatch={(m) => {
+                  trackEvent('job_opened', { sourceType: m.job.sourceType ?? 'hn', from: 'check' });
+                  setInspected({ jobId: m.job.id, initialView: 'post' });
+                }}
               />
             )}
 
@@ -321,13 +331,15 @@ export function App() {
               <LiveFeedView
                 matches={allMatches}
                 candidate={candidate}
+                feedStats={feed.stats}
                 fetchedAt={feed.fetchedAt}
                 newSinceLastVisit={newSinceLastVisit}
                 savedIds={savedIds}
                 onToggleSave={handleToggleSave}
-                onInspectMatch={(m, initialView = 'post') =>
-                  setInspected({ jobId: m.job.id, initialView })
-                }
+                onInspectMatch={(m, initialView = 'post') => {
+                  trackEvent('job_opened', { sourceType: m.job.sourceType ?? 'hn', from: 'feed' });
+                  setInspected({ jobId: m.job.id, initialView });
+                }}
                 onGoToCheck={() => setScreen('CHECK')}
               />
             )}
@@ -355,7 +367,7 @@ export function App() {
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-editorial text-base text-[#141413]">JobPilot</span>
             <span>·</span>
-            <span>Real jobs from Hacker News “Who is hiring?” · Parsed 100% in browser</span>
+            <span>Real jobs from 30 startup ATS boards &amp; HN Who’s Hiring · Parsed 100% in browser</span>
           </div>
 
           <button

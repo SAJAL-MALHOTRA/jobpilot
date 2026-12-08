@@ -74,7 +74,7 @@ export async function renderShareCardBlob(
   ctx.font = '600 13px "JetBrains Mono", monospace';
   ctx.fillText(`JOBPILOT · RESUME REALITY CHECK`, padX, 68);
 
-  const rightMeta = `${report.editionNumber} · ${report.totalJobsScanned} LIVE HN POSTS`;
+  const rightMeta = `${report.editionNumber} · ${report.totalJobsScanned} LIVE ROLES`;
   const rightMetaW = ctx.measureText(rightMeta).width;
   ctx.fillText(rightMeta, W - padX - rightMetaW, 68);
 

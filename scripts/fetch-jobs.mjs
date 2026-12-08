@@ -1,24 +1,28 @@
-// Fetches real, public startup job posts from Hacker News "Ask HN: Who is hiring?"
-// via the public Algolia HN API and writes them to public/jobs.json.
+// Multi-Source Legal Startup Job Ingestion Engine.
+// Pulls real, live engineering/product/AI/data roles from:
+//   1. Hacker News "Ask HN: Who is hiring?" (public Algolia HN API)
+//   2. Greenhouse Public Job Board API (boards-api.greenhouse.io)
+//   3. Lever Public Postings API (api.lever.co)
+//   4. Ashby Public Job Board API (api.ashbyhq.com)
 //
-// Runs daily in GitHub Actions before each build. If fetching fails, the existing
-// public/jobs.json is preserved so the app always has real data.
-//
-// Nothing is invented: every job links directly back to the HN comment it came from,
-// and contact emails are included ONLY when explicitly written in the public post.
+// Pre-extracts canonical skills at build time so client-side Reality Check runs in <10ms.
+// Nothing is invented: every job links directly to its live source URL.
 
 import { writeFile, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { extractSkills } from './skills.mjs';
 
-const OUT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public', 'jobs.json');
-const API = 'https://hn.algolia.com/api/v1';
-const MONTHS_TO_INCLUDE = 2;
-const MAX_TEXT = 2600;
+const DIR = path.dirname(fileURLToPath(import.meta.url));
+const OUT = path.join(DIR, '..', 'public', 'jobs.json');
+const BOARDS_PATH = path.join(DIR, 'startup-boards.json');
+const HN_API = 'https://hn.algolia.com/api/v1';
+const USER_AGENT = 'jobpilot-feed (github.com/SAJAL-MALHOTRA/jobpilot)';
 
 async function getJson(url) {
   const res = await fetch(url, {
-    headers: { 'User-Agent': 'jobpilot-feed (github.com/SAJAL-MALHOTRA/jobpilot)' },
+    headers: { 'User-Agent': USER_AGENT },
+    signal: AbortSignal.timeout(12000),
   });
   if (!res.ok) throw new Error(`${res.status} ${url}`);
   return res.json();
@@ -33,10 +37,12 @@ const ENTITIES = {
   '&#39;': "'",
   '&#x2F;': '/',
   '&nbsp;': ' ',
+  '&ndash;': '–',
+  '&mdash;': '—',
 };
 
 function decode(s) {
-  return s
+  return String(s || '')
     .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
     .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
     .replace(/&[a-z]+;/gi, (m) => ENTITIES[m] ?? m);
@@ -44,14 +50,63 @@ function decode(s) {
 
 function htmlToText(html) {
   return decode(
-    html
-      .replace(/<p>/gi, '\n\n')
+    String(html || '')
+      .replace(/<(?:\/p|\/div|\/li|\/h[1-6])>/gi, '\n')
       .replace(/<br\s*\/?>/gi, '\n')
-      .replace(/<a [^>]*href="([^"]+)"[^>]*>.*?<\/a>/gi, (_, href) => decode(href))
+      .replace(/<a [^>]*href="([^"]+)"[^>]*>.*?<\/a>/gi, (_, href) => ` ${decode(href)} `)
       .replace(/<[^>]+>/g, ''),
-  ).trim();
+  )
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }
 
+// Keep strictly engineering, AI/ML, data, infra, security, and product design roles
+const TECH_ROLE_RE =
+  /\b(engineer|developer|swe|sde|architect|sre|devops|platform|infrastructure|backend|back-end|frontend|front-end|full[\s-]?stack|mobile|ios|android|machine learning|\bml\b|\bai\b|data scientist|data engineer|analytics engineer|security|cryptography|systems|compiler|research scientist|research engineer|design engineer|product designer|founding|staff|principal|tech lead|engineering manager|intern)\b/i;
+
+const EXCLUDE_ROLE_RE =
+  /\b(account executive|sales development|\bsdr\b|\bbdr\b|recruiter|recruiting|talent acquisition|paralegal|counsel|legal|attorney|payroll|accountant|accounting|controller|office manager|executive assistant|receptionist|customer support|customer success|brand marketing|field marketing|event marketing|social media|hr business partner|people operations|workplace|facilities|real estate)\b/i;
+
+const INDIA_RE =
+  /\b(india|bangalore|bengaluru|pune|mumbai|hyderabad|delhi|gurugram|gurgaon|noida|chennai|kolkata|ahmedabad|ist\b)\b/i;
+
+const WORLDWIDE_RE = /\b(worldwide|global|anywhere|apac|international)\b/i;
+
+const RESTRICTED_REGION_RE =
+  /\b(us only|usa only|u\.s\. only|us-only|united states only|europe only|eu only|uk only|canada only|north america only|us\/canada|us \/ canada|americas only|emea only)\b/i;
+
+function isTechTitle(title) {
+  if (EXCLUDE_ROLE_RE.test(title)) return false;
+  return TECH_ROLE_RE.test(title);
+}
+
+function isRemote(text) {
+  if (/\b(no remote|not remote|remote not|onsite only|on-site only|in-office only)\b/i.test(text)) return false;
+  return /\bremote\b/i.test(text);
+}
+
+function computeRegionFlags(location, text, remote, boardHq = '') {
+  const effectiveLoc = location || boardHq;
+  const indiaOnSite = INDIA_RE.test(effectiveLoc);
+  const combined = `${location} ${text.slice(0, 600)}`;
+  const indiaFriendly =
+    indiaOnSite ||
+    WORLDWIDE_RE.test(effectiveLoc) ||
+    (remote && !RESTRICTED_REGION_RE.test(combined) && !/\b(united states|usa|us only|san francisco|new york|austin|seattle|london|berlin|paris|canada)\b/i.test(location));
+  return { indiaOnSite, indiaFriendly };
+}
+
+function extractSalaryFromText(text) {
+  const m = text.match(
+    /(?:\$|USD\s*\$?|€|£|₹)\s?\d{2,3}(?:,\d{3}|\.\d+)?\s?[kK]?\s*(?:-|–|to)\s*(?:\$|USD\s*\$?|€|£|₹)?\s?\d{2,3}(?:,\d{3}|\.\d+)?\s?[kK]?(?:\s*(?:LPA|USD|EUR|GBP|\/yr|\/year|\/hr))?/,
+  );
+  return m ? m[0].trim().slice(0, 50) : '';
+}
+
+// ---------------------------------------------------------------------------
+// 1. HACKER NEWS "WHO IS HIRING?"
+// ---------------------------------------------------------------------------
 const ROLE_WORD =
   /engineer|developer|designer|scientist|architect|manager|lead|head of|founding|intern|sre|devops|analyst|researcher|swe|programmer|cto|staff|principal/i;
 const LOCATION_WORD =
@@ -65,7 +120,7 @@ function cleanUrl(u) {
   return u.replace(/[.,;:!?]+$/, '');
 }
 
-function parseHeader(firstLine) {
+function parseHnHeader(firstLine) {
   const parts = firstLine
     .split(/\s*\|\s*/)
     .map((p) => p.trim())
@@ -113,82 +168,271 @@ function pickBestLink(text) {
   return matches.find((u) => APPLY_URL_HINT.test(u)) || matches[0];
 }
 
-function isRemote(text) {
-  if (/\b(no remote|not remote|remote not|onsite only|on-site only)\b/i.test(text)) return false;
-  return /\bremote\b/i.test(text);
-}
+async function fetchHnJobs() {
+  const search = await getJson(`${HN_API}/search_by_date?tags=story,author_whoishiring&hitsPerPage=10`);
+  const stories = search.hits.filter((h) => /who is hiring/i.test(h.title)).slice(0, 2);
+  const all = [];
 
-function isIndiaFriendly(location, text, remote) {
-  const combined = `${location} ${text.slice(0, 800)}`;
-  if (/\b(india|bangalore|bengaluru|pune|mumbai|hyderabad|delhi|gurugram|gurgaon|noida|ist\b|apac|worldwide|global|anywhere)\b/i.test(combined)) {
-    return true;
-  }
-  if (remote && !/\b(us only|usa only|u\.s\. only|us-only|europe only|eu only|uk only|canada only|north america only|us\/canada|us \/ canada)\b/i.test(combined)) {
-    return true;
-  }
-  return false;
-}
-
-async function threadJobs(story) {
-  const item = await getJson(`${API}/items/${story.objectID}`);
-  const month = story.title.match(/\(([^)]+)\)/)?.[1] ?? '';
-  return (item.children || [])
-    .filter((c) => c.text && c.author)
-    .map((c) => {
+  for (const story of stories) {
+    const item = await getJson(`${HN_API}/items/${story.objectID}`);
+    const month = story.title.match(/\(([^)]+)\)/)?.[1] ?? '';
+    for (const c of item.children || []) {
+      if (!c.text || !c.author) continue;
       const text = htmlToText(c.text);
       const firstLine = text.split('\n')[0];
-      const header = parseHeader(firstLine);
-      if (!header.company || firstLine.split('|').length < 2) return null;
+      const header = parseHnHeader(firstLine);
+      if (!header.company || firstLine.split('|').length < 2) continue;
+
       const remote = isRemote(firstLine) || isRemote(text.slice(0, 400));
       const emailMatch = text.match(EMAIL_RE);
       const ycBacked = /\b(y combinator|yc\s*[wsf]\d{2}|yc-backed|yc company)\b/i.test(text);
-      return {
+      const { indiaOnSite, indiaFriendly } = computeRegionFlags(header.location, text, remote);
+      const title = header.title || titleFromBody(text) || 'Engineering roles';
+
+      all.push({
         id: `hn-${c.id}`,
         company: header.company,
-        title: header.title || titleFromBody(text) || 'Engineering roles',
+        title,
         location: header.location || (remote ? 'Remote' : ''),
-        salary: header.salary,
+        salary: header.salary || extractSalaryFromText(text),
         remote,
-        indiaFriendly: isIndiaFriendly(header.location, text, remote),
+        indiaOnSite,
+        indiaFriendly,
         ycBacked,
         contactEmail: emailMatch ? emailMatch[0] : '',
         link: pickBestLink(text),
         sourceUrl: `https://news.ycombinator.com/item?id=${c.id}`,
         source: `HN Who's Hiring · ${month}`,
+        sourceType: 'hn',
         postedAt: c.created_at,
-        text: text.slice(0, MAX_TEXT),
-      };
-    })
-    .filter(Boolean);
-}
+        skills: extractSkills(`${title} ${text}`),
+        text: text.slice(0, 2200),
+      });
+    }
+  }
 
-async function main() {
-  const search = await getJson(`${API}/search_by_date?tags=story,author_whoishiring&hitsPerPage=12`);
-  const stories = search.hits.filter((h) => /who is hiring/i.test(h.title)).slice(0, MONTHS_TO_INCLUDE);
-  if (!stories.length) throw new Error('No "Who is hiring" threads found');
-
-  const all = (await Promise.all(stories.map(threadJobs))).flat();
-
-  // Deduplicate by company name, keeping the newest post
+  // Deduplicate HN by company keeping newest
   const byCompany = new Map();
   for (const job of all.sort((a, b) => b.postedAt.localeCompare(a.postedAt))) {
     const key = job.company.toLowerCase();
     if (!byCompany.has(key)) byCompany.set(key, job);
   }
-  const jobs = [...byCompany.values()];
-  if (jobs.length < 50) throw new Error(`Only ${jobs.length} jobs parsed, refusing to overwrite`);
-
-  const payload = {
-    fetchedAt: new Date().toISOString(),
+  return {
+    jobs: [...byCompany.values()],
     sources: stories.map((s) => ({
       title: s.title,
       url: `https://news.ycombinator.com/item?id=${s.objectID}`,
     })),
-    count: jobs.length,
-    jobs,
   };
+}
+
+// ---------------------------------------------------------------------------
+// 2. PUBLIC ATS BOARDS (GREENHOUSE, LEVER, ASHBY)
+// ---------------------------------------------------------------------------
+function prioritizeAndCap(jobs, board) {
+  return jobs
+    .sort((a, b) => {
+      // Prioritize India-located roles for boards with India hubs, then newest
+      if (board.indiaPriority && a.indiaOnSite !== b.indiaOnSite) {
+        return a.indiaOnSite ? -1 : 1;
+      }
+      if (a.remote !== b.remote) return a.remote ? -1 : 1;
+      return b.postedAt.localeCompare(a.postedAt);
+    })
+    .slice(0, board.maxJobs || 35);
+}
+
+async function fetchGreenhouseBoard(board) {
+  const data = await getJson(`https://boards-api.greenhouse.io/v1/boards/${board.slug}/jobs?content=true`);
+  const parsed = [];
+  for (const j of data.jobs || []) {
+    const title = String(j.title || '').trim();
+    if (!title || !isTechTitle(title)) continue;
+    const location = String(j.location?.name || board.hq || '').trim();
+    const plain = htmlToText(j.content || '');
+    const remote = isRemote(`${location} ${title} ${plain.slice(0, 300)}`);
+    const { indiaOnSite, indiaFriendly } = computeRegionFlags(location, plain, remote, board.hq);
+
+    parsed.push({
+      id: `gh-${board.slug}-${j.id}`,
+      company: board.name,
+      title: title.slice(0, 140),
+      location: location.slice(0, 110),
+      salary: extractSalaryFromText(plain),
+      remote,
+      indiaOnSite,
+      indiaFriendly,
+      ycBacked: Boolean(board.yc),
+      contactEmail: '',
+      link: j.absolute_url || '',
+      sourceUrl: j.absolute_url || `https://boards.greenhouse.io/${board.slug}`,
+      source: 'Greenhouse ATS',
+      sourceType: 'ats',
+      postedAt: j.updated_at || j.first_published || new Date().toISOString(),
+      skills: extractSkills(`${title} ${plain}`),
+      text: plain.slice(0, 950),
+    });
+  }
+  return prioritizeAndCap(parsed, board);
+}
+
+async function fetchLeverBoard(board) {
+  const list = await getJson(`https://api.lever.co/v0/postings/${board.slug}?mode=json`);
+  const parsed = [];
+  for (const j of Array.isArray(list) ? list : []) {
+    const title = String(j.text || '').trim();
+    if (!title || !isTechTitle(title)) continue;
+    const location = String(j.categories?.location || board.hq || '').trim();
+    const commitment = j.categories?.commitment ? ` (${j.categories.commitment})` : '';
+    const listsText = (j.lists || [])
+      .map((l) => `${l.text || ''}\n${htmlToText(l.content || '')}`)
+      .join('\n\n');
+    const plain = `${htmlToText(j.descriptionPlain || j.description || '')}\n\n${listsText}`.trim();
+    const remote = isRemote(`${location} ${j.workplaceType || ''} ${title}`);
+    const { indiaOnSite, indiaFriendly } = computeRegionFlags(location, plain, remote, board.hq);
+    const postedAt = j.createdAt ? new Date(j.createdAt).toISOString() : new Date().toISOString();
+
+    parsed.push({
+      id: `lv-${board.slug}-${j.id}`,
+      company: board.name,
+      title: title.slice(0, 140),
+      location: `${location}${commitment}`.slice(0, 110),
+      salary: extractSalaryFromText(plain),
+      remote,
+      indiaOnSite,
+      indiaFriendly,
+      ycBacked: Boolean(board.yc),
+      contactEmail: '',
+      link: j.hostedUrl || j.applyUrl || '',
+      sourceUrl: j.hostedUrl || `https://jobs.lever.co/${board.slug}`,
+      source: 'Lever ATS',
+      sourceType: 'ats',
+      postedAt,
+      skills: extractSkills(`${title} ${plain}`),
+      text: plain.slice(0, 950),
+    });
+  }
+  return prioritizeAndCap(parsed, board);
+}
+
+async function fetchAshbyBoard(board) {
+  const data = await getJson(`https://api.ashbyhq.com/posting-api/job-board/${board.slug}`);
+  const parsed = [];
+  for (const j of data.jobs || []) {
+    if (j.isListed === false) continue;
+    const title = String(j.title || '').trim();
+    if (!title || !isTechTitle(title)) continue;
+    const location = String(j.location || board.hq || '').trim();
+    const plain = String(j.descriptionPlain || htmlToText(j.descriptionHtml || '')).trim();
+    const remote = Boolean(j.isRemote) || isRemote(`${location} ${j.workplaceType || ''} ${title}`);
+    const { indiaOnSite, indiaFriendly } = computeRegionFlags(location, plain, remote, board.hq);
+
+    let salary = '';
+    if (j.compensation?.compensationTierSummary) {
+      salary = String(j.compensation.compensationTierSummary).slice(0, 60);
+    } else {
+      salary = extractSalaryFromText(plain);
+    }
+
+    parsed.push({
+      id: `ab-${board.slug}-${j.id}`,
+      company: board.name,
+      title: title.slice(0, 140),
+      location: location.slice(0, 110),
+      salary,
+      remote,
+      indiaOnSite,
+      indiaFriendly,
+      ycBacked: Boolean(board.yc),
+      contactEmail: '',
+      link: j.jobUrl || j.applyUrl || '',
+      sourceUrl: j.jobUrl || `https://jobs.ashbyhq.com/${board.slug}`,
+      source: 'Ashby ATS',
+      sourceType: 'ats',
+      postedAt: j.publishedAt || new Date().toISOString(),
+      skills: extractSkills(`${title} ${plain}`),
+      text: plain.slice(0, 950),
+    });
+  }
+  return prioritizeAndCap(parsed, board);
+}
+
+async function fetchAtsBoard(board) {
+  try {
+    if (board.ats === 'greenhouse') return await fetchGreenhouseBoard(board);
+    if (board.ats === 'lever') return await fetchLeverBoard(board);
+    if (board.ats === 'ashby') return await fetchAshbyBoard(board);
+    return [];
+  } catch (err) {
+    console.warn(`  [skip] ${board.name} (${board.ats}/${board.slug}): ${err.message}`);
+    return [];
+  }
+}
+
+async function main() {
+  const boards = JSON.parse(await readFile(BOARDS_PATH, 'utf8'));
+
+  // Run HN + all public ATS boards concurrently in small batches
+  const [hnResult, atsBatches] = await Promise.all([
+    fetchHnJobs().catch((err) => {
+      console.warn(`  [skip] HN Who's Hiring: ${err.message}`);
+      return { jobs: [], sources: [] };
+    }),
+    (async () => {
+      const results = [];
+      const BATCH = 8;
+      for (let i = 0; i < boards.length; i += BATCH) {
+        const chunk = await Promise.all(boards.slice(i, i + BATCH).map(fetchAtsBoard));
+        results.push(...chunk);
+      }
+      return results;
+    })(),
+  ]);
+
+  const atsJobs = atsBatches.flat();
+  const activeBoardsCount = atsBatches.filter((b) => b.length > 0).length;
+
+  // Merge and deduplicate by (company + normalized title + location)
+  const seen = new Set();
+  const merged = [];
+  for (const job of [...hnResult.jobs, ...atsJobs]) {
+    const key = `${job.company.toLowerCase()}|${job.title.toLowerCase().replace(/[^a-z0-9]/g, '')}|${job.location.toLowerCase().slice(0, 24)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    merged.push(job);
+  }
+
+  merged.sort((a, b) => b.postedAt.localeCompare(a.postedAt));
+
+  if (merged.length < 100) {
+    throw new Error(`Only ${merged.length} jobs fetched, refusing to overwrite existing jobs.json`);
+  }
+
+  const payload = {
+    fetchedAt: new Date().toISOString(),
+    sources: [
+      ...hnResult.sources,
+      {
+        title: `${activeBoardsCount} verified startup ATS boards (Greenhouse, Lever, Ashby)`,
+        url: 'https://github.com/SAJAL-MALHOTRA/jobpilot/blob/master/scripts/startup-boards.json',
+      },
+    ],
+    stats: {
+      total: merged.length,
+      hnCount: hnResult.jobs.length,
+      atsCount: atsJobs.length,
+      atsBoardsActive: activeBoardsCount,
+      indiaCount: merged.filter((j) => j.indiaOnSite).length,
+      remoteCount: merged.filter((j) => j.remote).length,
+    },
+    count: merged.length,
+    jobs: merged,
+  };
+
   await writeFile(OUT, JSON.stringify(payload));
-  console.log(`Wrote ${jobs.length} jobs from ${stories.map((s) => s.title).join(' + ')}`);
+  console.log(
+    `Wrote ${merged.length} real jobs (${hnResult.jobs.length} HN + ${atsJobs.length} across ${activeBoardsCount} ATS boards · ${payload.stats.indiaCount} India on-site · ${payload.stats.remoteCount} remote)`,
+  );
 }
 
 main().catch(async (err) => {

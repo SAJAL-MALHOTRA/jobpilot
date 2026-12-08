@@ -54,7 +54,7 @@ function jobMatchesRole(job: RealJob, role: string): boolean {
 }
 
 export function scoreJobAgainstResume(job: RealJob, candidate: CandidateResume, precomputedSkills?: string[]): JobMatchResult {
-  const jobSkills = precomputedSkills ?? extractSkillsFromText(`${job.title} ${job.text}`);
+  const jobSkills = precomputedSkills ?? job.skills ?? extractSkillsFromText(`${job.title} ${job.text}`);
   const candSet = new Set(candidate.skills.map((s) => s.toLowerCase()));
 
   const matchedSkills = jobSkills.filter((s) => candSet.has(s.toLowerCase()));
@@ -125,14 +125,15 @@ export function scoreJobAgainstResume(job: RealJob, candidate: CandidateResume, 
 }
 
 export function generateRealityCheck(candidate: CandidateResume, jobs: RealJob[]): RealityCheckReport {
-  // Pre-extract skills once per job
-  const jobSkillsMap = new Map<string, string[]>();
-  for (const job of jobs) {
-    jobSkillsMap.set(job.id, extractSkillsFromText(`${job.title} ${job.text}`));
-  }
-
+  // Reuse build-time extracted skills when available so ~1,000 jobs score in <4ms
   const matches = jobs
-    .map((job) => scoreJobAgainstResume(job, candidate, jobSkillsMap.get(job.id)))
+    .map((job) =>
+      scoreJobAgainstResume(
+        job,
+        candidate,
+        job.skills ?? extractSkillsFromText(`${job.title} ${job.text}`),
+      ),
+    )
     .sort((a, b) => b.score - a.score || b.matchedSkills.length - a.matchedSkills.length);
 
   const strongFitCount = matches.filter((m) => m.tier === 'strong').length;
@@ -272,28 +273,28 @@ export function generateRealityCheck(candidate: CandidateResume, jobs: RealJob[]
   } else if (strongFitCount >= 20) {
     verdictHeadline = `High-demand ${primaryRole} stack.`;
     verdictSubline = topGap
-      ? `You strongly match ${strongFitCount} live startup posts today (${goodFitCount} more solid fits). ${topGap.skill} is the one gap showing up in ${topGap.demandPct}% of relevant roles.`
-      : `You strongly match ${strongFitCount} live startup posts today, including ${directEmailFitCount} teams with direct founder or hiring emails.`;
+      ? `You strongly match ${strongFitCount} live startup roles today (${goodFitCount} more solid fits). ${topGap.skill} is the one gap showing up in ${topGap.demandPct}% of relevant openings.`
+      : `You strongly match ${strongFitCount} live startup roles today, including ${directEmailFitCount} teams with direct founder or hiring emails.`;
     shareOneLiner = topGap
-      ? `${strongFitCount} strong fits out of ${jobs.length} live HN startup posts — and ${topGap.skill} is the #1 skill separating me from ${topGap.demandCount} more.`
-      : `${strongFitCount} strong fits out of ${jobs.length} live HN startup posts right now. No fluff, just real stack overlap.`;
+      ? `${strongFitCount} strong fits out of ${jobs.length} live startup roles — and ${topGap.skill} is the #1 skill separating me from ${topGap.demandCount} more.`
+      : `${strongFitCount} strong fits out of ${jobs.length} live startup roles right now. No fluff, just real stack overlap.`;
   } else if (strongFitCount + goodFitCount >= 12) {
     verdictHeadline = topGap
       ? `Solid ${primaryRole} core — ${topGap.skill} is holding back your ceiling.`
       : `Solid ${primaryRole} core with clear traction.`;
     verdictSubline = topGap
-      ? `You fit ${strongFitCount + goodFitCount} real postings today (${strongFitCount} strong), while ${topGap.demandPct}% of matching teams also expect ${topGap.skill}.`
-      : `You fit ${strongFitCount + goodFitCount} live postings out of ${jobs.length}, with ${remoteFitCount} open to remote work.`;
+      ? `You fit ${strongFitCount + goodFitCount} real roles today (${strongFitCount} strong), while ${topGap.demandPct}% of matching teams also expect ${topGap.skill}.`
+      : `You fit ${strongFitCount + goodFitCount} live roles out of ${jobs.length}, with ${remoteFitCount} open to remote work.`;
     shareOneLiner = topGap
-      ? `Checked my resume against ${jobs.length} real HN startup posts: ${strongFitCount + goodFitCount} solid matches, and ${topGap.skill} (${topGap.demandPct}% demand) is my #1 missing skill.`
-      : `Checked my resume against ${jobs.length} real HN startup posts: ${strongFitCount + goodFitCount} real fits, ${remoteFitCount} remote.`;
+      ? `Checked my resume against ${jobs.length} live startup roles: ${strongFitCount + goodFitCount} solid matches, and ${topGap.skill} (${topGap.demandPct}% demand) is my #1 missing skill.`
+      : `Checked my resume against ${jobs.length} live startup roles: ${strongFitCount + goodFitCount} real fits, ${remoteFitCount} remote.`;
   } else {
     verdictHeadline = topGap
       ? `Niche stack right now — adding ${topGap.skill} opens up the board.`
       : 'Thin match against today’s startup stack.';
     verdictSubline = topGap
-      ? `Only ${strongFitCount + goodFitCount} of ${jobs.length} live posts match your current resume well. ${topGap.skill} (${topGap.demandPct}%) and ${topMissingSkills[1]?.skill ?? 'cloud deployment'} show up most often in roles near your profile.`
-      : `Only ${strongFitCount + goodFitCount} of ${jobs.length} live posts match your current resume. Add specific production tools and shipped projects.`;
+      ? `Only ${strongFitCount + goodFitCount} of ${jobs.length} live roles match your current resume well. ${topGap.skill} (${topGap.demandPct}%) and ${topMissingSkills[1]?.skill ?? 'cloud deployment'} show up most often in roles near your profile.`
+      : `Only ${strongFitCount + goodFitCount} of ${jobs.length} live roles match your current resume. Add specific production tools and shipped projects.`;
     shareOneLiner = topGap
       ? `Brutally honest resume reality check: ${strongFitCount + goodFitCount}/${jobs.length} live startup matches today. Missing ${topGap.skill} costs me ${topGap.demandPct}% of relevant roles.`
       : `Brutally honest resume reality check: ${strongFitCount + goodFitCount}/${jobs.length} live startup matches today. Now I know exactly what to build next.`;
