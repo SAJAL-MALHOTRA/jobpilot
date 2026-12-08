@@ -1,16 +1,15 @@
-import React, { useState, useRef } from 'react';
-import { motion } from 'motion/react';
+import React, { useMemo, useRef, useState } from 'react';
 import type { CandidateResume, FeedStats, JobMatchResult, RealJob, RealityCheckReport } from '../types';
 import { extractTextFromFile } from '../lib/pdfParser';
 import { ALL_CANONICAL_SKILLS, buildCandidateResume } from '../lib/resumeDetector';
-import { SAMPLE_RESUMES } from '../lib/realityCheck';
+import { generateRealityCheck, SAMPLE_RESUMES } from '../lib/realityCheck';
 import { downloadShareCard, renderShareCardBlob } from '../lib/shareCardCanvas';
 import { trackEvent } from '../lib/analytics';
 import { createShareLink } from '../lib/platformClient';
-import { blurRiseProps, EASE_EXPO, softRiseProps } from '../lib/motionTokens';
 import { BulletRewriteModal } from './BulletRewriteModal';
 import { SignalGauge } from './SignalGauge';
-import { MotionShowcaseSection } from './MotionShowcaseSection';
+import { MatchBreakdown } from './MatchBreakdown';
+import { Button, Card, Chip } from './ui';
 import {
   Upload,
   Lock,
@@ -23,14 +22,13 @@ import {
   Plus,
   X,
   RotateCcw,
-  FileText,
   Share2,
   Link2,
   PenLine,
   SlidersHorizontal,
   BookOpen,
   Scale,
-  Briefcase,
+  Terminal,
 } from 'lucide-react';
 
 interface RealityCheckViewProps {
@@ -52,6 +50,17 @@ interface RealityCheckViewProps {
   onOpenPrivacy?: () => void;
 }
 
+function formatAgeShort(iso: string, refIso: string): string {
+  const posted = Date.parse(iso);
+  const ref = refIso ? Date.parse(refIso) : posted;
+  if (Number.isNaN(posted) || Number.isNaN(ref)) return '';
+  const days = Math.max(0, Math.floor((ref - posted) / 86_400_000));
+  if (days === 0) return 'today';
+  if (days < 30) return `${days}d ago`;
+  const months = Math.floor(days / 30);
+  return `${months}mo ago`;
+}
+
 export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
   candidate,
   report,
@@ -68,6 +77,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
   onOpenTailorForJob,
   onOpenPrepForJob,
   onOpenOfferLab,
+  onOpenPrivacy,
 }) => {
   const [isDragging, setIsDragging] = useState(false);
   const [isParsing, setIsParsing] = useState(false);
@@ -84,8 +94,53 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const formattedUpdated = fetchedAt
-    ? new Date(fetchedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-    : 'today';
+    ? new Date(fetchedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+    : 'latest snapshot';
+
+  // Live sample result computed directly from public/jobs.json for the hero specimen card
+  const heroSample = useMemo(() => {
+    if (candidate || jobs.length === 0) return null;
+    const preset = SAMPLE_RESUMES[0];
+    const parsed = buildCandidateResume(preset.text, preset.label);
+    const sampleReport = generateRealityCheck(parsed, jobs);
+    const passed = sampleReport.signalAudit.filter((s) => s.passed).length;
+    const relevantPool = Math.max(1, sampleReport.relevantPoolCount);
+    const directEmailPool = Math.max(1, sampleReport.matches.filter((m) => Boolean(m.job.contactEmail)).length);
+    const reach = Math.min(
+      100,
+      Math.round(((sampleReport.strongFitCount + sampleReport.goodFitCount * 0.5) / Math.max(1, relevantPool * 0.25)) * 100),
+    );
+    const proof = Math.round((passed / sampleReport.signalAudit.length) * 100);
+    const stack = Math.min(100, Math.round((parsed.skills.length / 10) * 100));
+    const access = Math.min(
+      100,
+      Math.round((sampleReport.directEmailFitCount / Math.max(1, directEmailPool * 0.35)) * 100),
+    );
+    const readiness = Math.round(reach * 0.4 + proof * 0.3 + stack * 0.2 + access * 0.1);
+    return {
+      preset,
+      parsed,
+      report: sampleReport,
+      readiness,
+      topMatch: sampleReport.matches[0] ?? null,
+    };
+  }, [candidate, jobs]);
+
+  // Quiet strip of real, diverse recent roles directly from public/jobs.json
+  const liveRoleStrip = useMemo(() => {
+    if (candidate || jobs.length === 0) return [];
+    const seenCompany = new Set<string>();
+    const picked: RealJob[] = [];
+    for (const job of jobs) {
+      const key = job.company.trim().toLowerCase();
+      if (!key || seenCompany.has(key)) continue;
+      if (!job.skills || job.skills.length < 2) continue;
+      seenCompany.add(key);
+      picked.push(job);
+      if (picked.length >= 16) break;
+    }
+    return picked;
+  }, [candidate, jobs]);
 
   const handleFile = async (file: File) => {
     setParseError(null);
@@ -95,17 +150,21 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
       const result = await extractTextFromFile(file);
       if (result.isLikelyScanned) {
         setParseError(
-          'This PDF looks like a scanned image without selectable text. Paste your resume text below instead — takes 3 seconds.',
+          'This PDF appears to be a scanned image with no selectable text. Paste your resume text below instead.',
         );
         setShowPasteBox(true);
         return;
       }
       const warnings: string[] = [];
       if (result.hasMultiColumnLayout) {
-        warnings.push('Multi-column PDF layout detected — side-by-side text may merge across lines; verify your extracted skills below or paste plain text.');
+        warnings.push(
+          'Multi-column PDF layout detected — side-by-side text can merge across lines; verify your extracted skills below or paste plain text.',
+        );
       }
       if (result.isLikelyNonEnglish) {
-        warnings.push('Non-English text detected — standard tech keywords still match, while years of experience and metric checks are tuned for English resumes.');
+        warnings.push(
+          'Non-English text detected — standard tech keywords still match, while years of experience and metric checks are tuned for English resumes.',
+        );
       }
       if (warnings.length > 0) setParseWarning(warnings.join(' '));
       const parsed = buildCandidateResume(result.text, file.name);
@@ -113,7 +172,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
       trackEvent('report_viewed', { skills: parsed.skills.length });
       onSetCandidate(parsed);
     } catch (err) {
-      setParseError(err instanceof Error ? err.message : 'Could not read that file. Try pasting your resume text.');
+      setParseError(err instanceof Error ? err.message : 'Could not read that file. Paste your resume text below.');
       setShowPasteBox(true);
     } finally {
       setIsParsing(false);
@@ -140,6 +199,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
       return;
     }
     setParseError(null);
+    setParseWarning(null);
     const parsed = buildCandidateResume(trimmed, 'Pasted resume');
     trackEvent('resume_uploaded', { method: 'paste', skills: parsed.skills.length });
     trackEvent('report_viewed', { skills: parsed.skills.length });
@@ -167,7 +227,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
       if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
         await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
         trackEvent('card_exported', { format: 'png_clipboard' });
-        setShareFeedback('Card image copied — paste into LinkedIn, X, or WhatsApp');
+        setShareFeedback('Card image copied to clipboard');
       } else {
         await downloadShareCard(report, candidate);
         trackEvent('card_exported', { format: 'png_fallback' });
@@ -194,7 +254,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
     const res = await createShareLink(report, candidate);
     await navigator.clipboard.writeText(res.url);
     trackEvent('card_exported', { format: `share_link_${res.mode}` });
-    setShareFeedback(res.mode === 'remote' ? 'Share link copied' : 'Anonymized share link copied');
+    setShareFeedback(res.mode === 'remote' ? 'Share link copied' : 'Anonymized #rc= share link copied');
     setTimeout(() => setShareFeedback(null), 2800);
   };
 
@@ -207,12 +267,16 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
     : [];
 
   // =========================================================================
-  // STATE A: MOTION-DESIGNED APPLE / STRIPE / MOTIONSITES HERO FRONT DOOR
+  // STATE A: ENGINEER-MADE HERO — DROP ZONE + LIVE SAMPLE RESULT + REAL ROLES
   // =========================================================================
   if (!candidate || !report) {
     const formattedJobs = totalJobs.toLocaleString();
-    const runDefaultSample = () => {
-      const sample = SAMPLE_RESUMES[0];
+    const atsBoards = feedStats?.atsBoardsActive ?? 160;
+    const indiaCount = feedStats?.indiaCount ?? jobs.filter((j) => j.indiaOnSite).length;
+
+    const loadSamplePreset = (presetIdx: number) => {
+      const sample = SAMPLE_RESUMES[presetIdx];
+      if (!sample) return;
       const parsed = buildCandidateResume(sample.text, sample.label);
       trackEvent('resume_uploaded', { method: 'sample', sampleId: sample.id });
       trackEvent('report_viewed', { skills: parsed.skills.length });
@@ -220,74 +284,54 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
     };
 
     return (
-      <div className="hero-sky-wash">
-        <div className="max-w-5xl mx-auto px-5 sm:px-8 pt-10 pb-20 sm:pt-16 sm:pb-24 space-y-12">
-          {/* Choreographed Calm Hero */}
-          <div className="text-center space-y-5 max-w-4xl mx-auto">
-            <motion.div
-              {...softRiseProps(0.02, 10)}
-              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/90 backdrop-blur-xs border border-slate-200/90 shadow-xs text-xs text-slate-600"
-            >
-              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 font-semibold text-[11px]">
-                <span className="w-1.5 h-1.5 rounded-full bg-blue-600" />
-                Live
-              </span>
-              <span className="tabular-nums">
-                {formattedJobs} startup roles · {feedStats?.atsBoardsActive ?? 160} public ATS boards · updated{' '}
-                {formattedUpdated}
-              </span>
-            </motion.div>
-
-            <h1 className="font-editorial text-[clamp(34px,4.6vw,60px)] font-bold text-slate-900 leading-[1.06] tracking-[-0.035em]">
-              <motion.span {...blurRiseProps(0.08, 20)} className="block">
-                Drop your CV.
-              </motion.span>
-              <motion.span {...blurRiseProps(0.18, 20)} className="block md:whitespace-nowrap">
-                See which startups <span className="text-blue-600">actually fit</span>.
-              </motion.span>
-            </h1>
-
-            <motion.p
-              {...softRiseProps(0.3, 14)}
-              className="text-base sm:text-lg text-slate-500 leading-relaxed max-w-xl mx-auto"
-            >
-              Match your real resume privately against live engineering roles, spot the exact skills
-              holding you back, and tailor every application without spam bots.
-            </motion.p>
-
-            {/* Primary Hero Pills */}
-            <motion.div
-              {...softRiseProps(0.4, 14)}
-              className="flex flex-wrap items-center justify-center gap-3 pt-1"
-            >
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="group btn-primary-motion px-6 py-3 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold inline-flex items-center gap-2"
-              >
-                <Upload className="w-4 h-4" />
-                <span>Match my resume</span>
-                <ArrowRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5" />
-              </button>
-
-              <button
-                type="button"
-                onClick={onGoToFeed}
-                className="px-5 py-3 rounded-full bg-white hover:bg-slate-50 text-slate-700 border border-slate-200/90 text-sm font-semibold shadow-xs inline-flex items-center gap-2 transition-all active:scale-[0.98]"
-              >
-                <Briefcase className="w-4 h-4 text-slate-400" />
-                <span className="tabular-nums">Browse {formattedJobs} jobs</span>
-              </button>
-            </motion.div>
+      <div className="max-w-6xl mx-auto px-4 sm:px-8 py-8 sm:py-12 space-y-10 animate-paper-reveal">
+        {/* Compact Verifiable Header Block */}
+        <section className="space-y-4 max-w-3xl">
+          <div className="inline-flex flex-wrap items-center gap-2 font-mono-data text-xs" style={{ color: 'var(--text-secondary)' }}>
+            <span className="inline-flex items-center gap-1.5 font-semibold" style={{ color: 'var(--accent-text)' }}>
+              <span
+                className="w-2 h-2 rounded-full inline-block"
+                style={{ backgroundColor: 'var(--accent)' }}
+                aria-hidden="true"
+              />
+              LIVE FEED
+            </span>
+            <span style={{ color: 'var(--border-strong)' }}>·</span>
+            <span>{formattedJobs} roles</span>
+            <span style={{ color: 'var(--border-strong)' }}>·</span>
+            <span>{atsBoards} public ATS boards + HN</span>
+            <span style={{ color: 'var(--border-strong)' }}>·</span>
+            <span>Updated {formattedUpdated}</span>
           </div>
 
-          {/* Crisp Floating White Dropzone Stage */}
-          <motion.div
-            initial={{ opacity: 0, y: 24, scale: 0.985 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={{ duration: 0.72, delay: 0.46, ease: EASE_EXPO }}
-            className="max-w-2xl mx-auto space-y-4"
+          <h1
+            className="font-editorial font-bold leading-[1.05] tracking-[-0.035em]"
+            style={{ fontSize: 'var(--text-hero)', color: 'var(--text-primary)' }}
           >
+            Drop your CV. See which startups actually fit.
+          </h1>
+
+          <p className="text-sm sm:text-base leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+            No signup. Your PDF never uploads (0 KB sent to any server) — parsed locally in a Web Worker
+            against public Greenhouse, Lever, Ashby, and Hacker News boards.{' '}
+            {onOpenPrivacy && (
+              <button
+                type="button"
+                onClick={onOpenPrivacy}
+                className="inline-flex items-center gap-1 font-mono-data text-xs underline underline-offset-4 hover:opacity-80"
+                style={{ color: 'var(--text-primary)' }}
+              >
+                <Terminal className="w-3 h-3" />
+                <span>Verify in DevTools → Network</span>
+              </button>
+            )}
+          </p>
+        </section>
+
+        {/* HERO STAGE: DOMINANT DROP ZONE (7 COLS) + LIVE COMPUTED RESULT CARD (5 COLS) */}
+        <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+          {/* LEFT 7 COLS: DROP ZONE IS THE HERO */}
+          <div className="lg:col-span-7 flex flex-col gap-3.5">
             <div
               onDragOver={(e) => {
                 e.preventDefault();
@@ -304,19 +348,13 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                   fileInputRef.current?.click();
                 }
               }}
-              className={`relative overflow-hidden group cursor-pointer rounded-3xl border-2 border-dashed p-9 sm:p-11 text-center transition-all duration-300 bg-white shadow-[0_2px_8px_rgba(15,23,42,0.03),0_18px_44px_rgba(15,23,42,0.055)] ${
-                isDragging
-                  ? 'border-blue-500 bg-blue-50/40 scale-[1.01]'
-                  : 'border-slate-200 hover:border-blue-400 hover:shadow-[0_4px_12px_rgba(15,23,42,0.04),0_22px_50px_rgba(37,99,235,0.08)]'
-              }`}
+              aria-label="Choose or drop resume PDF, TXT, or Markdown file"
+              className="flex-1 min-h-[260px] sm:min-h-[296px] rounded-lg border-2 border-dashed p-6 sm:p-10 flex flex-col items-center justify-center text-center cursor-pointer transition-colors"
+              style={{
+                backgroundColor: isDragging ? 'var(--accent-soft)' : 'var(--bg-surface)',
+                borderColor: isDragging ? 'var(--accent)' : 'var(--border-default)',
+              }}
             >
-              {(isDragging || isParsing) && (
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-blue-500/0 via-blue-500/15 to-blue-500/0 animate-scan-beam"
-                />
-              )}
-
               <input
                 ref={fileInputRef}
                 type="file"
@@ -325,111 +363,322 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                 className="hidden"
               />
 
-              <div className="w-14 h-14 mx-auto rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mb-4 transition-transform duration-300 ease-out group-hover:-translate-y-0.5 group-hover:scale-105">
-                <FileText className="w-6 h-6" />
+              <div
+                className="w-11 h-11 rounded-md border flex items-center justify-center mb-4"
+                style={{
+                  backgroundColor: 'var(--bg-recessed)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                <Upload className="w-5 h-5" />
               </div>
 
-              <h2 className="font-editorial text-xl sm:text-2xl font-bold text-slate-900">
-                {isParsing ? 'Reading your PDF privately…' : 'Drop your resume here'}
+              <h2
+                className="font-editorial text-xl sm:text-2xl font-bold"
+                style={{ color: 'var(--text-primary)' }}
+              >
+                {isParsing ? 'Parsing resume locally…' : 'Drop your PDF or TXT resume here'}
               </h2>
-              <p className="text-sm text-slate-500 mt-1.5">
-                PDF, TXT, or Markdown · click to browse
-              </p>
-              <p className="text-xs text-slate-400 mt-1">
-                Best with single-column English PDFs · scanned or multi-column resumes can be pasted below
+
+              <p className="text-xs sm:text-sm mt-1.5 max-w-md" style={{ color: 'var(--text-secondary)' }}>
+                Single-column English PDFs parse best. Scanned or multi-column resumes can be pasted as text below.
               </p>
 
-              <div className="mt-5 flex items-center justify-center gap-2 text-xs text-emerald-700 font-medium">
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+                <span className="jp-btn jp-btn-primary jp-btn-md pointer-events-none">
+                  <Upload className="w-4 h-4" />
+                  <span>Choose resume</span>
+                </span>
+              </div>
+
+              <div
+                className="mt-5 inline-flex items-center gap-1.5 font-mono-data text-[11px]"
+                style={{ color: 'var(--ok-fg)' }}
+              >
                 <Lock className="w-3.5 h-3.5 shrink-0" />
-                <span>Private by design — your resume never leaves your browser</span>
+                <span>In-browser pdfjs-dist worker · 0 KB uploaded</span>
               </div>
             </div>
 
-            {/* Cleanly Centered Sample Chips + Paste Toggle */}
-            <div className="flex flex-col items-center gap-2.5 text-xs text-slate-500">
-              <div className="flex flex-wrap items-center justify-center gap-1.5">
-                <span className="text-slate-400 mr-0.5">Try a sample:</span>
-                {SAMPLE_RESUMES.map((sample) => (
+            {/* Secondary Entry Row: Samples + Paste + Browse Jobs */}
+            <div className="flex flex-wrap items-center justify-between gap-2.5 text-xs">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-mono-data text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  Samples:
+                </span>
+                {SAMPLE_RESUMES.map((sample, idx) => (
                   <button
                     key={sample.id}
                     type="button"
-                    onClick={() => {
-                      const parsed = buildCandidateResume(sample.text, sample.label);
-                      trackEvent('resume_uploaded', { method: 'sample', sampleId: sample.id });
-                      trackEvent('report_viewed', { skills: parsed.skills.length });
-                      onSetCandidate(parsed);
-                    }}
-                    className="px-3 py-1.5 rounded-full bg-slate-100/90 hover:bg-blue-50 hover:text-blue-700 text-slate-700 font-medium transition-colors"
+                    onClick={() => loadSamplePreset(idx)}
+                    className="jp-chip hover:border-[var(--border-strong)] transition-colors"
                   >
                     {sample.label}
                   </button>
                 ))}
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
+                  size="sm"
                   onClick={() => setShowPasteBox((v) => !v)}
-                  className="px-3 py-1.5 rounded-full text-blue-600 hover:bg-blue-50 font-medium transition-colors"
+                  className="!py-1 !px-2 !min-h-[28px]"
                 >
-                  {showPasteBox ? 'Hide paste box' : 'Or paste text'}
-                </button>
+                  {showPasteBox ? 'Hide paste box' : 'Paste text'}
+                </Button>
               </div>
+
+              <Button variant="secondary" size="sm" onClick={onGoToFeed}>
+                <span>Browse {formattedJobs} jobs</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Button>
             </div>
 
             {parseError && (
-              <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200/80 text-xs text-amber-800 flex items-start gap-2.5">
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+              <div
+                role="alert"
+                className="p-3.5 rounded-md border text-xs flex items-start gap-2.5"
+                style={{
+                  backgroundColor: 'var(--warn-bg)',
+                  borderColor: 'var(--warn-border)',
+                  color: 'var(--warn-fg)',
+                }}
+              >
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{parseError}</span>
               </div>
             )}
 
             {showPasteBox && (
-              <motion.div
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.24, ease: EASE_EXPO }}
-                className="p-5 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-3"
-              >
+              <Card className="p-4 space-y-3 animate-paper-reveal">
                 <textarea
-                  rows={7}
+                  rows={6}
                   value={pasteText}
                   onChange={(e) => setPasteText(e.target.value)}
-                  placeholder="Paste your resume text here (experience, projects, skills)…"
-                  className="w-full text-sm text-slate-900 placeholder-slate-400 bg-transparent outline-none resize-y leading-relaxed"
+                  placeholder="Paste plain resume text (experience, projects, skills)…"
+                  className="jp-input resize-y leading-relaxed"
                 />
-                <div className="flex items-center justify-between pt-3 border-t border-slate-100">
-                  <span className="text-xs text-slate-400">
-                    {pasteText.trim() ? `${pasteText.trim().split(/\s+/).length} words` : 'Paste text to analyze'}
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono-data text-xs" style={{ color: 'var(--text-muted)' }}>
+                    {pasteText.trim() ? `${pasteText.trim().split(/\s+/).length} words` : 'Min ~30 chars'}
                   </span>
-                  <button
-                    type="button"
-                    onClick={handleAnalyzePaste}
-                    className="px-4 py-2 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
-                  >
-                    <span>Match resume</span>
+                  <Button variant="primary" size="sm" onClick={handleAnalyzePaste}>
+                    <span>Analyze pasted text</span>
                     <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
+                  </Button>
                 </div>
-              </motion.div>
+              </Card>
             )}
-          </motion.div>
+          </div>
 
-          {/* MotionSites Interactive Product Showcase + Live Marquee + Count-Up Proof */}
-          <MotionShowcaseSection
-            jobs={jobs}
-            totalJobs={totalJobs}
-            feedStats={feedStats}
-            onFilterCompany={(company) => {
-              if (onFilterCompany) onFilterCompany(company);
-              else onGoToFeed();
+          {/* RIGHT 5 COLS: LIVE COMPUTED SAMPLE RESULT CARD */}
+          {heroSample && (
+            <Card className="lg:col-span-5 p-5 flex flex-col justify-between gap-4">
+              <div className="space-y-4">
+                <div
+                  className="flex items-center justify-between gap-2 pb-3 border-b"
+                  style={{ borderColor: 'var(--border-subtle)' }}
+                >
+                  <span className="font-mono-data text-[11px] uppercase tracking-wider font-semibold" style={{ color: 'var(--text-muted)' }}>
+                    Sample Output · Live Feed
+                  </span>
+                  <Chip>{heroSample.preset.label}</Chip>
+                </div>
+
+                {/* Live Fit Summary Row */}
+                <div className="grid grid-cols-3 gap-2">
+                  <div
+                    className="rounded-md border p-2.5"
+                    style={{ backgroundColor: 'var(--bg-recessed)', borderColor: 'var(--border-subtle)' }}
+                  >
+                    <div className="font-mono-data text-[10px] uppercase" style={{ color: 'var(--text-muted)' }}>
+                      Readiness
+                    </div>
+                    <div className="font-mono-data text-xl font-bold mt-0.5" style={{ color: 'var(--text-primary)' }}>
+                      {heroSample.readiness}
+                      <span className="text-xs font-normal" style={{ color: 'var(--text-muted)' }}>/100</span>
+                    </div>
+                  </div>
+                  <div
+                    className="rounded-md border p-2.5"
+                    style={{ backgroundColor: 'var(--ok-bg)', borderColor: 'var(--ok-border)' }}
+                  >
+                    <div className="font-mono-data text-[10px] uppercase" style={{ color: 'var(--ok-fg)' }}>
+                      Strong fit
+                    </div>
+                    <div className="font-mono-data text-xl font-bold mt-0.5" style={{ color: 'var(--ok-fg)' }}>
+                      {heroSample.report.strongFitCount}
+                    </div>
+                  </div>
+                  <div
+                    className="rounded-md border p-2.5"
+                    style={{ backgroundColor: 'var(--bg-recessed)', borderColor: 'var(--border-subtle)' }}
+                  >
+                    <div className="font-mono-data text-[10px] uppercase" style={{ color: 'var(--text-muted)' }}>
+                      Good fit
+                    </div>
+                    <div className="font-mono-data text-xl font-bold mt-0.5" style={{ color: 'var(--text-primary)' }}>
+                      {heroSample.report.goodFitCount}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Top 3 Missing Skills Ranked by Real Demand */}
+                <div className="space-y-2.5">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                      Top missing skills by live demand
+                    </span>
+                    <span className="font-mono-data text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
+                      n={heroSample.report.relevantPoolCount.toLocaleString()}
+                    </span>
+                  </div>
+
+                  <div className="space-y-2">
+                    {heroSample.report.topMissingSkills.map((gap) => (
+                      <div key={gap.skill} className="space-y-1">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-mono-data font-medium" style={{ color: 'var(--text-primary)' }}>
+                            {gap.skill}
+                          </span>
+                          <span className="font-mono-data text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                            {gap.demandPct}% ({gap.demandCount.toLocaleString()} roles)
+                          </span>
+                        </div>
+                        <div
+                          className="w-full h-1.5 rounded-xs overflow-hidden"
+                          style={{ backgroundColor: 'var(--bg-recessed)' }}
+                        >
+                          <div
+                            className="h-full"
+                            style={{
+                              width: `${Math.max(8, Math.min(100, gap.demandPct))}%`,
+                              backgroundColor: 'var(--text-primary)',
+                            }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Top Matching Live Role */}
+                {heroSample.topMatch && (
+                  <div
+                    className="rounded-md border p-3 space-y-1"
+                    style={{ backgroundColor: 'var(--bg-recessed)', borderColor: 'var(--border-subtle)' }}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono-data text-[10px] uppercase" style={{ color: 'var(--text-muted)' }}>
+                        #1 Match Today
+                      </span>
+                      <Chip variant="ok">{heroSample.topMatch.score}% fit</Chip>
+                    </div>
+                    <div className="text-xs font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
+                      {heroSample.topMatch.job.company} · {heroSample.topMatch.job.title}
+                    </div>
+                    <div className="font-mono-data text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
+                      {heroSample.topMatch.reasonLine}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <Button variant="secondary" size="sm" onClick={() => loadSamplePreset(0)} className="w-full">
+                <span>Inspect full sample report</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Button>
+            </Card>
+          )}
+        </section>
+
+        {/* QUIET LIVE STRIP OF ACTUAL ROLES FROM public/jobs.json */}
+        {liveRoleStrip.length > 0 && (
+          <section className="space-y-2.5" aria-label="Recent roles from the live feed">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="font-mono-data text-[11px] uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                Actual roles in current feed snapshot ({formattedUpdated}) · click to filter
+              </div>
+              <button
+                type="button"
+                onClick={onGoToFeed}
+                className="font-mono-data text-[11px] hover:underline"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                View all {formattedJobs} →
+              </button>
+            </div>
+
+            <div className="jp-marquee-mask overflow-hidden py-1">
+              <div className="jp-marquee-track gap-2.5">
+                {[...liveRoleStrip, ...liveRoleStrip].map((job, idx) => (
+                  <button
+                    key={`${job.id}-${idx}`}
+                    type="button"
+                    onClick={() => (onFilterCompany ? onFilterCompany(job.company) : onGoToFeed())}
+                    className="jp-card px-3.5 py-2.5 text-left hover:border-[var(--border-strong)] transition-colors shrink-0 w-72 space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono-data text-[11px] font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
+                        {job.company}
+                      </span>
+                      <span className="font-mono-data text-[10px] shrink-0" style={{ color: 'var(--text-muted)' }}>
+                        {formatAgeShort(job.postedAt, fetchedAt)}
+                      </span>
+                    </div>
+                    <div className="text-xs font-medium truncate" style={{ color: 'var(--text-secondary)' }}>
+                      {job.title}
+                    </div>
+                    <div className="flex items-center gap-1 overflow-hidden">
+                      {(job.skills ?? []).slice(0, 3).map((sk) => (
+                        <Chip key={sk}>{sk}</Chip>
+                      ))}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* COMPACT 4-CELL VERIFIABLE SPEC STRIP */}
+        <section aria-label="Feed snapshot specifications">
+          <dl
+            className="grid grid-cols-2 sm:grid-cols-4 border rounded-md overflow-hidden"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
             }}
-            onTrySample={runDefaultSample}
-          />
-        </div>
+          >
+            {[
+              { label: 'Roles in snapshot', value: formattedJobs, accent: false },
+              { label: 'Public ATS boards', value: `${atsBoards} + HN`, accent: false },
+              { label: 'India on-site roles', value: indiaCount.toLocaleString(), accent: false },
+              { label: 'Resume bytes uploaded', value: '0 KB', accent: true },
+            ].map((stat, idx) => (
+              <div
+                key={stat.label}
+                className={`p-4 ${idx > 0 ? 'border-t sm:border-t-0 sm:border-l' : ''} ${idx === 1 ? 'border-t-0 border-l' : ''}`}
+                style={{ borderColor: 'var(--border-subtle)' }}
+              >
+                <dt className="font-mono-data text-[10.5px] uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                  {stat.label}
+                </dt>
+                <dd
+                  className="font-mono-data text-xl sm:text-2xl font-bold mt-1"
+                  style={{ color: stat.accent ? 'var(--ok-fg)' : 'var(--text-primary)' }}
+                >
+                  {stat.value}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </section>
       </div>
     );
   }
 
   // =========================================================================
-  // STATE B: CLEAN STRIPE / APPLE RESUME MATCH REPORT
+  // STATE B: EDITORIAL SPEC-SHEET MATCH REPORT
   // =========================================================================
   const topPreviewMatches = report.matches.slice(0, 5);
   const topMatchId = topPreviewMatches[0]?.job.id ?? '';
@@ -452,90 +701,158 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
     compositeReadiness >= 75 ? 'Strong standing' : compositeReadiness >= 50 ? 'Competitive' : 'Room to grow';
 
   return (
-    <div className="max-w-6xl mx-auto px-5 sm:px-8 py-8 sm:py-10 space-y-8 animate-paper-reveal">
-      {/* Clean Top Action Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex items-center gap-2 text-xs text-slate-500">
-          <Lock className="w-3.5 h-3.5 text-emerald-600" />
+    <div className="max-w-6xl mx-auto px-4 sm:px-8 py-8 space-y-6 animate-paper-reveal">
+      {/* Top Action Bar */}
+      <div
+        className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b"
+        style={{ borderColor: 'var(--border-subtle)' }}
+      >
+        <div className="inline-flex items-center gap-2 font-mono-data text-xs" style={{ color: 'var(--text-secondary)' }}>
+          <Lock className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--ok-fg)' }} />
           <span>
-            Analyzed locally from <strong className="text-slate-900 font-semibold">{candidate.sourceLabel}</strong>
+            Local parse · <strong style={{ color: 'var(--text-primary)' }}>{candidate.sourceLabel}</strong>
           </span>
         </div>
 
-        <div className="flex items-center gap-2.5">
-          <button
-            type="button"
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={() => {
               setParseWarning(null);
               onSetCandidate(null);
             }}
-            className="px-3.5 py-2 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
           >
-            <RotateCcw className="w-3.5 h-3.5 text-slate-400" />
+            <RotateCcw className="w-3.5 h-3.5" />
             <span>Upload new CV</span>
-          </button>
+          </Button>
 
-          <button
-            type="button"
-            onClick={onGoToFeed}
-            className="px-4 py-2 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs inline-flex items-center gap-1.5 transition-colors"
-          >
+          <Button variant="primary" size="sm" onClick={onGoToFeed}>
             <span>Explore {report.strongFitCount + report.goodFitCount} matches</span>
             <ArrowRight className="w-3.5 h-3.5" />
-          </button>
+          </Button>
         </div>
       </div>
 
       {parseWarning && (
-        <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200/80 text-xs text-amber-900 flex items-start justify-between gap-3">
+        <div
+          role="status"
+          className="p-3.5 rounded-md border text-xs flex items-start justify-between gap-3"
+          style={{
+            backgroundColor: 'var(--warn-bg)',
+            borderColor: 'var(--warn-border)',
+            color: 'var(--warn-fg)',
+          }}
+        >
           <div className="flex items-start gap-2.5">
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{parseWarning}</span>
           </div>
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="sm"
             onClick={() => setParseWarning(null)}
-            className="text-amber-700 hover:text-amber-900 p-0.5"
+            className="!px-1.5 !py-1 !min-h-0"
             aria-label="Dismiss parsing warning"
           >
             <X className="w-3.5 h-3.5" />
-          </button>
+          </Button>
         </div>
       )}
 
-      {/* HERO SUMMARY CARD + CIRCULAR READINESS RING */}
+      {/* LEAD WITH REAL BEST-FIT MATCHES + SIGNATURE MATCH BREAKDOWN */}
+      <Card className="overflow-hidden">
+        <div
+          className="px-5 py-4 border-b flex flex-wrap items-center justify-between gap-2"
+          style={{ borderColor: 'var(--border-subtle)' }}
+        >
+          <div>
+            <h1 className="font-editorial text-xl sm:text-2xl font-bold" style={{ color: 'var(--text-primary)' }}>
+              Your top startup matches today
+            </h1>
+            <p className="font-mono-data text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
+              Deterministic score: up to 72 pts skill overlap + 18 pts role fit + 8 pts depth (clamped 8–98)
+            </p>
+          </div>
+          <Button variant="secondary" size="sm" onClick={onGoToFeed}>
+            <span>All {report.totalJobsScanned.toLocaleString()} roles</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Button>
+        </div>
+
+        <div className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
+          {topPreviewMatches.map((m) => (
+            <div
+              key={m.job.id}
+              onClick={() => onInspectMatch(m)}
+              className="p-5 hover:bg-[var(--bg-hover)] transition-colors space-y-3 cursor-pointer"
+              style={{ borderColor: 'var(--border-subtle)' }}
+            >
+              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                <div className="space-y-1 min-w-0">
+                  <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                    <span className="font-mono-data text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                      {m.job.company}
+                    </span>
+                    <span style={{ color: 'var(--border-strong)' }}>/</span>
+                    <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+                      {m.job.title}
+                    </span>
+                    {m.job.salary && <Chip>{m.job.salary}</Chip>}
+                  </div>
+                  <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    {m.job.location || 'Remote'} · {m.reasonLine}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
+                  <Button variant="secondary" size="sm" onClick={() => onOpenTailorForJob(m.job.id)}>
+                    Tailor CV
+                  </Button>
+                  <Button variant="secondary" size="sm" onClick={() => onOpenPrepForJob(m.job.id)}>
+                    Prep
+                  </Button>
+                </div>
+              </div>
+
+              <MatchBreakdown match={m} compact />
+            </div>
+          ))}
+        </div>
+      </Card>
+
+      {/* SUMMARY, EDITABLE STACK & READINESS GAUGE */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        <div className="lg:col-span-8 card-clean p-6 sm:p-8 flex flex-col justify-between gap-6">
+        <Card className="lg:col-span-8 p-5 sm:p-6 flex flex-col justify-between gap-5">
           <div className="space-y-3">
-            <div className="inline-flex flex-wrap items-center gap-2 text-xs font-medium text-blue-700 bg-blue-50 px-3 py-1 rounded-full">
-              <span>{candidate.roles[0]}</span>
-              {candidate.yearsOfExperience !== null && <span>· ~{candidate.yearsOfExperience} yrs exp</span>}
-              <span>· {candidate.skills.length} skills found</span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Chip variant="accent">{candidate.roles[0]}</Chip>
+              {candidate.yearsOfExperience !== null && <Chip>~{candidate.yearsOfExperience} yrs exp</Chip>}
+              <Chip>{candidate.skills.length} skills extracted</Chip>
             </div>
 
-            <h1 className="font-editorial text-3xl sm:text-4xl font-bold text-slate-900 leading-tight">
+            <h2 className="font-editorial text-2xl sm:text-3xl font-bold leading-tight" style={{ color: 'var(--text-primary)' }}>
               {report.verdictHeadline}
-            </h1>
+            </h2>
 
-            <p className="text-sm sm:text-base text-slate-500 leading-relaxed">{report.verdictSubline}</p>
+            <p className="text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+              {report.verdictSubline}
+            </p>
           </div>
 
-          {/* Editable Skills Pill Bar */}
-          <div className="space-y-2.5 pt-4 border-t border-slate-100">
-            <span className="text-xs font-medium text-slate-400">
-              Your skills — add or remove to recalculate matches live
+          {/* Editable Monospace Skills Bar */}
+          <div className="space-y-2.5 pt-4 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+            <span className="font-mono-data text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              Extracted stack — edit to recalculate matches live
             </span>
             <div className="flex flex-wrap items-center gap-1.5">
               {candidate.skills.map((skill) => (
-                <span
-                  key={skill}
-                  className="inline-flex items-center gap-1 pl-3 pr-2 py-1 rounded-full bg-slate-100 text-xs font-medium text-slate-800"
-                >
+                <span key={skill} className="jp-chip">
                   <span>{skill}</span>
                   <button
                     type="button"
                     onClick={() => onRemoveSkill(skill)}
-                    className="p-0.5 text-slate-400 hover:text-slate-800 transition-colors"
+                    className="hover:opacity-100 opacity-65"
                     aria-label={`Remove ${skill}`}
                   >
                     <X className="w-3 h-3" />
@@ -557,10 +874,10 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                     }
                   }}
                   placeholder="+ Add skill"
-                  className="w-28 focus:w-40 transition-all px-3 py-1 rounded-full border border-dashed border-slate-300 focus:border-blue-500 bg-white text-xs text-slate-900 placeholder-slate-400 outline-none"
+                  className="jp-input !w-28 focus:!w-40 !py-1 !px-2.5 !text-xs font-mono-data transition-all"
                 />
                 {skillInput.trim() && availableSuggestions.length > 0 && (
-                  <div className="absolute left-0 top-full mt-1.5 w-48 rounded-xl bg-white border border-slate-200 shadow-lg z-30 py-1 overflow-hidden">
+                  <div className="absolute left-0 top-full mt-1 w-48 jp-modal-surface z-30 py-1 overflow-hidden">
                     {availableSuggestions.map((s) => (
                       <button
                         key={s}
@@ -569,10 +886,11 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                           onAddSkill(s);
                           setSkillInput('');
                         }}
-                        className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-blue-50 hover:text-blue-700 flex items-center justify-between"
+                        className="w-full text-left px-3 py-1.5 font-mono-data text-xs hover:bg-[var(--bg-hover)] flex items-center justify-between"
+                        style={{ color: 'var(--text-primary)' }}
                       >
                         <span>{s}</span>
-                        <Plus className="w-3 h-3 text-blue-600" />
+                        <Plus className="w-3 h-3" />
                       </button>
                     ))}
                   </div>
@@ -581,36 +899,22 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
             </div>
           </div>
 
-          {/* Clean Pro Action Shortcuts */}
-          <div className="flex flex-wrap items-center gap-2.5 pt-2">
-            <button
-              type="button"
-              onClick={() => topMatchId && onOpenTailorForJob(topMatchId)}
-              className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5 text-blue-400" />
-              <span>Tailor ATS Resume</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => topMatchId && onOpenPrepForJob(topMatchId)}
-              className="px-4 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
-            >
-              <BookOpen className="w-3.5 h-3.5 text-blue-600" />
-              <span>Prep Interview Gaps</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onOpenOfferLab}
-              className="px-4 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
-            >
-              <Scale className="w-3.5 h-3.5 text-blue-600" />
-              <span>Compare Offers</span>
-            </button>
+          {/* Studio Shortcuts */}
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <Button variant="secondary" size="sm" onClick={() => topMatchId && onOpenTailorForJob(topMatchId)}>
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>ATS Resume Tailor</span>
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => topMatchId && onOpenPrepForJob(topMatchId)}>
+              <BookOpen className="w-3.5 h-3.5" />
+              <span>Interview Prep</span>
+            </Button>
+            <Button variant="secondary" size="sm" onClick={onOpenOfferLab}>
+              <Scale className="w-3.5 h-3.5" />
+              <span>Offer &amp; ESOP Calculator</span>
+            </Button>
           </div>
-        </div>
+        </Card>
 
         <div className="lg:col-span-4">
           <SignalGauge
@@ -628,320 +932,259 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
         </div>
       </section>
 
-      {/* SECOND SECTION: 2-Column Clean Cards */}
+      {/* AUDIT, ROLES, MISSING SKILLS & SHARE CARD */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* LEFT 7 COLS */}
         <div className="lg:col-span-7 space-y-6">
-          {/* Next Step Card */}
-          <div className="rounded-2xl bg-blue-50/70 border border-blue-100 p-6 space-y-2">
-            <span className="text-xs font-semibold text-blue-700">Recommended next step</span>
-            <h2 className="font-editorial text-xl sm:text-2xl font-bold text-slate-900 leading-snug">
+          {/* Next Step */}
+          <Card recessed className="p-5 space-y-1.5">
+            <div className="font-mono-data text-[11px] uppercase tracking-wider font-semibold" style={{ color: 'var(--accent-text)' }}>
+              Highest-leverage next step
+            </div>
+            <h2 className="font-editorial text-lg sm:text-xl font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
               {report.nextStepTitle}
             </h2>
-            <p className="text-sm text-slate-600 leading-relaxed">{report.nextStepBody}</p>
-          </div>
+            <p className="text-xs sm:text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+              {report.nextStepBody}
+            </p>
+          </Card>
 
-          {/* Best-Fit Roles */}
-          <div className="card-clean p-6 space-y-4">
-            <h2 className="font-editorial text-lg font-bold text-slate-900">Roles that fit your resume</h2>
-            <div className="divide-y divide-slate-100">
+          {/* Roles That Fit */}
+          <Card className="p-5 space-y-4">
+            <h2 className="font-editorial text-base sm:text-lg font-bold" style={{ color: 'var(--text-primary)' }}>
+              Roles matching your profile
+            </h2>
+            <div className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
               {report.topRoles.map((item) => (
-                <div key={item.role} className="py-3.5 first:pt-0 last:pb-0 space-y-1">
+                <div key={item.role} className="py-3 first:pt-0 last:pb-0 space-y-1" style={{ borderColor: 'var(--border-subtle)' }}>
                   <div className="flex items-center justify-between gap-3">
-                    <span className="text-sm font-semibold text-slate-900">{item.role}</span>
-                    <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold shrink-0">
-                      {item.matchingJobsCount} matches
+                    <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+                      {item.role}
                     </span>
+                    <Chip variant="ok">{item.matchingJobsCount} matches</Chip>
                   </div>
-                  <p className="text-xs text-slate-500 leading-relaxed">{item.note}</p>
+                  <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                    {item.note}
+                  </p>
                 </div>
               ))}
             </div>
-          </div>
+          </Card>
 
-          {/* 4-Point Resume Checklist */}
-          <div className="card-clean p-6 space-y-4">
+          {/* 4-Point Signal Audit */}
+          <Card className="p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-editorial text-lg font-bold text-slate-900">Resume signal check</h2>
-              <button
-                type="button"
-                onClick={() => setIsBulletLabOpen(true)}
-                className="text-xs font-semibold text-blue-600 hover:text-blue-700 inline-flex items-center gap-1.5"
-              >
+              <h2 className="font-editorial text-base sm:text-lg font-bold" style={{ color: 'var(--text-primary)' }}>
+                Resume signal check
+              </h2>
+              <Button variant="secondary" size="sm" onClick={() => setIsBulletLabOpen(true)}>
                 <PenLine className="w-3.5 h-3.5" />
                 <span>Improve bullets</span>
-              </button>
+              </Button>
             </div>
 
-            <div className="divide-y divide-slate-100">
+            <div className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
               {report.signalAudit.map((check) => (
-                <div key={check.label} className="py-3.5 first:pt-0 last:pb-0 flex items-start gap-3">
+                <div key={check.label} className="py-3 first:pt-0 last:pb-0 flex items-start gap-2.5" style={{ borderColor: 'var(--border-subtle)' }}>
                   {check.passed ? (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--ok-fg)' }} />
                   ) : (
-                    <AlertCircle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--warn-fg)' }} />
                   )}
                   <div className="space-y-0.5">
-                    <div className="text-xs font-semibold text-slate-900">{check.label}</div>
-                    <p className="text-xs text-slate-500 leading-relaxed">{check.detail}</p>
+                    <div className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                      {check.label}
+                    </div>
+                    <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                      {check.detail}
+                    </p>
                   </div>
                 </div>
               ))}
             </div>
-          </div>
+          </Card>
         </div>
 
-        {/* RIGHT 5 COLS */}
+        {/* RIGHT 5 COLS: TOP MISSING SKILLS + ANONYMIZED SHARE CARD */}
         <div className="lg:col-span-5 space-y-6">
-          {/* Top 3 Missing Skills */}
-          <div className="card-clean p-6 space-y-5">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="font-editorial text-lg font-bold text-slate-900">Top skills to add next</h2>
-              <span className="text-xs text-slate-500 tabular-nums">of {report.relevantPoolCount.toLocaleString()} relevant roles</span>
+          <Card className="p-5 space-y-4">
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 className="font-editorial text-base sm:text-lg font-bold" style={{ color: 'var(--text-primary)' }}>
+                Top skills to add next
+              </h2>
+              <span className="font-mono-data text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                of {report.relevantPoolCount.toLocaleString()} relevant roles
+              </span>
             </div>
 
             {report.topMissingSkills.length === 0 ? (
-              <p className="text-xs text-slate-500">No major gaps detected across your matching roles.</p>
+              <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                No major gaps detected across your matching roles.
+              </p>
             ) : (
               <div className="space-y-4">
                 {report.topMissingSkills.map((gap, idx) => (
-                  <div key={gap.skill} className="space-y-2">
+                  <div key={gap.skill} className="space-y-1.5">
                     <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-sm font-semibold text-slate-900">{gap.skill}</span>
-                      <span className="text-xs font-medium text-slate-500 tabular-nums">
-                        {gap.demandPct}% ({gap.demandCount} jobs)
+                      <span className="font-mono-data text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                        {gap.skill}
+                      </span>
+                      <span className="font-mono-data text-xs" style={{ color: 'var(--text-secondary)' }}>
+                        {gap.demandPct}% ({gap.demandCount.toLocaleString()} jobs)
                       </span>
                     </div>
 
-                    <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+                    <div className="w-full h-1.5 rounded-xs overflow-hidden" style={{ backgroundColor: 'var(--bg-recessed)' }}>
                       <div
-                        className={`h-full rounded-full transition-all duration-500 ${
-                          idx === 0 ? 'bg-blue-600' : 'bg-slate-400'
-                        }`}
-                        style={{ width: `${Math.max(8, Math.min(100, gap.demandPct))}%` }}
+                        className="h-full transition-all duration-300"
+                        style={{
+                          width: `${Math.max(8, Math.min(100, gap.demandPct))}%`,
+                          backgroundColor: idx === 0 ? 'var(--accent)' : 'var(--text-muted)',
+                        }}
                       />
                     </div>
 
-                    <div className="flex items-center justify-between text-xs text-slate-400">
+                    <div className="flex items-center justify-between text-xs" style={{ color: 'var(--text-muted)' }}>
                       <span>
                         {gap.unlocksCount > 0
-                          ? `Boosts ${gap.unlocksCount} more roles`
-                          : 'Commonly paired with your stack'}
+                          ? `Boosts ${gap.unlocksCount} roles`
+                          : 'Frequently paired with your stack'}
                       </span>
                       <button
                         type="button"
                         onClick={() => onAddSkill(gap.skill)}
-                        className="text-blue-600 hover:text-blue-700 font-medium"
+                        className="font-mono-data text-[11px] font-semibold hover:underline"
+                        style={{ color: 'var(--accent-text)' }}
                       >
-                        + Try adding
+                        + Simulate
                       </button>
                     </div>
                   </div>
                 ))}
               </div>
             )}
-          </div>
+          </Card>
 
-          {/* Shareable Report Card */}
-          <div className="card-clean p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="font-editorial text-lg font-bold text-slate-900">Shareable card</h2>
-              <span className="text-xs text-slate-400">No personal info</span>
+          <Card className="p-5 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-editorial text-base sm:text-lg font-bold" style={{ color: 'var(--text-primary)' }}>
+                Shareable card
+              </h2>
+              <Chip>No personal info</Chip>
             </div>
 
-            <div className="rounded-2xl border border-slate-200/80 bg-gradient-to-b from-blue-50/60 to-white p-5 space-y-3.5">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-blue-700">{candidate.roles[0]}</span>
-                <span className="text-slate-400">{report.totalJobsScanned} live jobs</span>
+            <div
+              className="rounded-md border p-4 space-y-3"
+              style={{
+                backgroundColor: 'var(--bg-recessed)',
+                borderColor: 'var(--border-subtle)',
+              }}
+            >
+              <div className="flex items-center justify-between font-mono-data text-[11px]">
+                <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  {candidate.roles[0]}
+                </span>
+                <span style={{ color: 'var(--text-muted)' }}>
+                  {report.totalJobsScanned.toLocaleString()} roles
+                </span>
               </div>
-              <p className="font-editorial text-lg font-bold text-slate-900 leading-snug">
+              <p className="font-editorial text-base font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
                 {report.verdictHeadline}
               </p>
-              <p className="text-xs text-slate-500 leading-relaxed">{report.shareOneLiner}</p>
+              <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                {report.shareOneLiner}
+              </p>
 
-              <div className="grid grid-cols-3 gap-2 pt-3 border-t border-slate-100 text-center">
-                <div className="p-2 rounded-xl bg-emerald-50/70">
-                  <div className="text-lg font-bold text-emerald-700">{report.strongFitCount}</div>
-                  <div className="text-[11px] text-slate-500">Strong</div>
+              <div className="grid grid-cols-3 gap-2 pt-2.5 border-t text-center" style={{ borderColor: 'var(--border-subtle)' }}>
+                <div className="p-2 rounded-sm border" style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}>
+                  <div className="font-mono-data text-base font-bold" style={{ color: 'var(--ok-fg)' }}>
+                    {report.strongFitCount}
+                  </div>
+                  <div className="font-mono-data text-[10px]" style={{ color: 'var(--text-muted)' }}>Strong</div>
                 </div>
-                <div className="p-2 rounded-xl bg-blue-50/70">
-                  <div className="text-lg font-bold text-blue-700">{report.goodFitCount}</div>
-                  <div className="text-[11px] text-slate-500">Good</div>
+                <div className="p-2 rounded-sm border" style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}>
+                  <div className="font-mono-data text-base font-bold" style={{ color: 'var(--text-primary)' }}>
+                    {report.goodFitCount}
+                  </div>
+                  <div className="font-mono-data text-[10px]" style={{ color: 'var(--text-muted)' }}>Good</div>
                 </div>
-                <div className="p-2 rounded-xl bg-slate-100/80">
-                  <div className="text-sm font-bold text-slate-800 truncate pt-1">
+                <div className="p-2 rounded-sm border" style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}>
+                  <div className="font-mono-data text-xs font-bold truncate pt-1" style={{ color: 'var(--text-primary)' }}>
                     {report.topMissingSkills[0]?.skill ?? 'None'}
                   </div>
-                  <div className="text-[11px] text-slate-500">Top gap</div>
+                  <div className="font-mono-data text-[10px]" style={{ color: 'var(--text-muted)' }}>Top gap</div>
                 </div>
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={handleDownloadPng}
-                className="col-span-2 py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
-              >
+              <Button variant="primary" size="sm" onClick={handleDownloadPng} className="col-span-2">
                 <Download className="w-3.5 h-3.5" />
                 <span>Download PNG card</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleCopyImage}
-                className="py-2 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors"
-              >
-                <Share2 className="w-3.5 h-3.5 text-slate-400" />
+              </Button>
+              <Button variant="secondary" size="sm" onClick={handleCopyImage}>
+                <Share2 className="w-3.5 h-3.5" />
                 <span>Copy image</span>
-              </button>
-
+              </Button>
               <div className="grid grid-cols-2 gap-1.5">
-                <button
-                  type="button"
-                  onClick={handleCopyPostText}
-                  className="py-2 px-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium inline-flex items-center justify-center gap-1 transition-colors"
-                >
-                  {shareFeedback?.includes('caption') ? (
-                    <Check className="w-3.5 h-3.5 text-emerald-600" />
-                  ) : (
-                    <Copy className="w-3.5 h-3.5 text-slate-400" />
-                  )}
+                <Button variant="secondary" size="sm" onClick={handleCopyPostText} className="!px-2">
+                  {shareFeedback?.includes('caption') ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                   <span>Post</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleCopyShareLink}
-                  className="py-2 px-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium inline-flex items-center justify-center gap-1 transition-colors"
-                >
-                  <Link2 className="w-3.5 h-3.5 text-slate-400" />
+                </Button>
+                <Button variant="secondary" size="sm" onClick={handleCopyShareLink} className="!px-2">
+                  <Link2 className="w-3.5 h-3.5" />
                   <span>Link</span>
-                </button>
+                </Button>
               </div>
             </div>
 
-            {shareFeedback && <p className="text-xs text-emerald-700 font-medium">{shareFeedback}</p>}
-          </div>
-        </div>
-      </section>
-
-      {/* TOP 5 MATCHES */}
-      <section className="card-clean overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="font-editorial text-lg font-bold text-slate-900">Your top matches today</h2>
-            <p className="text-[11px] text-slate-500 mt-0.5">
-              Deterministic per-job score: up to 72 pts skill overlap + 18 pts role fit + 8 pts depth (clamped 8–98).
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onGoToFeed}
-            className="text-xs font-semibold text-blue-600 hover:text-blue-700 inline-flex items-center gap-1"
-          >
-            <span>Browse all {report.totalJobsScanned} jobs</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
-
-        <div className="divide-y divide-slate-100">
-          {topPreviewMatches.map((m) => (
-            <div
-              key={m.job.id}
-              onClick={() => onInspectMatch(m)}
-              className="px-6 py-4 hover:bg-slate-50/70 transition-colors flex flex-col lg:flex-row lg:items-center justify-between gap-3 cursor-pointer group"
-            >
-              <div className="space-y-1 min-w-0">
-                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                  <span className="text-sm font-semibold text-slate-900 group-hover:text-blue-600 transition-colors">
-                    {m.job.company}
-                  </span>
-                  <span className="text-slate-300">·</span>
-                  <span className="text-sm text-slate-600 truncate">{m.job.title}</span>
-                  {m.job.salary && (
-                    <span className="text-xs font-semibold text-slate-900 bg-slate-100 px-2 py-0.5 rounded-full">
-                      {m.job.salary}
-                    </span>
-                  )}
-                </div>
-                <p className="text-xs text-slate-500">{m.reasonLine}</p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
-                <span
-                  className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
-                    m.tier === 'strong'
-                      ? 'bg-emerald-50 text-emerald-700'
-                      : 'bg-blue-50 text-blue-700'
-                  }`}
-                >
-                  {m.score}% match
-                </span>
-
-                <button
-                  type="button"
-                  onClick={() => onOpenTailorForJob(m.job.id)}
-                  className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium transition-colors"
-                >
-                  Tailor CV
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => onOpenPrepForJob(m.job.id)}
-                  className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-blue-50 hover:text-blue-700 hover:border-blue-200 text-slate-700 text-xs font-medium transition-colors"
-                >
-                  Prep
-                </button>
-              </div>
-            </div>
-          ))}
+            {shareFeedback && (
+              <p className="font-mono-data text-xs" style={{ color: 'var(--ok-fg)' }}>
+                {shareFeedback}
+              </p>
+            )}
+          </Card>
         </div>
       </section>
 
       {/* Quiet Accuracy Feedback */}
-      <section className="px-5 py-4 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-3">
+      <Card recessed className="p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
-          <span className="text-slate-600 font-medium">Was this resume match accurate?</span>
+          <span className="font-medium" style={{ color: 'var(--text-secondary)' }}>
+            Was this resume match accurate?
+          </span>
 
           {feedbackSaved ? (
-            <span className="text-emerald-700 font-medium">Thanks for the feedback.</span>
+            <span className="font-mono-data" style={{ color: 'var(--ok-fg)' }}>
+              Thanks for the feedback.
+            </span>
           ) : (
             <div className="flex items-center gap-2">
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                size="sm"
                 onClick={() => {
                   setVerdictVote('spot_on');
                   setFeedbackSaved(true);
                   trackEvent('feedback_submitted', { rating: 'spot_on' });
                 }}
-                className="px-3 py-1.5 rounded-full border border-slate-200 bg-white hover:border-emerald-300 hover:text-emerald-700 text-slate-700 font-medium transition-colors"
               >
                 Spot on
-              </button>
-              <button
-                type="button"
-                onClick={() => setVerdictVote('off')}
-                className={`px-3 py-1.5 rounded-full border font-medium transition-colors ${
-                  verdictVote === 'off'
-                    ? 'border-blue-300 bg-blue-50 text-blue-700'
-                    : 'border-slate-200 bg-white hover:border-slate-300 text-slate-700'
-                }`}
-              >
+              </Button>
+              <Button variant="secondary" size="sm" onClick={() => setVerdictVote('off')}>
                 Needs work
-              </button>
+              </Button>
             </div>
           )}
         </div>
 
         {verdictVote === 'off' && !feedbackSaved && (
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
             <input
               type="text"
               value={verdictNote}
               onChange={(e) => setVerdictNote(e.target.value)}
               placeholder="What did we miss? (e.g. missed a skill or wrong role)"
-              className="flex-1 px-3.5 py-2 rounded-xl bg-white border border-slate-200 focus:border-blue-500 text-xs text-slate-900 outline-none"
+              className="jp-input flex-1 !text-xs"
             />
             <a
               href={`https://github.com/SAJAL-MALHOTRA/jobpilot/issues/new?title=${encodeURIComponent('Resume match feedback')}&body=${encodeURIComponent(verdictNote || 'What was off:')}`}
@@ -951,13 +1194,13 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                 trackEvent('feedback_submitted', { rating: 'off' });
                 setFeedbackSaved(true);
               }}
-              className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold text-center transition-colors shrink-0"
+              className="jp-btn jp-btn-primary jp-btn-sm shrink-0"
             >
-              Send feedback
+              Open GitHub issue
             </a>
           </div>
         )}
-      </section>
+      </Card>
 
       <BulletRewriteModal
         isOpen={isBulletLabOpen}

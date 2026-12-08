@@ -1,11 +1,13 @@
-// Clean White & Electric Blue (Apple / Stripe / Careerlift) Split-Pane Job Browser.
-// Left Pane: Airy scannable job list with J/K keyboard support.
-// Right Pane (Desktop): Persistent clean detail view with Apply, Tailor CV, Prep Interview, and Outreach Sequence.
+// Engineer-built Split-Pane Job Browser.
+// Left Pane: Scannable tabular job list with J/K keyboard support & consistent column alignment.
+// Right Pane (Desktop): Persistent detail view with Apply/Save priority, MatchBreakdown, Tailor, Prep & Outreach.
 
 import React, { useState, useMemo, useEffect } from 'react';
 import type { CandidateResume, FeedStats, JobMatchResult, RealJob } from '../types';
 import { buildOutreachSequence } from '../lib/pitchBuilder';
 import { DigestCard, type DigestSubscription } from './DigestCard';
+import { MatchBreakdown } from './MatchBreakdown';
+import { Button, Chip, EmptyState, Tabs } from './ui';
 import {
   Search,
   Bookmark,
@@ -18,8 +20,6 @@ import {
   BookOpen,
   Copy,
   Check,
-  FileText,
-  Send,
   Calendar,
 } from 'lucide-react';
 
@@ -52,19 +52,20 @@ type SortMode = 'BEST_FIT' | 'NEWEST';
 function formatYoeLabel(job: RealJob): string {
   if (typeof job.minYoe !== 'number') return '';
   if (typeof job.maxYoe === 'number' && job.maxYoe > job.minYoe) {
-    return `${job.minYoe}–${job.maxYoe} yrs`;
+    return `${job.minYoe}–${job.maxYoe}y`;
   }
-  return `${job.minYoe}+ yrs`;
+  return `${job.minYoe}+y`;
 }
 
-function formatRelativeDate(iso: string): string {
-  const diffMs = Date.now() - new Date(iso).getTime();
-  if (Number.isNaN(diffMs)) return '';
-  const days = Math.floor(diffMs / 86_400_000);
-  if (days <= 0) return 'Today';
+function formatRelativeDate(iso: string, refIso: string): string {
+  const posted = Date.parse(iso);
+  const ref = refIso ? Date.parse(refIso) : posted;
+  if (Number.isNaN(posted) || Number.isNaN(ref)) return '';
+  const days = Math.max(0, Math.floor((ref - posted) / 86_400_000));
+  if (days === 0) return 'Today';
   if (days === 1) return '1d ago';
   if (days < 30) return `${days}d ago`;
-  const d = new Date(iso);
+  const d = new Date(posted);
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 
@@ -81,7 +82,11 @@ function renderTextWithLinks(text: string): React.ReactNode {
   return paragraphs.map((para, pIdx) => {
     const parts = para.split(urlSplit);
     return (
-      <p key={pIdx} className="text-sm leading-relaxed text-slate-600 whitespace-pre-line">
+      <p
+        key={pIdx}
+        className="text-sm leading-relaxed whitespace-pre-line"
+        style={{ color: 'var(--text-secondary)' }}
+      >
         {parts.map((part, idx) => {
           if (/^https?:\/\//.test(part)) {
             const clean = part.replace(/[.,;:!?]+$/, '');
@@ -92,7 +97,8 @@ function renderTextWithLinks(text: string): React.ReactNode {
                   href={clean}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-blue-600 hover:text-blue-700 underline underline-offset-2 decoration-blue-600/30 hover:decoration-blue-600 break-all"
+                  className="underline underline-offset-2 break-all"
+                  style={{ color: 'var(--accent-text)' }}
                 >
                   {clean}
                 </a>
@@ -145,17 +151,19 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const formattedFetch = fetchedAt
-    ? new Date(fetchedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+    ? new Date(fetchedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
     : '';
 
-  const { hnSourceCount, atsSourceCount } = useMemo(() => {
+  const { hnSourceCount, atsSourceCount, indiaOnSiteCount } = useMemo(() => {
     let hn = 0;
     let ats = 0;
+    let india = 0;
     for (const m of matches) {
       if (m.job.sourceType === 'ats') ats += 1;
       else hn += 1;
+      if (m.job.indiaOnSite) india += 1;
     }
-    return { hnSourceCount: hn, atsSourceCount: ats };
+    return { hnSourceCount: hn, atsSourceCount: ats, indiaOnSiteCount: india };
   }, [matches]);
 
   const filtered = useMemo(() => {
@@ -189,14 +197,42 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
   }, [matches, query, region, sourceFilter, expFilter, directEmailOnly, ycOnly, sortMode, candidate]);
 
   const visible = filtered.slice(0, visibleCount);
-  const hasFilters = Boolean(
-    query.trim() ||
-      region !== 'ALL' ||
-      sourceFilter !== 'ALL' ||
-      expFilter !== 'ALL' ||
-      directEmailOnly ||
-      ycOnly,
-  );
+
+  const activeFilterPills: { key: string; label: string; clear: () => void }[] = [];
+  if (query.trim()) {
+    activeFilterPills.push({ key: 'q', label: `Query: "${query.trim()}"`, clear: () => setQuery('') });
+  }
+  if (region !== 'ALL') {
+    const rLabel = region === 'INDIA' ? 'India on-site' : region === 'INDIA_GLOBAL' ? 'India & Global' : 'Remote';
+    activeFilterPills.push({ key: 'region', label: `Region: ${rLabel}`, clear: () => setRegion('ALL') });
+  }
+  if (sourceFilter !== 'ALL') {
+    activeFilterPills.push({
+      key: 'src',
+      label: `Source: ${sourceFilter === 'HN' ? 'HN Direct' : 'Public ATS'}`,
+      clear: () => setSourceFilter('ALL'),
+    });
+  }
+  if (expFilter !== 'ALL') {
+    const eLabel = expFilter === 'EARLY' ? '0–2 yrs' : expFilter === 'MID' ? '2–5 yrs' : '5+ yrs';
+    activeFilterPills.push({ key: 'exp', label: `Exp: ${eLabel}`, clear: () => setExpFilter('ALL') });
+  }
+  if (directEmailOnly) {
+    activeFilterPills.push({ key: 'email', label: 'Direct email only', clear: () => setDirectEmailOnly(false) });
+  }
+  if (ycOnly) {
+    activeFilterPills.push({ key: 'yc', label: 'YC-backed only', clear: () => setYcOnly(false) });
+  }
+
+  const resetAllFilters = () => {
+    setQuery('');
+    setRegion('ALL');
+    setSourceFilter('ALL');
+    setExpFilter('ALL');
+    setDirectEmailOnly(false);
+    setYcOnly(false);
+    setVisibleCount(50);
+  };
 
   const activeMatch = useMemo(() => {
     if (visible.length === 0) return null;
@@ -243,45 +279,50 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-5 sm:px-8 py-8 space-y-6 animate-paper-reveal">
-      {/* Clean Page Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
+    <div className="max-w-7xl mx-auto px-4 sm:px-8 py-6 sm:py-8 space-y-5 animate-paper-reveal">
+      {/* Page Header */}
+      <div
+        className="flex flex-wrap items-end justify-between gap-4 pb-4 border-b"
+        style={{ borderColor: 'var(--border-subtle)' }}
+      >
         <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-            <span>
-              {matches.length} live roles · {feedStats?.atsBoardsActive ?? 30} startup boards &amp; HN
-            </span>
-            {formattedFetch && <span>· Updated {formattedFetch}</span>}
+          <div className="font-mono-data text-[11px] flex flex-wrap items-center gap-2" style={{ color: 'var(--text-muted)' }}>
+            <span>{matches.length.toLocaleString()} roles</span>
+            <span>·</span>
+            <span>{feedStats?.atsBoardsActive ?? 160} public ATS boards + HN</span>
+            {formattedFetch && (
+              <>
+                <span>·</span>
+                <span>Updated {formattedFetch}</span>
+              </>
+            )}
           </div>
-          <h1 className="font-editorial text-3xl sm:text-4xl font-bold text-slate-900">
-            Find your next role
+          <h1 className="font-editorial text-2xl sm:text-3xl font-bold" style={{ color: 'var(--text-primary)' }}>
+            Startup Engineering Roles
           </h1>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           {newSinceLastVisit > 0 && (
-            <span className="px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold">
-              {newSinceLastVisit} new since last visit
-            </span>
+            <Chip variant="ok">{newSinceLastVisit} new since last visit</Chip>
           )}
           {!candidate && (
-            <button
-              type="button"
-              onClick={onGoToCheck}
-              className="px-4 py-2 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs transition-colors"
-            >
+            <Button variant="primary" size="sm" onClick={onGoToCheck}>
               <Upload className="w-3.5 h-3.5" />
-              <span>Upload CV to rank</span>
-            </button>
+              <span>Load CV to rank fit</span>
+            </Button>
           )}
         </div>
       </div>
 
-      {/* Airy Search & Filter Controls */}
-      <div className="space-y-3">
-        <div className="flex flex-col lg:flex-row lg:items-center gap-3">
+      {/* Compact Filter Bar */}
+      <div className="space-y-2.5">
+        <div className="flex flex-col lg:flex-row lg:items-center gap-2.5">
           <div className="relative flex-1">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search
+              className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              style={{ color: 'var(--text-muted)' }}
+            />
             <input
               type="text"
               value={query}
@@ -289,51 +330,42 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                 setQuery(e.target.value);
                 setVisibleCount(50);
               }}
-              placeholder="Search companies, roles, skills, or cities…"
-              className="w-full pl-10 pr-9 py-2.5 rounded-xl bg-white border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 text-sm text-slate-900 placeholder-slate-400 outline-none transition-all"
+              placeholder="Filter by company, role, skill, or city…"
+              aria-label="Filter jobs"
+              className="jp-input !pl-9 !pr-8"
             />
             {query && (
               <button
                 type="button"
                 onClick={() => setQuery('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1"
+                style={{ color: 'var(--text-muted)' }}
                 aria-label="Clear search"
               >
-                <X className="w-4 h-4" />
+                <X className="w-3.5 h-3.5" />
               </button>
             )}
           </div>
 
-          <div className="inline-flex flex-wrap items-center p-1 rounded-xl bg-slate-100/80 text-xs self-start lg:self-auto">
-            {(
-              [
-                { id: 'ALL', label: 'All' },
-                { id: 'INDIA', label: `India (${feedStats?.indiaCount ?? '—'})` },
-                { id: 'INDIA_GLOBAL', label: 'India & Global' },
-                { id: 'REMOTE', label: 'Remote' },
-              ] as { id: RegionFilter; label: string }[]
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => {
-                  setRegion(opt.id);
-                  setVisibleCount(50);
-                }}
-                className={`px-3 py-1.5 rounded-lg font-medium transition-all ${
-                  region === opt.id
-                    ? 'bg-white text-slate-900 shadow-xs font-semibold'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
+          <Tabs
+            ariaLabel="Filter by region"
+            value={region}
+            onChange={(val) => {
+              setRegion(val);
+              setVisibleCount(50);
+            }}
+            options={[
+              { id: 'ALL', label: 'All' },
+              { id: 'INDIA', label: 'India', count: indiaOnSiteCount },
+              { id: 'INDIA_GLOBAL', label: 'India & Global' },
+              { id: 'REMOTE', label: 'Remote' },
+            ]}
+            className="self-start lg:self-auto flex-wrap"
+          />
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
-          <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 text-xs">
+          <div className="flex flex-wrap items-center gap-2.5">
             <select
               value={sourceFilter}
               onChange={(e) => {
@@ -341,7 +373,7 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                 setVisibleCount(50);
               }}
               aria-label="Filter by source"
-              className="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-700 outline-none cursor-pointer"
+              className="jp-input !w-auto !py-1.5 !px-2.5 !text-xs font-mono-data"
             >
               <option value="ALL">All sources ({matches.length})</option>
               <option value="HN">HN Direct ({hnSourceCount})</option>
@@ -355,7 +387,7 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                 setVisibleCount(50);
               }}
               aria-label="Filter by experience"
-              className="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-700 outline-none cursor-pointer"
+              className="jp-input !w-auto !py-1.5 !px-2.5 !text-xs font-mono-data"
             >
               <option value="ALL">Any experience</option>
               <option value="EARLY">0–2 yrs</option>
@@ -363,7 +395,10 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
               <option value="SENIOR">5+ yrs</option>
             </select>
 
-            <label className="inline-flex items-center gap-1.5 cursor-pointer select-none hover:text-slate-900">
+            <label
+              className="inline-flex items-center gap-1.5 cursor-pointer select-none px-2 py-1"
+              style={{ color: 'var(--text-secondary)' }}
+            >
               <input
                 type="checkbox"
                 checked={directEmailOnly}
@@ -371,12 +406,15 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                   setDirectEmailOnly(e.target.checked);
                   setVisibleCount(50);
                 }}
-                className="accent-blue-600 rounded"
+                className="accent-[var(--accent)]"
               />
               <span>Direct email</span>
             </label>
 
-            <label className="inline-flex items-center gap-1.5 cursor-pointer select-none hover:text-slate-900">
+            <label
+              className="inline-flex items-center gap-1.5 cursor-pointer select-none px-2 py-1"
+              style={{ color: 'var(--text-secondary)' }}
+            >
               <input
                 type="checkbox"
                 checked={ycOnly}
@@ -384,39 +422,22 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                   setYcOnly(e.target.checked);
                   setVisibleCount(50);
                 }}
-                className="accent-blue-600 rounded"
+                className="accent-[var(--accent)]"
               />
               <span>YC-backed</span>
             </label>
-
-            {hasFilters && (
-              <button
-                type="button"
-                onClick={() => {
-                  setQuery('');
-                  setRegion('ALL');
-                  setSourceFilter('ALL');
-                  setExpFilter('ALL');
-                  setDirectEmailOnly(false);
-                  setYcOnly(false);
-                }}
-                className="text-blue-600 hover:text-blue-700 font-medium"
-              >
-                Reset
-              </button>
-            )}
           </div>
 
-          <div className="flex items-center gap-3">
-            <span className="text-slate-400 tabular-nums">
-              {visible.length} of {filtered.length} roles
+          <div className="flex items-center gap-2.5">
+            <span className="font-mono-data text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              {visible.length} of {filtered.length.toLocaleString()} roles · J/K to step
             </span>
             {candidate && (
               <select
                 value={sortMode}
                 onChange={(e) => setSortMode(e.target.value as SortMode)}
                 aria-label="Sort roles"
-                className="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-700 outline-none cursor-pointer"
+                className="jp-input !w-auto !py-1.5 !px-2.5 !text-xs font-mono-data"
               >
                 <option value="BEST_FIT">Sort: Best match</option>
                 <option value="NEWEST">Sort: Newest</option>
@@ -424,18 +445,54 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
             )}
           </div>
         </div>
+
+        {/* Active Individually Removable Filter Chips */}
+        {activeFilterPills.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+            {activeFilterPills.map((pill) => (
+              <button
+                key={pill.key}
+                type="button"
+                onClick={pill.clear}
+                className="jp-chip jp-chip-accent hover:opacity-85 transition-opacity"
+              >
+                <span>{pill.label}</span>
+                <X className="w-3 h-3" />
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={resetAllFilters}
+              className="font-mono-data text-[11px] px-2 py-0.5 hover:underline"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              Clear all
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* CLEAN SPLIT-PANE JOB DESK */}
+      {/* SPLIT-PANE JOB DESK */}
       {filtered.length === 0 ? (
-        <div className="py-16 text-center rounded-3xl border border-slate-200/80 bg-slate-50/50 space-y-2">
-          <p className="font-editorial text-xl font-bold text-slate-900">No jobs match your filters</p>
-          <p className="text-sm text-slate-500">Try clearing a filter or broadening your search.</p>
+        <div className="py-6">
+          <EmptyState
+            code="0 MATCHING ROLES"
+            title="No roles match your current filters"
+            description="Clear one or more active filters, broaden your search keywords, or switch back to all regions."
+            action={
+              <Button variant="primary" size="sm" onClick={resetAllFilters}>
+                Reset all filters
+              </Button>
+            }
+          />
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 rounded-2xl border border-slate-200/90 bg-white shadow-[0_2px_8px_rgba(15,23,42,0.03)] overflow-hidden">
+        <div className="jp-card grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
           {/* LEFT LIST (5 cols) */}
-          <div className="lg:col-span-5 lg:border-r border-slate-200/80 lg:max-h-[76vh] lg:overflow-y-auto divide-y divide-slate-100">
+          <div
+            className="lg:col-span-5 lg:border-r lg:max-h-[76vh] lg:overflow-y-auto divide-y"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
             {visible.map((m) => {
               const { job, score, tier, matchedSkills, missingSkills } = m;
               const isSelected = activeMatch?.job.id === job.id;
@@ -450,98 +507,79 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                       onInspectMatch(m, 'post');
                     }
                   }}
-                  className={`p-4 sm:p-5 cursor-pointer transition-colors ${
-                    isSelected
-                      ? 'bg-blue-50/60 border-l-[3px] border-l-blue-600'
-                      : 'hover:bg-slate-50/80 border-l-[3px] border-l-transparent'
-                  }`}
+                  className="p-4 cursor-pointer transition-colors border-l-[3px]"
+                  style={{
+                    borderColor: 'var(--border-subtle)',
+                    borderLeftColor: isSelected ? 'var(--accent)' : 'transparent',
+                    backgroundColor: isSelected ? 'var(--bg-recessed)' : 'transparent',
+                  }}
                 >
                   <div className="flex items-start justify-between gap-2.5">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-xs font-semibold text-slate-500 truncate">{job.company}</span>
-                        {job.ycBacked && (
-                          <span className="px-1.5 py-0.2 rounded-full bg-amber-50 text-amber-700 text-[10px] font-semibold">
-                            YC
-                          </span>
-                        )}
-                        {job.contactEmail && (
-                          <span className="px-1.5 py-0.2 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-semibold">
-                            Direct email
-                          </span>
-                        )}
+                        <span className="font-mono-data text-[11px] font-semibold truncate" style={{ color: 'var(--text-secondary)' }}>
+                          {job.company}
+                        </span>
+                        <span className="font-mono-data text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                          · {getSourceTag(job)}
+                        </span>
+                        {job.ycBacked && <Chip variant="warn" className="!py-0 !px-1.5">YC</Chip>}
+                        {job.contactEmail && <Chip variant="ok" className="!py-0 !px-1.5">Email</Chip>}
                       </div>
-                      <h3 className="text-sm font-bold text-slate-900 leading-snug mt-0.5 line-clamp-2">
+                      <h3
+                        className="text-sm font-semibold leading-snug mt-0.5 line-clamp-2"
+                        style={{ color: 'var(--text-primary)' }}
+                      >
                         {job.title}
                       </h3>
                     </div>
 
                     <div className="shrink-0 flex flex-col items-end gap-1">
                       {candidate && (
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[11px] font-semibold tabular-nums ${
-                            tier === 'strong'
-                              ? 'bg-emerald-50 text-emerald-700'
-                              : tier === 'good'
-                                ? 'bg-blue-50 text-blue-700'
-                                : 'bg-slate-100 text-slate-500'
-                          }`}
-                        >
+                        <Chip variant={tier === 'strong' ? 'ok' : tier === 'good' ? 'accent' : 'neutral'}>
                           {score}%
-                        </span>
+                        </Chip>
                       )}
-                      <span className="text-[11px] text-slate-400">
-                        {formatRelativeDate(job.postedAt)}
+                      <span className="font-mono-data text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
+                        {formatRelativeDate(job.postedAt, fetchedAt)}
                       </span>
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 mt-2 text-xs text-slate-500">
-                    {job.salary && (
-                      <span className="font-semibold text-slate-900">{job.salary}</span>
-                    )}
-                    {formatYoeLabel(job) && (
-                      <span className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-medium">
-                        {formatYoeLabel(job)}
-                      </span>
-                    )}
+                  <div
+                    className="flex flex-wrap items-center gap-x-2.5 gap-y-1 mt-1.5 text-xs"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
                     {job.location && (
-                      <span className="inline-flex items-center gap-1 truncate max-w-[220px]">
-                        <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
+                      <span className="inline-flex items-center gap-1 truncate max-w-[200px]">
+                        <MapPin className="w-3 h-3 shrink-0" />
                         <span className="truncate">{job.location}</span>
                       </span>
                     )}
+                    {job.salary && (
+                      <span className="font-mono-data text-[11px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+                        {job.salary}
+                      </span>
+                    )}
+                    {formatYoeLabel(job) && (
+                      <span className="font-mono-data text-[11px]">{formatYoeLabel(job)}</span>
+                    )}
                   </div>
 
-                  <div className="flex items-center justify-between gap-2 mt-3">
+                  <div className="flex items-center justify-between gap-2 mt-2.5">
                     <div className="flex flex-wrap items-center gap-1 min-w-0">
                       {candidate ? (
                         <>
                           {matchedSkills.slice(0, 3).map((sk) => (
-                            <span
-                              key={sk}
-                              className="px-2 py-0.5 rounded-md text-[11px] bg-emerald-50 text-emerald-700 font-medium"
-                            >
-                              {sk}
-                            </span>
+                            <Chip key={sk} variant="ok">{sk}</Chip>
                           ))}
                           {missingSkills.slice(0, 2).map((sk) => (
-                            <span
-                              key={sk}
-                              className="px-2 py-0.5 rounded-md text-[11px] text-slate-400 bg-slate-100/80"
-                            >
-                              {sk}
-                            </span>
+                            <Chip key={sk}>{sk}</Chip>
                           ))}
                         </>
                       ) : (
                         m.jobSkills.slice(0, 4).map((sk) => (
-                          <span
-                            key={sk}
-                            className="px-2 py-0.5 rounded-md text-[11px] bg-slate-100 text-slate-600"
-                          >
-                            {sk}
-                          </span>
+                          <Chip key={sk}>{sk}</Chip>
                         ))
                       )}
                     </div>
@@ -552,9 +590,8 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                         e.stopPropagation();
                         onToggleSave(job.id);
                       }}
-                      className={`p-1 rounded-lg shrink-0 transition-colors ${
-                        isSaved ? 'text-blue-600' : 'text-slate-300 hover:text-slate-600'
-                      }`}
+                      className="p-1.5 rounded-sm shrink-0 transition-colors hover:bg-[var(--bg-hover)]"
+                      style={{ color: isSaved ? 'var(--accent-text)' : 'var(--text-muted)' }}
                       aria-label={isSaved ? 'Remove from saved' : 'Save job'}
                     >
                       <Bookmark className={`w-4 h-4 ${isSaved ? 'fill-current' : ''}`} />
@@ -565,266 +602,226 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
             })}
 
             {visibleCount < filtered.length && (
-              <div className="p-4 text-center">
-                <button
-                  type="button"
+              <div className="p-3.5 text-center">
+                <Button
+                  variant="secondary"
+                  size="sm"
                   onClick={() => setVisibleCount((n) => n + 50)}
-                  className="w-full py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors"
+                  className="w-full"
                 >
-                  Show 50 more ({filtered.length - visibleCount} remaining)
-                </button>
+                  Show 50 more ({(filtered.length - visibleCount).toLocaleString()} remaining)
+                </Button>
               </div>
             )}
           </div>
 
           {/* RIGHT DETAIL PANEL (7 cols, Desktop) */}
           {activeMatch && (
-            <aside className="hidden lg:flex lg:col-span-7 flex-col bg-white lg:max-h-[76vh] overflow-y-auto">
-              <div className="p-6 sm:p-7 border-b border-slate-100 space-y-4">
-                <div className="flex items-start justify-between gap-4">
-                  <div className="space-y-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                      <span className="font-semibold text-slate-900">{activeMatch.job.company}</span>
-                      <span>·</span>
-                      <span>{getSourceTag(activeMatch.job)}</span>
-                      {activeMatch.job.ycBacked && (
-                        <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[11px] font-semibold">
-                          YC-backed
-                        </span>
-                      )}
-                    </div>
-                    <h2 className="font-editorial text-2xl font-bold text-slate-900 leading-snug">
-                      {activeMatch.job.title}
-                    </h2>
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 pt-1">
-                      {activeMatch.job.location && (
-                        <span className="inline-flex items-center gap-1">
-                          <MapPin className="w-3.5 h-3.5 text-slate-400" />
-                          {activeMatch.job.location}
-                        </span>
-                      )}
-                      {activeMatch.job.salary && (
-                        <span className="font-semibold text-slate-900">{activeMatch.job.salary}</span>
-                      )}
-                      {formatYoeLabel(activeMatch.job) && (
-                        <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-medium">
-                          {formatYoeLabel(activeMatch.job)} exp
-                        </span>
-                      )}
-                      <span className="inline-flex items-center gap-1 text-slate-400">
-                        <Calendar className="w-3.5 h-3.5" />
-                        Posted {formatFullDate(activeMatch.job.postedAt)}
-                      </span>
-                    </div>
+            <aside
+              className="hidden lg:flex lg:col-span-7 flex-col lg:max-h-[76vh] overflow-y-auto"
+              style={{ backgroundColor: 'var(--bg-surface)' }}
+            >
+              <div
+                className="p-6 border-b space-y-4"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              >
+                <div className="space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2 font-mono-data text-xs" style={{ color: 'var(--text-muted)' }}>
+                    <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+                      {activeMatch.job.company}
+                    </span>
+                    <span>·</span>
+                    <span>{getSourceTag(activeMatch.job)}</span>
+                    {activeMatch.job.ycBacked && <Chip variant="warn">YC-backed</Chip>}
                   </div>
-
-                  {candidate && (
-                    <div
-                      className={`shrink-0 px-3.5 py-2 rounded-2xl text-center ${
-                        activeMatch.tier === 'strong'
-                          ? 'bg-emerald-50 text-emerald-700'
-                          : activeMatch.tier === 'good'
-                            ? 'bg-blue-50 text-blue-700'
-                            : 'bg-slate-100 text-slate-600'
-                      }`}
-                    >
-                      <div className="text-xl font-bold leading-none tabular-nums">
-                        {activeMatch.score}%
-                      </div>
-                      <div className="text-[11px] font-medium mt-0.5">{activeMatch.tierLabel}</div>
-                    </div>
-                  )}
+                  <h2
+                    className="font-editorial text-xl sm:text-2xl font-bold leading-snug"
+                    style={{ color: 'var(--text-primary)' }}
+                  >
+                    {activeMatch.job.title}
+                  </h2>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs pt-0.5" style={{ color: 'var(--text-muted)' }}>
+                    {activeMatch.job.location && (
+                      <span className="inline-flex items-center gap-1">
+                        <MapPin className="w-3.5 h-3.5" />
+                        {activeMatch.job.location}
+                      </span>
+                    )}
+                    {activeMatch.job.salary && <Chip>{activeMatch.job.salary}</Chip>}
+                    {formatYoeLabel(activeMatch.job) && <Chip>{formatYoeLabel(activeMatch.job)} exp</Chip>}
+                    <span className="inline-flex items-center gap-1 font-mono-data">
+                      <Calendar className="w-3.5 h-3.5" />
+                      Posted {formatFullDate(activeMatch.job.postedAt)}
+                    </span>
+                  </div>
                 </div>
 
-                {/* Clean Action Row */}
-                <div className="flex flex-wrap items-center gap-2 pt-1">
+                {/* Action Row: Apply & Save clearly prioritized */}
+                <div className="flex flex-wrap items-center gap-2">
                   {activeMatch.job.link && (
                     <a
                       href={activeMatch.job.link}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="px-4 py-2 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs transition-colors"
+                      className="jp-btn jp-btn-primary jp-btn-sm"
                     >
                       <span>Apply now</span>
                       <ExternalLink className="w-3.5 h-3.5" />
                     </a>
                   )}
 
-                  <button
-                    type="button"
-                    onClick={() => onOpenTailorForJob(activeMatch.job.id)}
-                    className="px-3.5 py-2 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
-                  >
-                    <SlidersHorizontal className="w-3.5 h-3.5 text-blue-600" />
-                    <span>Tailor CV</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => onOpenPrepForJob(activeMatch.job.id)}
-                    className="px-3.5 py-2 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
-                  >
-                    <BookOpen className="w-3.5 h-3.5 text-blue-600" />
-                    <span>Interview Prep</span>
-                  </button>
-
-                  <button
-                    type="button"
+                  <Button
+                    variant={savedIds.has(activeMatch.job.id) ? 'primary' : 'secondary'}
+                    size="sm"
                     onClick={() => onToggleSave(activeMatch.job.id)}
-                    className={`px-3.5 py-2 rounded-full border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
-                      savedIds.has(activeMatch.job.id)
-                        ? 'bg-blue-50 border-blue-200 text-blue-700'
-                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                    }`}
                   >
                     <Bookmark
                       className={`w-3.5 h-3.5 ${savedIds.has(activeMatch.job.id) ? 'fill-current' : ''}`}
                     />
                     <span>{savedIds.has(activeMatch.job.id) ? 'Saved' : 'Save'}</span>
-                  </button>
+                  </Button>
+
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => onOpenTailorForJob(activeMatch.job.id)}
+                  >
+                    <SlidersHorizontal className="w-3.5 h-3.5" />
+                    <span>Tailor CV</span>
+                  </Button>
+
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => onOpenPrepForJob(activeMatch.job.id)}
+                  >
+                    <BookOpen className="w-3.5 h-3.5" />
+                    <span>Prep</span>
+                  </Button>
 
                   <a
                     href={activeMatch.job.sourceUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="ml-auto text-xs text-slate-400 hover:text-slate-700 inline-flex items-center gap-1"
+                    className="ml-auto font-mono-data text-[11px] hover:underline inline-flex items-center gap-1"
+                    style={{ color: 'var(--text-muted)' }}
                   >
                     <span>Source</span>
                     <ExternalLink className="w-3 h-3" />
                   </a>
                 </div>
+
+                {/* Shared Match Breakdown when resume is loaded */}
+                {candidate && <MatchBreakdown match={activeMatch} />}
+
+                {activeMatch.job.contactEmail && (
+                  <div
+                    className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-md border text-xs"
+                    style={{
+                      backgroundColor: 'var(--bg-recessed)',
+                      borderColor: 'var(--border-subtle)',
+                    }}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Mail className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--ok-fg)' }} />
+                      <span className="font-mono-data font-medium truncate" style={{ color: 'var(--text-primary)' }}>
+                        {activeMatch.job.contactEmail}
+                      </span>
+                    </div>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => handleCopyText(activeMatch.job.contactEmail, `em-${activeMatch.job.id}`)}
+                    >
+                      {copiedId === `em-${activeMatch.job.id}` ? 'Copied' : 'Copy email'}
+                    </Button>
+                  </div>
+                )}
               </div>
 
-              {/* Match Summary & Direct Email */}
-              {(candidate || activeMatch.job.contactEmail) && (
-                <div className="px-6 sm:px-7 py-4 border-b border-slate-100 bg-slate-50/60 space-y-3">
-                  {candidate && (
-                    <div className="space-y-2">
-                      <p className="text-xs font-medium text-slate-700">{activeMatch.reasonLine}</p>
-                      <div className="flex flex-wrap gap-1.5">
-                        {activeMatch.matchedSkills.map((sk) => (
-                          <span
-                            key={sk}
-                            className="px-2.5 py-0.5 rounded-full text-xs bg-emerald-50 text-emerald-700 font-medium"
-                          >
-                            ✓ {sk}
-                          </span>
-                        ))}
-                        {activeMatch.missingSkills.map((sk) => (
-                          <span
-                            key={sk}
-                            className="px-2.5 py-0.5 rounded-full text-xs text-slate-500 bg-white border border-dashed border-slate-300"
-                          >
-                            Missing: {sk}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {activeMatch.job.contactEmail && (
-                    <div className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-white border border-slate-200/80 text-xs">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <Mail className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                        <span className="font-mono-data font-medium text-slate-900 truncate">
-                          {activeMatch.job.contactEmail}
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleCopyText(activeMatch.job.contactEmail, `em-${activeMatch.job.id}`)}
-                        className="text-xs font-semibold text-blue-600 hover:text-blue-700 shrink-0"
-                      >
-                        {copiedId === `em-${activeMatch.job.id}` ? 'Copied' : 'Copy'}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Sub-tabs */}
-              <div className="px-6 sm:px-7 pt-3 border-b border-slate-100 flex items-center gap-6">
-                <button
-                  type="button"
-                  onClick={() => setPaneTab('dossier')}
-                  className={`pb-3 text-xs font-semibold inline-flex items-center gap-1.5 border-b-2 transition-colors ${
-                    paneTab === 'dossier'
-                      ? 'border-blue-600 text-blue-600'
-                      : 'border-transparent text-slate-500 hover:text-slate-900'
-                  }`}
-                >
-                  <FileText className="w-3.5 h-3.5" />
-                  <span>Job description</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPaneTab('sequence')}
-                  className={`pb-3 text-xs font-semibold inline-flex items-center gap-1.5 border-b-2 transition-colors ${
-                    paneTab === 'sequence'
-                      ? 'border-blue-600 text-blue-600'
-                      : 'border-transparent text-slate-500 hover:text-slate-900'
-                  }`}
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>Outreach pitch</span>
-                </button>
+              {/* Detail Sub-tabs */}
+              <div
+                className="px-6 py-3 border-b flex items-center justify-between"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              >
+                <Tabs
+                  ariaLabel="Job description or outreach drafts"
+                  value={paneTab}
+                  onChange={setPaneTab}
+                  options={[
+                    { id: 'dossier', label: 'Job description' },
+                    { id: 'sequence', label: 'Outreach drafts (Day 0 / 4 / 9)' },
+                  ]}
+                />
               </div>
 
               {/* Detail Body */}
-              <div className="p-6 sm:p-7 space-y-4">
+              <div className="p-6 space-y-4">
                 {paneTab === 'dossier' ? (
                   renderTextWithLinks(activeMatch.job.text)
                 ) : (
                   <div className="space-y-4">
-                    <div className="inline-flex p-1 rounded-xl bg-slate-100 text-xs">
-                      {outreachTouches.map((t, idx) => (
-                        <button
-                          key={t.day}
-                          type="button"
-                          onClick={() => setActiveTouchIdx(idx)}
-                          className={`px-3 py-1.5 rounded-lg font-medium transition-all ${
-                            activeTouchIdx === idx
-                              ? 'bg-white text-slate-900 shadow-xs font-semibold'
-                              : 'text-slate-500 hover:text-slate-900'
-                          }`}
-                        >
-                          Day {t.day} · {idx === 0 ? 'Initial pitch' : idx === 1 ? 'Follow-up' : 'Final bump'}
-                        </button>
-                      ))}
-                    </div>
+                    <Tabs
+                      ariaLabel="Outreach touch day"
+                      value={String(activeTouchIdx)}
+                      onChange={(v) => setActiveTouchIdx(Number(v))}
+                      options={outreachTouches.map((t, idx) => ({
+                        id: String(idx),
+                        label: `Day ${t.day}`,
+                      }))}
+                    />
 
                     {activeTouchIdx > 0 && !isPro ? (
-                      <div className="p-5 rounded-2xl bg-blue-50/70 border border-blue-100 space-y-3">
-                        <div className="text-xs font-semibold text-blue-700">JobPilot Pro</div>
-                        <p className="text-xs text-slate-600 leading-relaxed">
-                          Most startup replies happen on Day 4 or Day 9. Unlock Pro to generate short, non-pushy
-                          follow-ups tailored to this opening.
+                      <div
+                        className="p-4 rounded-md border space-y-2.5"
+                        style={{
+                          backgroundColor: 'var(--bg-recessed)',
+                          borderColor: 'var(--border-subtle)',
+                        }}
+                      >
+                        <div className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                          Follow-up sequence
+                        </div>
+                        <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                          Day 4 and Day 9 manual drafts require a Pro pass when checkout is enabled.
                         </p>
-                        <button
-                          type="button"
-                          onClick={onOpenPricing}
-                          className="px-4 py-2 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors"
-                        >
-                          Try Pro preview
-                        </button>
+                        <Button variant="primary" size="sm" onClick={onOpenPricing}>
+                          View options
+                        </Button>
                       </div>
                     ) : (
                       outreachTouches[activeTouchIdx] && (
                         <div className="space-y-3">
-                          <div className="px-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs">
-                            <span className="text-slate-400 mr-2">Subject:</span>
-                            <span className="text-slate-900 font-semibold">
+                          <div
+                            className="px-3.5 py-2.5 rounded-md border text-xs"
+                            style={{
+                              backgroundColor: 'var(--bg-recessed)',
+                              borderColor: 'var(--border-subtle)',
+                            }}
+                          >
+                            <span className="font-mono-data mr-2" style={{ color: 'var(--text-muted)' }}>
+                              Subject:
+                            </span>
+                            <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
                               {outreachTouches[activeTouchIdx].subject}
                             </span>
                           </div>
 
-                          <pre className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 text-sm font-sans leading-relaxed text-slate-800 whitespace-pre-wrap">
+                          <pre
+                            className="p-4 rounded-md border text-sm font-sans leading-relaxed whitespace-pre-wrap"
+                            style={{
+                              backgroundColor: 'var(--bg-recessed)',
+                              borderColor: 'var(--border-subtle)',
+                              color: 'var(--text-primary)',
+                            }}
+                          >
                             {outreachTouches[activeTouchIdx].body}
                           </pre>
 
                           <div className="flex flex-wrap items-center gap-2">
-                            <button
-                              type="button"
+                            <Button
+                              variant="primary"
+                              size="sm"
                               onClick={() =>
                                 handleCopyText(
                                   `Subject: ${outreachTouches[activeTouchIdx].subject}\n\n${outreachTouches[activeTouchIdx].body}`,
@@ -832,7 +829,6 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                                   activeMatch.job.id,
                                 )
                               }
-                              className="px-4 py-2 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                             >
                               {copiedId === `seq-${activeMatch.job.id}-${activeTouchIdx}` ? (
                                 <Check className="w-3.5 h-3.5" />
@@ -842,17 +838,17 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                               <span>
                                 {copiedId === `seq-${activeMatch.job.id}-${activeTouchIdx}`
                                   ? 'Copied'
-                                  : `Copy Day-${outreachTouches[activeTouchIdx].day} email`}
+                                  : `Copy Day-${outreachTouches[activeTouchIdx].day} draft`}
                               </span>
-                            </button>
+                            </Button>
 
                             {activeMatch.job.contactEmail && (
                               <a
                                 href={`mailto:${encodeURIComponent(activeMatch.job.contactEmail)}?subject=${encodeURIComponent(outreachTouches[activeTouchIdx].subject)}&body=${encodeURIComponent(outreachTouches[activeTouchIdx].body)}`}
                                 onClick={() => onMarkPitched(activeMatch.job.id)}
-                                className="px-4 py-2 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                                className="jp-btn jp-btn-secondary jp-btn-sm"
                               >
-                                <Mail className="w-3.5 h-3.5 text-slate-400" />
+                                <Mail className="w-3.5 h-3.5" />
                                 <span>Open in Mail</span>
                               </a>
                             )}
@@ -868,14 +864,12 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
         </div>
       )}
 
-      {/* Daily Match Digest */}
-      <div className="pt-2">
-        <DigestCard
-          candidate={candidate}
-          topMatches={filtered.slice(0, 5)}
-          onSubscribe={onSubscribeDigest}
-        />
-      </div>
+      {/* Email Digest Card (truthfully marked coming soon on static hosting) */}
+      <DigestCard
+        candidate={candidate}
+        topMatches={filtered.slice(0, 5)}
+        onSubscribe={onSubscribeDigest}
+      />
     </div>
   );
 };
