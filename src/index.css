@@ -85,6 +85,11 @@
     --danger-bg: #FEF2F2;
     --danger-border: #FECACA;
     --danger-fg: #B91C1C;
+
+    /* Magic UI / Aceternity surface tokens */
+    --dot-color: rgba(17, 17, 17, 0.22);
+    --spotlight-fill: rgba(29, 78, 216, 0.065);
+    --spotlight-border: rgba(29, 78, 216, 0.62);
   }
 
   html.dark {
@@ -125,6 +130,11 @@
     --danger-bg: rgba(239, 68, 68, 0.14);
     --danger-border: rgba(248, 113, 113, 0.32);
     --danger-fg: #F87171;
+
+    /* Magic UI / Aceternity surface tokens */
+    --dot-color: rgba(244, 244, 245, 0.18);
+    --spotlight-fill: rgba(96, 165, 250, 0.095);
+    --spotlight-border: rgba(96, 165, 250, 0.68);
   }
 
   html {
@@ -376,32 +386,104 @@ html.dark .jp-btn-secondary {
 }
 
 /* ============================================================================
-   QUIET LIVE ROLE STRIP MARQUEE (pauses on hover & reduced motion)
+   MAGIC UI / ACETERNITY ANIMATIONS (GPU-composited, reduced-motion aware)
    ============================================================================ */
 
 .jp-marquee-mask {
-  mask-image: linear-gradient(90deg, transparent 0%, #000 2%, #000 98%, transparent 100%);
-  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 2%, #000 98%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 4%, #000 96%, transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 4%, #000 96%, transparent 100%);
 }
 
-@keyframes jpMarquee {
+@keyframes jpMarqueeLoop {
   from {
     transform: translate3d(0, 0, 0);
   }
   to {
-    transform: translate3d(-50%, 0, 0);
+    transform: translate3d(calc(-100% - var(--gap, 0.65rem)), 0, 0);
   }
 }
 
-.jp-marquee-track {
-  display: flex;
-  width: max-content;
-  animation: jpMarquee 56s linear infinite;
+.jp-marquee-track-forward {
+  animation: jpMarqueeLoop var(--marquee-duration, 42s) linear infinite;
   will-change: transform;
 }
 
-.jp-marquee-mask:hover .jp-marquee-track {
+.jp-marquee-track-reverse {
+  animation: jpMarqueeLoop var(--marquee-duration, 42s) linear infinite reverse;
+  will-change: transform;
+}
+
+.jp-marquee-mask:hover .jp-marquee-track-forward,
+.jp-marquee-mask:hover .jp-marquee-track-reverse {
   animation-play-state: paused;
+}
+
+@keyframes jpShimmerSlide {
+  0%,
+  55% {
+    transform: translateX(-160%) skewX(-22deg);
+  }
+  100% {
+    transform: translateX(260%) skewX(-22deg);
+  }
+}
+
+.jp-shimmer-sweep {
+  position: absolute;
+  inset: 0;
+  width: 48%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.24) 50%,
+    transparent 100%
+  );
+  animation: jpShimmerSlide 4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform;
+}
+
+@keyframes jpShinyText {
+  0%,
+  85%,
+  100% {
+    background-position: calc(-100% - var(--shiny-width, 110px)) 0;
+  }
+  35%,
+  55% {
+    background-position: calc(100% + var(--shiny-width, 110px)) 0;
+  }
+}
+
+.jp-shiny-text {
+  background-image: linear-gradient(
+    105deg,
+    var(--text-secondary) 0%,
+    var(--text-secondary) 40%,
+    var(--text-primary) 50%,
+    var(--text-secondary) 60%,
+    var(--text-secondary) 100%
+  );
+  background-size: 220% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  animation: jpShinyText 5.5s ease-in-out infinite;
+}
+
+@keyframes jpLivePing {
+  0% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  75%,
+  100% {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+
+.jp-live-ping {
+  animation: jpLivePing 2.4s cubic-bezier(0, 0, 0.2, 1) infinite;
 }
 
 /* Calm reveals */
@@ -573,11 +655,22 @@ html.dark .bg-gradient-to-b {
     animation: none !important;
   }
 
-  .jp-marquee-track {
+  .jp-marquee-track-forward,
+  .jp-marquee-track-reverse {
     animation: none !important;
-    flex-wrap: wrap;
-    width: auto;
-    justify-content: flex-start;
+  }
+
+  .jp-shimmer-sweep,
+  .jp-live-ping {
+    animation: none !important;
+    display: none !important;
+  }
+
+  .jp-shiny-text {
+    animation: none !important;
+    background: none !important;
+    color: var(--text-secondary) !important;
+    -webkit-text-fill-color: currentColor !important;
   }
 }
 
