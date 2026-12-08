@@ -49,6 +49,7 @@ interface RealityCheckViewProps {
   onOpenTailorForJob: (jobId: string) => void;
   onOpenPrepForJob: (jobId: string) => void;
   onOpenOfferLab: () => void;
+  onOpenPrivacy?: () => void;
 }
 
 export const RealityCheckView: React.FC<RealityCheckViewProps> = ({

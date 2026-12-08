@@ -968,7 +968,7 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
           PRO UPGRADE CALLOUT (WHEN !isPro)
          ===================================================================== */}
       {!isPro && totalLockedRubrics > 0 && (
-        <section className="no-print bg-gradient-to-br from-blue-50/90 via-white to-slate-50 border border-blue-200/80 rounded-2xl shadow-sm p-6 sm:p-7">
+        <section className="no-print bg-white border border-slate-200 rounded-lg p-6 sm:p-7">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div className="space-y-2.5 max-w-2xl">
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-100/80 text-blue-700 text-xs font-medium">

@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, lazy, Suspense, useRef } from 'react';
+import { useState, useEffect, useMemo, lazy, Suspense, useRef, useCallback } from 'react';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import type {
   ActiveScreen,
@@ -18,7 +18,7 @@ import {
   submitStartupClaim,
   type SharedRealityCheckSnapshot,
 } from './lib/platformClient';
-import { EASE_EXPO, SPRING_SNAPPY } from './lib/motionTokens';
+import { EASE_EXPO } from './lib/motionTokens';
 import { RealityCheckView } from './components/RealityCheckView';
 import { LiveFeedView } from './components/LiveFeedView';
 import { SavedJobsView } from './components/SavedJobsView';
@@ -27,6 +27,7 @@ import type { DigestSubscription } from './components/DigestCard';
 import { JobDetailSheet } from './components/JobDetailSheet';
 import { PrivacyModal } from './components/PrivacyModal';
 import { BrandMark } from './components/BrandMark';
+import { Button, Chip, ErrorState, LoadingState } from './components/ui';
 import {
   ChevronDown,
   SlidersHorizontal,
@@ -35,10 +36,12 @@ import {
   BarChart3,
   Building2,
   Menu,
+  Moon,
+  Sun,
   X,
 } from 'lucide-react';
 
-// Code-split Pro studios & secondary screens for snappy initial paint
+// Code-split secondary studios & screens for snappy initial paint
 const ResumeTailorView = lazy(() =>
   import('./components/ResumeTailorView').then((m) => ({ default: m.ResumeTailorView })),
 );
@@ -62,6 +65,20 @@ const LS_RESUME = 'jobpilot_v3_resume';
 const LS_SAVED = 'jobpilot_v3_saved';
 const LS_LAST_VISIT = 'jobpilot_v3_last_visit';
 const LS_PRO_PREVIEW = 'jobpilot_v3_pro_preview';
+const LS_THEME = 'jobpilot_v3_theme';
+
+type ThemeMode = 'light' | 'dark';
+
+function getInitialTheme(): ThemeMode {
+  if (typeof window === 'undefined') return 'light';
+  try {
+    const saved = localStorage.getItem(LS_THEME);
+    if (saved === 'dark' || saved === 'light') return saved;
+  } catch {
+    // ignore storage errors
+  }
+  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
 
 function readJson<T>(key: string, fallback: T): T {
   try {
@@ -77,13 +94,16 @@ export function App() {
   const [screen, setScreen] = useState<ActiveScreen>('CHECK');
   const [feed, setFeed] = useState<JobsFeedPayload | null>(null);
   const [feedError, setFeedError] = useState<string | null>(null);
+  const [feedReloadNonce, setFeedReloadNonce] = useState(0);
 
+  const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
   const [candidate, setCandidate] = useState<CandidateResume | null>(() =>
     readJson<CandidateResume | null>(LS_RESUME, null),
   );
   const [savedEntries, setSavedEntries] = useState<SavedJobEntry[]>(() =>
     readJson<SavedJobEntry[]>(LS_SAVED, []),
   );
+
   const hasCheckout = isCheckoutConfigured();
   const [isPro, setIsPro] = useState<boolean>(() => readJson<boolean>(LS_PRO_PREVIEW, false));
   const effectiveIsPro = hasCheckout ? isPro : true;
@@ -99,23 +119,47 @@ export function App() {
   const [isPricingOpen, setIsPricingOpen] = useState(false);
   const [isToolsOpen, setIsToolsOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const [isScrolled, setIsScrolled] = useState(false);
   const [feedPresetQuery, setFeedPresetQuery] = useState<{ q: string; nonce: number }>({ q: '', nonce: 0 });
   const toolsRef = useRef<HTMLDivElement>(null);
+
+  // Sync dark/light class & listen to system theme changes when user hasn't set a manual override
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+  }, [theme]);
+
+  useEffect(() => {
+    const mq = window.matchMedia?.('(prefers-color-scheme: dark)');
+    if (!mq) return;
+    const onChange = (e: MediaQueryListEvent) => {
+      try {
+        if (!localStorage.getItem(LS_THEME)) {
+          setTheme(e.matches ? 'dark' : 'light');
+        }
+      } catch {
+        setTheme(e.matches ? 'dark' : 'light');
+      }
+    };
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  const handleToggleTheme = () => {
+    setTheme((prev) => {
+      const next: ThemeMode = prev === 'dark' ? 'light' : 'dark';
+      try {
+        localStorage.setItem(LS_THEME, next);
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     captureReferralParam();
     const onHashChange = () => setSharedSnapshot(decodeLocalShareHash(window.location.hash));
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
-  }, []);
-
-  // Scroll-reactive subtle header elevation
-  useEffect(() => {
-    const onScroll = () => setIsScrolled(window.scrollY > 12);
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
   // Close mobile drawer on Esc / desktop resize & lock body scroll while open
@@ -166,14 +210,23 @@ export function App() {
         return res.json() as Promise<JobsFeedPayload>;
       })
       .then((data) => {
-        if (!cancelled) setFeed(data);
+        if (!cancelled) {
+          setFeedError(null);
+          setFeed(data);
+        }
       })
       .catch(() => {
-        if (!cancelled) setFeedError('Could not load today’s startup feed. Refresh to try again.');
+        if (!cancelled) setFeedError('Could not load public/jobs.json. Check your connection and retry.');
       });
     return () => {
       cancelled = true;
     };
+  }, [feedReloadNonce]);
+
+  const handleReloadFeed = useCallback(() => {
+    setFeedError(null);
+    setFeed(null);
+    setFeedReloadNonce((n) => n + 1);
   }, []);
 
   useEffect(() => {
@@ -376,558 +429,635 @@ export function App() {
 
   return (
     <MotionConfig reducedMotion="user">
-    <div className="min-h-screen flex flex-col bg-white text-slate-900">
-      {/* SINGLE ULTRA-CLEAN APPLE / STRIPE / MOTIONSITES HEADER (ZERO MOBILE OVERFLOW) */}
-      <header
-        className={`sticky top-0 z-40 transition-all duration-300 no-print ${
-          isScrolled
-            ? 'bg-white/90 backdrop-blur-lg border-b border-slate-200/80 shadow-[0_4px_20px_rgba(15,23,42,0.04)]'
-            : 'bg-white/80 backdrop-blur-md border-b border-slate-200/50'
-        }`}
+      <div
+        className="min-h-screen flex flex-col"
+        style={{ backgroundColor: 'var(--bg-canvas)', color: 'var(--text-primary)' }}
       >
-        <div className="max-w-6xl mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-3">
-          {/* Brand */}
-          <button
-            type="button"
-            onClick={() => navigateTo('CHECK')}
-            className="flex items-center gap-2.5 group shrink-0"
-          >
-            <BrandMark size={24} className="text-blue-700 shrink-0" />
-            <span className="font-editorial text-lg font-bold text-slate-900 tracking-tight">
-              JobPilot
-            </span>
-          </button>
-
-          {/* Desktop Navigation: 3 Primary Links + Tools Popover with Spring Sliding Pill */}
-          <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-1">
-            {(
-              [
-                { id: 'CHECK', label: 'Match' },
-                { id: 'FEED', label: 'Jobs', count: jobs.length },
-                { id: 'SAVED', label: 'Saved', badge: savedEntries.length },
-              ] as const
-            ).map((item) => {
-              const active = screen === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => navigateTo(item.id)}
-                  className={`relative px-3.5 py-2 rounded-full text-sm font-medium transition-colors inline-flex items-center gap-1.5 ${
-                    active ? 'text-slate-900 font-semibold' : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {active && (
-                    <motion.span
-                      layoutId="jp-nav-pill"
-                      transition={SPRING_SNAPPY}
-                      className="absolute inset-0 rounded-full bg-slate-100"
-                    />
-                  )}
-                  <span className="relative z-10">{item.label}</span>
-                  {'count' in item && item.count > 0 && (
-                    <span className="relative z-10 text-xs text-slate-400 tabular-nums">
-                      {item.count.toLocaleString()}
-                    </span>
-                  )}
-                  {'badge' in item && item.badge > 0 && (
-                    <span className="relative z-10 px-1.5 py-0.2 rounded-full bg-blue-50 text-blue-700 text-[11px] font-semibold tabular-nums">
-                      {item.badge}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-
-            {/* Clean Tools Dropdown */}
-            <div ref={toolsRef} className="relative">
-              <button
-                type="button"
-                onClick={() => setIsToolsOpen((v) => !v)}
-                aria-expanded={isToolsOpen}
-                className={`relative px-3.5 py-2 rounded-full text-sm font-medium transition-colors inline-flex items-center gap-1 ${
-                  isToolActive || isToolsOpen
-                    ? 'text-slate-900 font-semibold'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
+        {/* FLAT HAIRLINE HEADER (NO GLASSMORPHISM, NO PILL BLOAT, ZERO 375px OVERFLOW) */}
+        <header
+          className="sticky top-0 z-40 border-b no-print"
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            borderColor: 'var(--border-subtle)',
+          }}
+        >
+          <div className="max-w-6xl mx-auto px-4 sm:px-8 h-14 flex items-center justify-between gap-3">
+            {/* Brand */}
+            <button
+              type="button"
+              onClick={() => navigateTo('CHECK')}
+              className="flex items-center gap-2 shrink-0 py-1"
+            >
+              <span style={{ color: 'var(--accent-text)' }}>
+                <BrandMark size={22} />
+              </span>
+              <span
+                className="font-editorial text-base font-bold tracking-tight"
+                style={{ color: 'var(--text-primary)' }}
               >
-                {(isToolActive || isToolsOpen) && (
-                  <motion.span
-                    layoutId="jp-nav-pill"
-                    transition={SPRING_SNAPPY}
-                    className="absolute inset-0 rounded-full bg-slate-100"
-                  />
-                )}
-                <span className="relative z-10">Tools</span>
-                <ChevronDown
-                  className={`relative z-10 w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${
-                    isToolsOpen ? 'rotate-180' : ''
-                  }`}
-                />
-              </button>
-
-              <AnimatePresence>
-                {isToolsOpen && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 6, scale: 0.97 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: 4, scale: 0.97 }}
-                    transition={{ duration: 0.18, ease: EASE_EXPO }}
-                    className="absolute right-0 mt-2 w-64 origin-top-right rounded-2xl bg-white border border-slate-200/90 shadow-xl shadow-slate-900/10 p-2 z-50"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => navigateTo('TAILOR')}
-                      className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-slate-50 flex items-start gap-3 transition-colors"
-                    >
-                      <SlidersHorizontal className="w-4 h-4 text-blue-600 mt-0.5 shrink-0" />
-                      <div>
-                        <div className="text-xs font-semibold text-slate-900 flex items-center gap-1.5">
-                          <span>ATS Resume Tailor</span>
-                          {hasCheckout && (
-                            <span className="px-1.5 py-0.2 rounded-full bg-blue-50 text-blue-700 text-[10px] font-semibold">
-                              Pro
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-[11px] text-slate-500 mt-0.5">Tailor bullets &amp; export clean PDF</p>
-                      </div>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => navigateTo('PREP')}
-                      className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-slate-50 flex items-start gap-3 transition-colors"
-                    >
-                      <BookOpen className="w-4 h-4 text-blue-600 mt-0.5 shrink-0" />
-                      <div>
-                        <div className="text-xs font-semibold text-slate-900 flex items-center gap-1.5">
-                          <span>Interview Prep</span>
-                          {hasCheckout && (
-                            <span className="px-1.5 py-0.2 rounded-full bg-blue-50 text-blue-700 text-[10px] font-semibold">
-                              Pro
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-[11px] text-slate-500 mt-0.5">Drill your exact skill gaps &amp; rubrics</p>
-                      </div>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => navigateTo('OFFERS')}
-                      className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-slate-50 flex items-start gap-3 transition-colors"
-                    >
-                      <Scale className="w-4 h-4 text-blue-600 mt-0.5 shrink-0" />
-                      <div>
-                        <div className="text-xs font-semibold text-slate-900 flex items-center gap-1.5">
-                          <span>Offer &amp; ESOP Calculator</span>
-                          {hasCheckout && (
-                            <span className="px-1.5 py-0.2 rounded-full bg-blue-50 text-blue-700 text-[10px] font-semibold">
-                              Pro
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-[11px] text-slate-500 mt-0.5">Compare cash vs equity + counter scripts</p>
-                      </div>
-                    </button>
-
-                    <div className="my-1.5 border-t border-slate-100" />
-
-                    <button
-                      type="button"
-                      onClick={() => navigateTo('INDEX')}
-                      className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-50 flex items-center gap-2.5 text-xs font-medium text-slate-700 transition-colors"
-                    >
-                      <BarChart3 className="w-3.5 h-3.5 text-slate-400" />
-                      <span>Hiring Trends Index</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => navigateTo('FOUNDERS')}
-                      className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-50 flex items-center gap-2.5 text-xs font-medium text-slate-700 transition-colors"
-                    >
-                      <Building2 className="w-3.5 h-3.5 text-slate-400" />
-                      <span>For Founders</span>
-                    </button>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-          </nav>
-
-          {/* Right CTA + Mobile Menu Trigger (zero overflow on 390px screens) */}
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setIsPricingOpen(true)}
-              className={`px-3.5 py-2 rounded-full text-xs font-semibold transition-all active:scale-[0.97] ${
-                hasCheckout
-                  ? isPro
-                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/80'
-                    : 'bg-slate-900 hover:bg-slate-800 text-white'
-                  : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200/80'
-              }`}
-            >
-              {hasCheckout ? (isPro ? 'Pro Active' : 'Get Pro') : 'Free Static Build'}
+                JobPilot
+              </span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => setIsMobileMenuOpen((v) => !v)}
-              aria-label={isMobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-              aria-expanded={isMobileMenuOpen}
-              className="md:hidden w-11 h-11 rounded-full border border-slate-200/90 bg-white text-slate-700 hover:bg-slate-50 inline-flex items-center justify-center transition-colors"
-            >
-              {isMobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-            </button>
-          </div>
-        </div>
-      </header>
-
-      {/* Mobile Navigation Drawer (Spring Animated, ≥44px touch targets) */}
-      <AnimatePresence>
-        {isMobileMenuOpen && (
-          <div className="fixed inset-0 z-50 md:hidden no-print">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              onClick={() => setIsMobileMenuOpen(false)}
-              className="fixed inset-0 bg-slate-900/35 backdrop-blur-xs"
-              aria-hidden="true"
-            />
-            <motion.nav
-              aria-label="Mobile navigation"
-              initial={{ opacity: 0, y: -12 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              transition={{ duration: 0.24, ease: EASE_EXPO }}
-              className="relative z-10 mx-4 mt-3 rounded-3xl bg-white border border-slate-200/90 shadow-2xl p-4 space-y-2"
-            >
-              <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                <span className="font-editorial text-base font-bold text-slate-900">Navigate</span>
-                <button
-                  type="button"
-                  onClick={() => setIsMobileMenuOpen(false)}
-                  aria-label="Close navigation menu"
-                  className="w-10 h-10 rounded-full bg-slate-100 text-slate-600 inline-flex items-center justify-center"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
+            {/* Desktop Navigation */}
+            <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-1">
               {(
                 [
-                  { id: 'CHECK', label: 'Match CV' },
-                  { id: 'FEED', label: `Live Jobs (${jobs.length.toLocaleString()})` },
-                  { id: 'SAVED', label: `Saved (${savedEntries.length})` },
-                  { id: 'TAILOR', label: hasCheckout ? 'ATS Resume Tailor (Pro)' : 'ATS Resume Tailor' },
-                  { id: 'PREP', label: hasCheckout ? 'Interview Prep (Pro)' : 'Interview Prep' },
-                  { id: 'OFFERS', label: hasCheckout ? 'Offer & ESOP Calculator (Pro)' : 'Offer & ESOP Calculator' },
-                  { id: 'INDEX', label: 'Hiring Trends Index' },
-                  { id: 'FOUNDERS', label: 'For Founders' },
-                ] as { id: ActiveScreen; label: string }[]
-              ).map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => navigateTo(item.id)}
-                  className={`w-full text-left px-4 py-3 rounded-2xl text-sm font-medium transition-colors ${
-                    screen === item.id
-                      ? 'bg-blue-50 text-blue-700 font-semibold'
-                      : 'text-slate-700 hover:bg-slate-50'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </motion.nav>
-          </div>
-        )}
-      </AnimatePresence>
+                  { id: 'CHECK', label: 'Match' },
+                  { id: 'FEED', label: 'Jobs', count: jobs.length },
+                  { id: 'SAVED', label: 'Saved', badge: savedEntries.length },
+                ] as const
+              ).map((item) => {
+                const active = screen === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => navigateTo(item.id)}
+                    className="px-3 py-1.5 rounded-md text-sm font-medium transition-colors inline-flex items-center gap-1.5 border"
+                    style={
+                      active
+                        ? {
+                            backgroundColor: 'var(--bg-recessed)',
+                            borderColor: 'var(--border-subtle)',
+                            color: 'var(--text-primary)',
+                            fontWeight: 600,
+                          }
+                        : {
+                            backgroundColor: 'transparent',
+                            borderColor: 'transparent',
+                            color: 'var(--text-secondary)',
+                          }
+                    }
+                  >
+                    <span>{item.label}</span>
+                    {'count' in item && item.count > 0 && (
+                      <span
+                        className="font-mono-data text-[11px]"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        {item.count.toLocaleString()}
+                      </span>
+                    )}
+                    {'badge' in item && item.badge > 0 && (
+                      <Chip variant="accent" className="!py-0 !px-1.5">
+                        {item.badge}
+                      </Chip>
+                    )}
+                  </button>
+                );
+              })}
 
-      {/* MAIN CONTENT */}
-      <main className="flex-1">
-        {sharedSnapshot && (
-          <div className="max-w-5xl mx-auto px-5 sm:px-8 pt-6 no-print">
-            <section
-              aria-label="Shared match snapshot"
-              className="rounded-2xl bg-white border border-blue-200 p-5 sm:p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4"
-            >
-              <div className="space-y-1.5 min-w-0">
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 font-semibold">
-                    Shared Match Card · {sharedSnapshot.editionNumber}
+              {/* Tools Popover */}
+              <div ref={toolsRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setIsToolsOpen((v) => !v)}
+                  aria-expanded={isToolsOpen}
+                  className="px-3 py-1.5 rounded-md text-sm font-medium transition-colors inline-flex items-center gap-1 border"
+                  style={
+                    isToolActive || isToolsOpen
+                      ? {
+                          backgroundColor: 'var(--bg-recessed)',
+                          borderColor: 'var(--border-subtle)',
+                          color: 'var(--text-primary)',
+                          fontWeight: 600,
+                        }
+                      : {
+                          backgroundColor: 'transparent',
+                          borderColor: 'transparent',
+                          color: 'var(--text-secondary)',
+                        }
+                  }
+                >
+                  <span>Tools</span>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 transition-transform duration-150 ${isToolsOpen ? 'rotate-180' : ''}`}
+                  />
+                </button>
+
+                <AnimatePresence>
+                  {isToolsOpen && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: 3 }}
+                      transition={{ duration: 0.14, ease: EASE_EXPO }}
+                      className="absolute right-0 mt-1.5 w-64 origin-top-right jp-modal-surface p-1.5 z-50"
+                    >
+                      {(
+                        [
+                          {
+                            id: 'TAILOR' as const,
+                            label: 'ATS Resume Tailor',
+                            desc: 'Fact-locked bullets & clean PDF',
+                            icon: SlidersHorizontal,
+                            pro: true,
+                          },
+                          {
+                            id: 'PREP' as const,
+                            label: 'Interview Prep',
+                            desc: '62 technical drills across 28 domains',
+                            icon: BookOpen,
+                            pro: true,
+                          },
+                          {
+                            id: 'OFFERS' as const,
+                            label: 'Offer & ESOP Calculator',
+                            desc: 'INR/USD cash vs diluted equity math',
+                            icon: Scale,
+                            pro: true,
+                          },
+                        ] as const
+                      ).map((tool) => {
+                        const Icon = tool.icon;
+                        return (
+                          <button
+                            key={tool.id}
+                            type="button"
+                            onClick={() => navigateTo(tool.id)}
+                            className="w-full text-left px-3 py-2 rounded-md flex items-start gap-2.5 transition-colors hover:bg-[var(--bg-hover)]"
+                          >
+                            <Icon
+                              className="w-4 h-4 mt-0.5 shrink-0"
+                              style={{ color: 'var(--text-secondary)' }}
+                            />
+                            <div className="min-w-0">
+                              <div
+                                className="text-xs font-semibold flex items-center gap-1.5"
+                                style={{ color: 'var(--text-primary)' }}
+                              >
+                                <span>{tool.label}</span>
+                                {hasCheckout && tool.pro && <Chip variant="accent">Pro</Chip>}
+                              </div>
+                              <p
+                                className="text-[11px] mt-0.5"
+                                style={{ color: 'var(--text-muted)' }}
+                              >
+                                {tool.desc}
+                              </p>
+                            </div>
+                          </button>
+                        );
+                      })}
+
+                      <div
+                        className="my-1.5 border-t"
+                        style={{ borderColor: 'var(--border-subtle)' }}
+                      />
+
+                      <button
+                        type="button"
+                        onClick={() => navigateTo('INDEX')}
+                        className="w-full text-left px-3 py-2 rounded-md hover:bg-[var(--bg-hover)] flex items-center gap-2.5 text-xs font-medium"
+                        style={{ color: 'var(--text-secondary)' }}
+                      >
+                        <BarChart3 className="w-3.5 h-3.5" />
+                        <span>Hiring Trends Index</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => navigateTo('FOUNDERS')}
+                        className="w-full text-left px-3 py-2 rounded-md hover:bg-[var(--bg-hover)] flex items-center gap-2.5 text-xs font-medium"
+                        style={{ color: 'var(--text-secondary)' }}
+                      >
+                        <Building2 className="w-3.5 h-3.5" />
+                        <span>For Founders (Preview)</span>
+                      </button>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            </nav>
+
+            {/* Right Controls: Theme Toggle + Build/Pro Status + Mobile Menu */}
+            <div className="flex items-center gap-2 shrink-0">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={handleToggleTheme}
+                aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+                title={theme === 'dark' ? 'Light theme' : 'Dark theme'}
+                className="!px-2.5"
+              >
+                {theme === 'dark' ? (
+                  <Sun className="w-3.5 h-3.5" />
+                ) : (
+                  <Moon className="w-3.5 h-3.5" />
+                )}
+              </Button>
+
+              <Button
+                variant={hasCheckout && !isPro ? 'primary' : 'secondary'}
+                size="sm"
+                onClick={() => setIsPricingOpen(true)}
+                className="hidden sm:inline-flex"
+              >
+                {hasCheckout ? (isPro ? 'Pro Active' : 'Get Pro') : 'Free Build'}
+              </Button>
+
+              <button
+                type="button"
+                onClick={() => setIsMobileMenuOpen((v) => !v)}
+                aria-label={isMobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+                aria-expanded={isMobileMenuOpen}
+                className="md:hidden jp-btn jp-btn-secondary !p-0 w-10 h-10"
+              >
+                {isMobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+              </button>
+            </div>
+          </div>
+        </header>
+
+        {/* Mobile Navigation Drawer */}
+        <AnimatePresence>
+          {isMobileMenuOpen && (
+            <div className="fixed inset-0 z-50 md:hidden no-print">
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.16 }}
+                onClick={() => setIsMobileMenuOpen(false)}
+                className="fixed inset-0 jp-modal-backdrop"
+                aria-hidden="true"
+              />
+              <motion.nav
+                aria-label="Mobile navigation"
+                initial={{ opacity: 0, y: -8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.18, ease: EASE_EXPO }}
+                className="relative z-10 mx-3 mt-3 jp-modal-surface p-3 space-y-1"
+              >
+                <div
+                  className="flex items-center justify-between pb-2 mb-1 border-b px-2"
+                  style={{ borderColor: 'var(--border-subtle)' }}
+                >
+                  <span className="font-mono-data text-xs uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                    Navigation
                   </span>
-                  <span className="font-medium text-slate-600">{sharedSnapshot.role}</span>
-                  <span className="text-slate-400">· Anonymized (no personal info)</span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setIsMobileMenuOpen(false)}
+                    aria-label="Close navigation menu"
+                    className="!px-2"
+                  >
+                    <X className="w-4 h-4" />
+                  </Button>
                 </div>
-                <h2 className="font-editorial text-lg sm:text-xl font-bold text-slate-900 leading-snug">
-                  {sharedSnapshot.verdictHeadline}
-                </h2>
-                <p className="text-xs text-slate-600 tabular-nums">
-                  <strong className="text-emerald-700 font-semibold">{sharedSnapshot.strongFitCount} strong</strong> ·{' '}
-                  <strong className="text-blue-700 font-semibold">{sharedSnapshot.goodFitCount} good</strong> out of{' '}
-                  {sharedSnapshot.totalJobsScanned.toLocaleString()} scanned roles
-                  {sharedSnapshot.topMissingSkills.length > 0
-                    ? ` · Top gaps: ${sharedSnapshot.topMissingSkills.join(', ')}`
-                    : ''}
-                </p>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSharedSnapshot(null);
-                    if (window.location.hash.startsWith('#rc=')) {
-                      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+
+                {(
+                  [
+                    { id: 'CHECK', label: 'Match CV' },
+                    { id: 'FEED', label: `Jobs (${jobs.length.toLocaleString()})` },
+                    { id: 'SAVED', label: `Saved (${savedEntries.length})` },
+                    { id: 'TAILOR', label: hasCheckout ? 'ATS Resume Tailor (Pro)' : 'ATS Resume Tailor' },
+                    { id: 'PREP', label: hasCheckout ? 'Interview Prep (Pro)' : 'Interview Prep' },
+                    { id: 'OFFERS', label: hasCheckout ? 'Offer & ESOP Calculator (Pro)' : 'Offer & ESOP Calculator' },
+                    { id: 'INDEX', label: 'Hiring Trends Index' },
+                    { id: 'FOUNDERS', label: 'For Founders (Preview)' },
+                  ] as { id: ActiveScreen; label: string }[]
+                ).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => navigateTo(item.id)}
+                    className="w-full text-left px-3 py-2.5 rounded-md text-sm font-medium transition-colors"
+                    style={
+                      screen === item.id
+                        ? {
+                            backgroundColor: 'var(--bg-recessed)',
+                            color: 'var(--text-primary)',
+                            fontWeight: 600,
+                          }
+                        : { color: 'var(--text-secondary)' }
                     }
-                    setScreen('CHECK');
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </motion.nav>
+            </div>
+          )}
+        </AnimatePresence>
+
+        {/* MAIN CONTENT */}
+        <main className="flex-1">
+          {sharedSnapshot && (
+            <div className="max-w-6xl mx-auto px-4 sm:px-8 pt-6 no-print">
+              <section
+                aria-label="Shared match snapshot"
+                className="jp-card p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4"
+                style={{ borderColor: 'var(--accent-border)' }}
+              >
+                <div className="space-y-1.5 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <Chip variant="accent">Shared · {sharedSnapshot.editionNumber}</Chip>
+                    <span className="font-medium" style={{ color: 'var(--text-secondary)' }}>
+                      {sharedSnapshot.role}
+                    </span>
+                    <span className="font-mono-data text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                      Anonymized snapshot
+                    </span>
+                  </div>
+                  <h2
+                    className="font-editorial text-lg font-bold leading-snug"
+                    style={{ color: 'var(--text-primary)' }}
+                  >
+                    {sharedSnapshot.verdictHeadline}
+                  </h2>
+                  <p className="font-mono-data text-xs" style={{ color: 'var(--text-secondary)' }}>
+                    <span style={{ color: 'var(--ok-fg)', fontWeight: 600 }}>
+                      {sharedSnapshot.strongFitCount} strong
+                    </span>{' '}
+                    ·{' '}
+                    <span style={{ color: 'var(--accent-text)', fontWeight: 600 }}>
+                      {sharedSnapshot.goodFitCount} good
+                    </span>{' '}
+                    of {sharedSnapshot.totalJobsScanned.toLocaleString()} roles
+                    {sharedSnapshot.topMissingSkills.length > 0
+                      ? ` · gaps: ${sharedSnapshot.topMissingSkills.join(', ')}`
+                      : ''}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => {
+                      setSharedSnapshot(null);
+                      if (window.location.hash.startsWith('#rc=')) {
+                        window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+                      }
+                      setScreen('CHECK');
+                    }}
+                  >
+                    Check your CV
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setSharedSnapshot(null);
+                      if (window.location.hash.startsWith('#rc=')) {
+                        window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+                      }
+                    }}
+                    aria-label="Dismiss shared snapshot"
+                    className="!px-2"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </Button>
+                </div>
+              </section>
+            </div>
+          )}
+
+          {feedError ? (
+            <div className="px-4 sm:px-8 py-16">
+              <ErrorState
+                title="Unable to load job feed"
+                description={feedError}
+                onRetry={handleReloadFeed}
+              />
+            </div>
+          ) : !feed ? (
+            <div className="px-4 sm:px-8 py-20">
+              <LoadingState />
+            </div>
+          ) : (
+            <Suspense
+              fallback={
+                <div className="px-4 sm:px-8 py-20">
+                  <LoadingState label="Loading module…" detail="Preparing local workspace view." />
+                </div>
+              }
+            >
+              {screen === 'CHECK' && (
+                <RealityCheckView
+                  candidate={candidate}
+                  report={report}
+                  jobs={jobs}
+                  totalJobs={jobs.length}
+                  feedStats={feed.stats}
+                  fetchedAt={feed.fetchedAt}
+                  onSetCandidate={setCandidate}
+                  onAddSkill={handleAddSkill}
+                  onRemoveSkill={handleRemoveSkill}
+                  onGoToFeed={() => setScreen('FEED')}
+                  onFilterCompany={handleJumpToFeedWithQuery}
+                  onInspectMatch={(m) => {
+                    trackEvent('job_opened', { sourceType: m.job.sourceType ?? 'hn', from: 'check' });
+                    setInspected({ jobId: m.job.id, initialView: 'post' });
                   }}
-                  className="px-3.5 py-2 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors"
-                >
-                  Check your own CV
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSharedSnapshot(null);
-                    if (window.location.hash.startsWith('#rc=')) {
-                      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
-                    }
+                  onOpenTailorForJob={handleOpenTailorForJob}
+                  onOpenPrepForJob={handleOpenPrepForJob}
+                  onOpenOfferLab={() => setScreen('OFFERS')}
+                  onOpenPrivacy={() => setIsPrivacyOpen(true)}
+                />
+              )}
+
+              {screen === 'FEED' && (
+                <LiveFeedView
+                  key={feedPresetQuery.nonce}
+                  matches={allMatches}
+                  candidate={candidate}
+                  feedStats={feed.stats}
+                  fetchedAt={feed.fetchedAt}
+                  newSinceLastVisit={newSinceLastVisit}
+                  savedIds={savedIds}
+                  initialQuery={feedPresetQuery.q}
+                  isPro={effectiveIsPro}
+                  onToggleSave={handleToggleSave}
+                  onMarkPitched={handleMarkPitched}
+                  onInspectMatch={(m, initialView = 'post') => {
+                    trackEvent('job_opened', { sourceType: m.job.sourceType ?? 'hn', from: 'feed' });
+                    setInspected({ jobId: m.job.id, initialView });
                   }}
-                  aria-label="Dismiss shared snapshot"
-                  className="p-2 rounded-full border border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-slate-50"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </section>
-          </div>
-        )}
-        {feedError ? (
-          <div className="max-w-xl mx-auto px-6 py-24 text-center space-y-2">
-            <h1 className="font-editorial text-2xl font-bold text-slate-900">Unable to load jobs</h1>
-            <p className="text-sm text-slate-500">{feedError}</p>
-          </div>
-        ) : !feed ? (
-          <div className="max-w-3xl mx-auto px-6 py-28 text-center">
-            <p className="text-sm text-slate-400">Loading live startup roles…</p>
-          </div>
-        ) : (
-          <Suspense
-            fallback={
-              <div className="max-w-3xl mx-auto px-6 py-24 text-center">
-                <p className="text-sm text-slate-400">Loading…</p>
-              </div>
-            }
+                  onOpenTailorForJob={handleOpenTailorForJob}
+                  onOpenPrepForJob={handleOpenPrepForJob}
+                  onGoToCheck={() => setScreen('CHECK')}
+                  onOpenPricing={() => setIsPricingOpen(true)}
+                  onSubscribeDigest={handleSubscribeDigest}
+                />
+              )}
+
+              {screen === 'TAILOR' && (
+                <ResumeTailorView
+                  candidate={candidate}
+                  jobs={jobs}
+                  selectedJobId={studioJobId ?? report?.matches[0]?.job.id ?? jobs[0]?.id ?? null}
+                  isPro={effectiveIsPro}
+                  onSelectJobId={setStudioJobId}
+                  onGoToCheck={() => setScreen('CHECK')}
+                  onOpenPricing={() => setIsPricingOpen(true)}
+                />
+              )}
+
+              {screen === 'PREP' && (
+                <InterviewPrepView
+                  candidate={candidate}
+                  jobs={jobs}
+                  selectedJobId={studioJobId ?? report?.matches[0]?.job.id ?? jobs[0]?.id ?? null}
+                  isPro={effectiveIsPro}
+                  onSelectJobId={setStudioJobId}
+                  onOpenPricing={() => setIsPricingOpen(true)}
+                />
+              )}
+
+              {screen === 'OFFERS' && (
+                <CompNegotiatorView
+                  jobs={jobs}
+                  candidateName={candidate?.name}
+                  isPro={effectiveIsPro}
+                  onOpenPricing={() => setIsPricingOpen(true)}
+                />
+              )}
+
+              {screen === 'SAVED' && (
+                <SavedJobsView
+                  savedEntries={savedEntries}
+                  matchById={matchById}
+                  onUpdateStatus={handleUpdateStatus}
+                  onUpdateNotes={handleUpdateNotes}
+                  onRemoveSaved={handleRemoveSaved}
+                  onInspectMatch={(m, initialView = 'post') =>
+                    setInspected({ jobId: m.job.id, initialView })
+                  }
+                  onOpenTailorForJob={handleOpenTailorForJob}
+                  onOpenPrepForJob={handleOpenPrepForJob}
+                  onGoToFeed={() => setScreen('FEED')}
+                />
+              )}
+
+              {screen === 'INDEX' && (
+                <MarketIndexView
+                  jobs={jobs}
+                  feedStats={feed.stats}
+                  fetchedAt={feed.fetchedAt}
+                  candidateSkills={candidate?.skills ?? []}
+                  onFilterBySkill={handleJumpToFeedWithQuery}
+                  onFilterByCompany={handleJumpToFeedWithQuery}
+                />
+              )}
+
+              {screen === 'FOUNDERS' && (
+                <FounderPortalView
+                  jobs={jobs}
+                  onSubmitClaim={handleSubmitStartupClaim}
+                />
+              )}
+            </Suspense>
+          )}
+        </main>
+
+        {/* HAIRLINE SPEC-SHEET FOOTER */}
+        <footer
+          className="border-t mt-12 no-print"
+          style={{
+            borderColor: 'var(--border-subtle)',
+            backgroundColor: 'var(--bg-surface)',
+          }}
+        >
+          <div
+            className="max-w-6xl mx-auto px-4 sm:px-8 py-6 flex flex-wrap items-center justify-between gap-4 text-xs"
+            style={{ color: 'var(--text-muted)' }}
           >
-            {screen === 'CHECK' && (
-              <RealityCheckView
-                candidate={candidate}
-                report={report}
-                jobs={jobs}
-                totalJobs={jobs.length}
-                feedStats={feed.stats}
-                fetchedAt={feed.fetchedAt}
-                onSetCandidate={setCandidate}
-                onAddSkill={handleAddSkill}
-                onRemoveSkill={handleRemoveSkill}
-                onGoToFeed={() => setScreen('FEED')}
-                onFilterCompany={handleJumpToFeedWithQuery}
-                onInspectMatch={(m) => {
-                  trackEvent('job_opened', { sourceType: m.job.sourceType ?? 'hn', from: 'check' });
-                  setInspected({ jobId: m.job.id, initialView: 'post' });
-                }}
-                onOpenTailorForJob={handleOpenTailorForJob}
-                onOpenPrepForJob={handleOpenPrepForJob}
-                onOpenOfferLab={() => setScreen('OFFERS')}
-              />
-            )}
+            <div className="flex items-center gap-2">
+              <span style={{ color: 'var(--accent-text)' }}>
+                <BrandMark size={16} />
+              </span>
+              <span className="font-editorial font-bold" style={{ color: 'var(--text-primary)' }}>
+                JobPilot
+              </span>
+              <span>·</span>
+              <span className="font-mono-data text-[11px]">
+                Client-side PDF matching · 0 KB uploaded
+              </span>
+            </div>
 
-            {screen === 'FEED' && (
-              <LiveFeedView
-                key={feedPresetQuery.nonce}
-                matches={allMatches}
-                candidate={candidate}
-                feedStats={feed.stats}
-                fetchedAt={feed.fetchedAt}
-                newSinceLastVisit={newSinceLastVisit}
-                savedIds={savedIds}
-                initialQuery={feedPresetQuery.q}
-                isPro={effectiveIsPro}
-                onToggleSave={handleToggleSave}
-                onMarkPitched={handleMarkPitched}
-                onInspectMatch={(m, initialView = 'post') => {
-                  trackEvent('job_opened', { sourceType: m.job.sourceType ?? 'hn', from: 'feed' });
-                  setInspected({ jobId: m.job.id, initialView });
-                }}
-                onOpenTailorForJob={handleOpenTailorForJob}
-                onOpenPrepForJob={handleOpenPrepForJob}
-                onGoToCheck={() => setScreen('CHECK')}
-                onOpenPricing={() => setIsPricingOpen(true)}
-                onSubscribeDigest={handleSubscribeDigest}
-              />
-            )}
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+              <button
+                type="button"
+                onClick={() => setIsPricingOpen(true)}
+                className="hover:underline"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                {hasCheckout ? 'Pricing' : 'Free Build'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setScreen('INDEX')}
+                className="hover:underline"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                Hiring Trends
+              </button>
+              <button
+                type="button"
+                onClick={() => setScreen('FOUNDERS')}
+                className="hover:underline"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                For Founders
+              </button>
+              <a
+                href="https://github.com/SAJAL-MALHOTRA/jobpilot/tree/master/extension"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:underline"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                Chrome Extension (Load Unpacked)
+              </a>
+              <button
+                type="button"
+                onClick={() => setIsPrivacyOpen(true)}
+                className="hover:underline"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                Privacy &amp; Sources
+              </button>
+            </div>
+          </div>
+        </footer>
 
-            {screen === 'TAILOR' && (
-              <ResumeTailorView
-                candidate={candidate}
-                jobs={jobs}
-                selectedJobId={studioJobId ?? report?.matches[0]?.job.id ?? jobs[0]?.id ?? null}
-                isPro={effectiveIsPro}
-                onSelectJobId={setStudioJobId}
-                onGoToCheck={() => setScreen('CHECK')}
-                onOpenPricing={() => setIsPricingOpen(true)}
-              />
-            )}
-
-            {screen === 'PREP' && (
-              <InterviewPrepView
-                candidate={candidate}
-                jobs={jobs}
-                selectedJobId={studioJobId ?? report?.matches[0]?.job.id ?? jobs[0]?.id ?? null}
-                isPro={effectiveIsPro}
-                onSelectJobId={setStudioJobId}
-                onOpenPricing={() => setIsPricingOpen(true)}
-              />
-            )}
-
-            {screen === 'OFFERS' && (
-              <CompNegotiatorView
-                jobs={jobs}
-                candidateName={candidate?.name}
-                isPro={effectiveIsPro}
-                onOpenPricing={() => setIsPricingOpen(true)}
-              />
-            )}
-
-            {screen === 'SAVED' && (
-              <SavedJobsView
-                savedEntries={savedEntries}
-                matchById={matchById}
-                onUpdateStatus={handleUpdateStatus}
-                onUpdateNotes={handleUpdateNotes}
-                onRemoveSaved={handleRemoveSaved}
-                onInspectMatch={(m, initialView = 'post') =>
-                  setInspected({ jobId: m.job.id, initialView })
-                }
-                onOpenTailorForJob={handleOpenTailorForJob}
-                onOpenPrepForJob={handleOpenPrepForJob}
-                onGoToFeed={() => setScreen('FEED')}
-              />
-            )}
-
-            {screen === 'INDEX' && (
-              <MarketIndexView
-                jobs={jobs}
-                feedStats={feed.stats}
-                fetchedAt={feed.fetchedAt}
-                candidateSkills={candidate?.skills ?? []}
-                onFilterBySkill={handleJumpToFeedWithQuery}
-                onFilterByCompany={handleJumpToFeedWithQuery}
-              />
-            )}
-
-            {screen === 'FOUNDERS' && (
-              <FounderPortalView
-                jobs={jobs}
-                onSubmitClaim={handleSubmitStartupClaim}
-              />
-            )}
-          </Suspense>
+        {/* Mobile / Quick Preview Reading Sheet */}
+        {inspectedMatch && (
+          <JobDetailSheet
+            key={`${inspectedMatch.job.id}-${inspected?.initialView ?? 'post'}-${candidate?.skills.length ?? 0}`}
+            match={inspectedMatch}
+            candidate={candidate}
+            isSaved={savedIds.has(inspectedMatch.job.id)}
+            onToggleSave={handleToggleSave}
+            onMarkPitched={handleMarkPitched}
+            onClose={() => setInspected(null)}
+            initialView={inspected?.initialView ?? 'post'}
+          />
         )}
-      </main>
 
-      {/* QUIET, CLEAN FOOTER */}
-      <footer className="border-t border-slate-100 mt-16 no-print">
-        <div className="max-w-6xl mx-auto px-5 sm:px-8 py-8 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-400">
-          <div className="flex items-center gap-2">
-            <BrandMark size={16} className="text-blue-700 shrink-0" />
-            <span className="font-editorial font-bold text-slate-900">JobPilot</span>
-            <span>·</span>
-            <span>Real startup roles · Resume parsed locally in browser</span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-5">
-            <button
-              type="button"
-              onClick={() => setIsPricingOpen(true)}
-              className="hover:text-slate-900 transition-colors"
-            >
-              {hasCheckout ? 'Pricing' : 'Free Build'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setScreen('INDEX')}
-              className="hover:text-slate-900 transition-colors"
-            >
-              Hiring Trends
-            </button>
-            <button
-              type="button"
-              onClick={() => setScreen('FOUNDERS')}
-              className="hover:text-slate-900 transition-colors"
-            >
-              For Founders
-            </button>
-            <a
-              href="https://github.com/SAJAL-MALHOTRA/jobpilot/tree/master/extension"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hover:text-slate-900 transition-colors"
-            >
-              Chrome Extension (Load Unpacked)
-            </a>
-            <button
-              type="button"
-              onClick={() => setIsPrivacyOpen(true)}
-              className="hover:text-slate-900 transition-colors"
-            >
-              Privacy
-            </button>
-          </div>
-        </div>
-      </footer>
-
-      {/* Mobile / Quick Preview Reading Sheet */}
-      {inspectedMatch && (
-        <JobDetailSheet
-          key={`${inspectedMatch.job.id}-${inspected?.initialView ?? 'post'}-${candidate?.skills.length ?? 0}`}
-          match={inspectedMatch}
-          candidate={candidate}
-          isSaved={savedIds.has(inspectedMatch.job.id)}
-          onToggleSave={handleToggleSave}
-          onMarkPitched={handleMarkPitched}
-          onClose={() => setInspected(null)}
-          initialView={inspected?.initialView ?? 'post'}
+        {/* Privacy & Data Sources Modal */}
+        <PrivacyModal
+          isOpen={isPrivacyOpen}
+          onClose={() => setIsPrivacyOpen(false)}
+          sources={feed?.sources ?? []}
+          fetchedAt={feed?.fetchedAt ?? ''}
+          onClearLocalData={handleClearLocalData}
         />
-      )}
 
-      {/* Privacy & Data Sources Modal */}
-      <PrivacyModal
-        isOpen={isPrivacyOpen}
-        onClose={() => setIsPrivacyOpen(false)}
-        sources={feed?.sources ?? []}
-        fetchedAt={feed?.fetchedAt ?? ''}
-        onClearLocalData={handleClearLocalData}
-      />
-
-      {/* Free vs Pro Pricing Modal */}
-      {isPricingOpen && (
+        {/* Build / Pricing Modal */}
         <Suspense fallback={null}>
           <PricingModal
             isOpen={isPricingOpen}
-            isPro={isPro}
+            isPro={effectiveIsPro}
             onClose={() => setIsPricingOpen(false)}
-            onToggleProPreview={(enabled) => setIsPro(enabled)}
+            onToggleProPreview={setIsPro}
           />
         </Suspense>
-      )}
-    </div>
+      </div>
     </MotionConfig>
   );
 }

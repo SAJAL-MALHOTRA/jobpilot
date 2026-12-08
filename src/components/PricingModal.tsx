@@ -99,7 +99,7 @@ export const PricingModal: React.FC<PricingModalProps> = ({
       <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
         <div
           onClick={onClose}
-          className="fixed inset-0 bg-slate-900/40"
+          className="fixed inset-0 jp-modal-backdrop"
           aria-hidden="true"
         />
 
@@ -185,7 +185,7 @@ export const PricingModal: React.FC<PricingModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
       <div
         onClick={onClose}
-        className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs"
+        className="fixed inset-0 jp-modal-backdrop"
         aria-hidden="true"
       />
 

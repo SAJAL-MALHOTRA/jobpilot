@@ -1,6 +1,7 @@
 import React from 'react';
 import type { FeedSourceMeta } from '../types';
-import { X, Lock, ExternalLink, Trash2 } from 'lucide-react';
+import { Button, ModalShell } from './ui';
+import { ExternalLink, Terminal, Trash2 } from 'lucide-react';
 
 interface PrivacyModalProps {
   isOpen: boolean;
@@ -17,8 +18,6 @@ export const PrivacyModal: React.FC<PrivacyModalProps> = ({
   fetchedAt,
   onClearLocalData,
 }) => {
-  if (!isOpen) return null;
-
   const formattedFetch = fetchedAt
     ? new Date(fetchedAt).toLocaleString('en-US', {
         month: 'short',
@@ -30,111 +29,105 @@ export const PrivacyModal: React.FC<PrivacyModalProps> = ({
     : '—';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div onClick={onClose} className="fixed inset-0 bg-slate-900/30 backdrop-blur-sm" />
-
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Privacy and Data Sources"
-        className="relative z-10 w-full max-w-lg bg-white border border-slate-200/80 rounded-3xl shadow-2xl p-6 sm:p-8 space-y-6 animate-paper-reveal"
-      >
-        <div className="flex items-start justify-between gap-4 border-b border-slate-200/80 pb-5">
-          <div className="space-y-2">
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70 text-xs font-medium">
-              <Lock className="w-3.5 h-3.5" />
-              <span>Local-only architecture</span>
-            </div>
-            <h2 className="text-2xl font-semibold tracking-tight text-slate-900">
-              Privacy &amp; Data Sources
-            </h2>
-          </div>
-          <button
-            onClick={onClose}
-            className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
-            aria-label="Close"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        <div className="space-y-5 text-sm text-slate-600 leading-relaxed">
-          <div className="space-y-1">
-            <h3 className="font-semibold text-slate-900 text-sm">
-              1. Your resume never leaves your browser
-            </h3>
-            <p className="text-[13.5px] text-slate-600">
-              PDF extraction runs inside a local Web Worker (
-              <code className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-800 font-mono-data text-xs">
-                pdfjs-dist
-              </code>
-              ) directly on your device. JobPilot has no backend server, no user accounts, and no resume database.
-            </p>
-          </div>
-
-          <div className="space-y-2">
-            <h3 className="font-semibold text-slate-900 text-sm">
-              2. Only real, public job sources
-            </h3>
-            <p className="text-[13.5px] text-slate-600">
-              Every listing is fetched from public Hacker News “Who is hiring?” threads and official public startup ATS
-              job board APIs (Greenhouse, Lever, Ashby). Last refreshed{' '}
-              <span className="font-medium text-slate-900 tabular-nums">{formattedFetch}</span>. No fake companies and
-              no guessed emails.
-            </p>
-            {sources.length > 0 && (
-              <ul className="space-y-1.5 pt-1">
-                {sources.map((src) => (
-                  <li key={src.url}>
-                    <a
-                      href={src.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-xs font-medium text-blue-600 hover:text-blue-700 hover:underline inline-flex items-center gap-1"
-                    >
-                      <span>{src.title}</span>
-                      <ExternalLink className="w-3 h-3" />
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-
-          <div className="space-y-1">
-            <h3 className="font-semibold text-slate-900 text-sm">
-              3. Local storage on this device
-            </h3>
-            <p className="text-[13.5px] text-slate-600">
-              Your parsed resume summary, saved jobs, and personal notes are stored strictly in your browser’s{' '}
-              <code className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-800 font-mono-data text-xs">
-                localStorage
-              </code>{' '}
-              so you don’t lose them on refresh.
-            </p>
-          </div>
-        </div>
-
-        <div className="pt-5 border-t border-slate-200/80 flex items-center justify-between gap-3">
-          <button
+    <ModalShell
+      isOpen={isOpen}
+      onClose={onClose}
+      badge="CLIENT-SIDE ONLY · 0 KB UPLOADED"
+      title="Privacy & Data Sources"
+      subtitle="Verify every privacy claim directly in your browser DevTools."
+      maxWidthClass="max-w-xl"
+      footer={
+        <>
+          <Button
+            variant="ghost"
+            size="sm"
             onClick={() => {
               onClearLocalData();
               onClose();
             }}
-            className="px-3 py-2 rounded-xl text-xs font-medium text-amber-700 hover:bg-amber-50 inline-flex items-center gap-1.5 transition-colors"
+            style={{ color: 'var(--warn-fg)' }}
           >
             <Trash2 className="w-3.5 h-3.5" />
-            <span>Clear all local data</span>
-          </button>
-
-          <button
-            onClick={onClose}
-            className="px-5 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 shadow-sm transition-colors"
-          >
+            <span>Clear local data</span>
+          </Button>
+          <Button variant="primary" size="sm" onClick={onClose}>
             Done
-          </button>
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-5 text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+        <div className="space-y-1.5">
+          <h3 className="font-semibold text-sm" style={{ color: 'var(--text-primary)' }}>
+            1. How to verify your PDF never uploads (DevTools check)
+          </h3>
+          <div
+            className="rounded-md border p-3.5 space-y-2 font-mono-data text-xs"
+            style={{
+              backgroundColor: 'var(--bg-recessed)',
+              borderColor: 'var(--border-subtle)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+              <Terminal className="w-3.5 h-3.5" />
+              <span>Network tab verification</span>
+            </div>
+            <ol className="list-decimal list-inside space-y-1 text-xs" style={{ color: 'var(--text-secondary)' }}>
+              <li>Open DevTools (<code className="font-semibold">F12</code>) → <strong>Network</strong> tab and filter by <strong>Fetch/XHR</strong>.</li>
+              <li>Drop your PDF resume into JobPilot.</li>
+              <li>Confirm <strong>0 POST/PUT requests</strong> occur — only the static <code className="font-semibold">pdf.worker.min.mjs</code> script loads once from this origin.</li>
+            </ol>
+          </div>
+          <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+            Extraction runs via <code className="font-mono-data">pdfjs-dist</code> inside a browser Web Worker.
+            Static GitHub Pages hosting has no backend server, no accounts, and no resume database.
+          </p>
+        </div>
+
+        <div className="space-y-2">
+          <h3 className="font-semibold text-sm" style={{ color: 'var(--text-primary)' }}>
+            2. Public job feed sources
+          </h3>
+          <p className="text-xs leading-relaxed">
+            Listings are fetched from public Hacker News &ldquo;Who is hiring?&rdquo; threads and curated public
+            Greenhouse, Lever, and Ashby career APIs (sampled up to 24–30 roles per board). Snapshot built{' '}
+            <span className="font-mono-data font-medium" style={{ color: 'var(--text-primary)' }}>
+              {formattedFetch}
+            </span>
+            .
+          </p>
+          {sources.length > 0 && (
+            <ul className="space-y-1 pt-1">
+              {sources.map((src) => (
+                <li key={src.url}>
+                  <a
+                    href={src.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs font-medium hover:underline inline-flex items-center gap-1"
+                    style={{ color: 'var(--accent-text)' }}
+                  >
+                    <span>{src.title}</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="space-y-1">
+          <h3 className="font-semibold text-sm" style={{ color: 'var(--text-primary)' }}>
+            3. Local browser storage
+          </h3>
+          <p className="text-xs leading-relaxed">
+            Parsed resume text, saved roles, notes, and theme preference stay strictly in{' '}
+            <code className="font-mono-data">localStorage</code> on this device. Use{' '}
+            <strong>Clear local data</strong> below to wipe all keys immediately.
+          </p>
         </div>
       </div>
-    </div>
+    </ModalShell>
   );
 };

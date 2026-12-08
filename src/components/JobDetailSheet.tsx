@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import type { CandidateResume, JobMatchResult } from '../types';
 import { buildHonestPitch } from '../lib/pitchBuilder';
 import { trackEvent } from '../lib/analytics';
+import { MatchBreakdown } from './MatchBreakdown';
+import { Button, Chip, Tabs } from './ui';
 import {
   X,
   ExternalLink,
@@ -11,8 +13,6 @@ import {
   Mail,
   MapPin,
   Calendar,
-  Send,
-  FileText,
 } from 'lucide-react';
 
 interface JobDetailSheetProps {
@@ -31,7 +31,6 @@ function formatDate(iso: string): string {
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-// Render plain post text with clickable http(s) links safely (no dangerouslySetInnerHTML)
 function renderTextWithLinks(text: string): React.ReactNode {
   const paragraphs = text.split(/\n{2,}/);
   const urlSplit = /(https?:\/\/[^\s)>,]+)/g;
@@ -39,7 +38,11 @@ function renderTextWithLinks(text: string): React.ReactNode {
   return paragraphs.map((para, pIdx) => {
     const parts = para.split(urlSplit);
     return (
-      <p key={pIdx} className="text-[14.5px] leading-[1.72] text-slate-700 whitespace-pre-line">
+      <p
+        key={pIdx}
+        className="text-sm leading-relaxed whitespace-pre-line"
+        style={{ color: 'var(--text-secondary)' }}
+      >
         {parts.map((part, idx) => {
           if (/^https?:\/\//.test(part)) {
             const clean = part.replace(/[.,;:!?]+$/, '');
@@ -50,7 +53,8 @@ function renderTextWithLinks(text: string): React.ReactNode {
                   href={clean}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-blue-600 underline underline-offset-2 decoration-blue-600/30 hover:decoration-blue-600 break-all"
+                  className="underline underline-offset-2 break-all"
+                  style={{ color: 'var(--accent-text)' }}
                 >
                   {clean}
                 </a>
@@ -91,7 +95,7 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
 
   if (!match) return null;
 
-  const { job, matchedSkills, missingSkills, score, tier, tierLabel, reasonLine } = match;
+  const { job } = match;
   const mailtoHref = job.contactEmail
     ? `mailto:${encodeURIComponent(job.contactEmail)}?subject=${encodeURIComponent(pitchSubject)}&body=${encodeURIComponent(pitchBody)}`
     : null;
@@ -112,246 +116,184 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
+    <div className="fixed inset-0 z-50 flex justify-end no-print">
       <div
         onClick={onClose}
-        className="fixed inset-0 bg-slate-900/25 backdrop-blur-sm transition-opacity"
+        className="fixed inset-0 jp-modal-backdrop"
+        aria-hidden="true"
       />
 
       <aside
         role="dialog"
         aria-modal="true"
         aria-label={`${job.company} — ${job.title}`}
-        className="relative z-10 w-full max-w-2xl bg-white border-l border-slate-200/80 h-full flex flex-col shadow-2xl animate-sheet-in"
+        className="relative z-10 w-full max-w-2xl h-full flex flex-col border-l animate-sheet-in"
+        style={{
+          backgroundColor: 'var(--bg-surface)',
+          borderColor: 'var(--border-default)',
+          boxShadow: 'var(--shadow-overlay)',
+        }}
       >
         {/* Top Sheet Bar */}
-        <div className="px-6 sm:px-8 py-4 border-b border-slate-200/80 flex items-center justify-between gap-4 bg-white">
+        <div
+          className="px-5 sm:px-7 py-3.5 border-b flex items-center justify-between gap-4"
+          style={{ borderColor: 'var(--border-subtle)' }}
+        >
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 text-xs font-medium">
-              <span className="w-1.5 h-1.5 rounded-full bg-blue-600 inline-block" />
-              <span>{job.source}</span>
-            </span>
-            {job.ycBacked && (
-              <span className="px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200/70 text-xs font-medium">
-                YC-backed
-              </span>
-            )}
+            <Chip>{job.source}</Chip>
+            {job.ycBacked && <Chip variant="warn">YC</Chip>}
+            {job.remote && <Chip>Remote</Chip>}
           </div>
-          <button
-            onClick={onClose}
-            className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
-            aria-label="Close detail sheet"
-          >
+          <Button variant="ghost" size="sm" onClick={onClose} className="!px-2" aria-label="Close detail sheet">
             <X className="w-4 h-4" />
-          </button>
+          </Button>
         </div>
 
         {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto px-6 sm:px-8 py-6 sm:py-7 space-y-6">
+        <div className="flex-1 overflow-y-auto px-5 sm:px-7 py-6 space-y-5">
           {/* Header Block */}
-          <div className="space-y-4">
-            <div className="flex items-start justify-between gap-4">
-              <div className="space-y-1.5 min-w-0">
-                <p className="text-sm font-semibold text-blue-600">
-                  {job.company}
-                </p>
-                <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900 leading-tight">
-                  {job.title}
-                </h2>
+          <div className="space-y-3">
+            <div className="space-y-1">
+              <div className="font-mono-data text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                {job.company}
               </div>
-              {candidate && (
-                <div
-                  className={`shrink-0 px-3.5 py-2 rounded-2xl border text-right ${
-                    tier === 'strong'
-                      ? 'bg-emerald-50 border-emerald-200/70 text-emerald-700'
-                      : tier === 'good'
-                        ? 'bg-blue-50 border-blue-200/70 text-blue-700'
-                        : 'bg-amber-50 border-amber-200/70 text-amber-700'
-                  }`}
-                >
-                  <div className="text-xl font-semibold tabular-nums leading-none">{score}%</div>
-                  <div className="text-[11px] font-medium mt-1 opacity-85">{tierLabel}</div>
-                </div>
-              )}
+              <h2
+                className="font-editorial text-xl sm:text-2xl font-bold leading-snug"
+                style={{ color: 'var(--text-primary)' }}
+              >
+                {job.title}
+              </h2>
             </div>
 
-            {/* Metadata row */}
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-500">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs" style={{ color: 'var(--text-muted)' }}>
               {job.location && (
                 <span className="inline-flex items-center gap-1.5">
-                  <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                  <MapPin className="w-3.5 h-3.5" />
                   {job.location}
                 </span>
               )}
-              {job.salary && (
-                <span className="font-semibold text-slate-900 tabular-nums">
-                  {job.salary}
-                </span>
-              )}
-              <span className="inline-flex items-center gap-1.5 tabular-nums">
-                <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                Posted {formatDate(job.postedAt)}
+              {job.salary && <Chip>{job.salary}</Chip>}
+              <span className="inline-flex items-center gap-1.5 font-mono-data">
+                <Calendar className="w-3.5 h-3.5" />
+                {formatDate(job.postedAt)}
               </span>
             </div>
 
-            {/* Primary Actions */}
-            <div className="flex flex-wrap items-center gap-2.5 pt-1">
+            {/* Primary Actions — Apply & Save clearly prioritized */}
+            <div className="flex flex-wrap items-center gap-2 pt-1">
               {job.link && (
                 <a
                   href={job.link}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="px-4 py-2.5 rounded-xl bg-blue-600 text-white hover:bg-blue-700 text-xs font-semibold inline-flex items-center gap-1.5 shadow-sm transition-colors"
+                  className="jp-btn jp-btn-primary jp-btn-sm"
                 >
                   <span>Apply / Careers</span>
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
               )}
 
+              <Button
+                variant={isSaved ? 'primary' : 'secondary'}
+                size="sm"
+                onClick={() => onToggleSave(job.id)}
+              >
+                <Bookmark className={`w-3.5 h-3.5 ${isSaved ? 'fill-current' : ''}`} />
+                <span>{isSaved ? 'Saved' : 'Save'}</span>
+              </Button>
+
               <a
                 href={job.sourceUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 text-slate-700 text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
+                className="jp-btn jp-btn-ghost jp-btn-sm"
               >
                 <span>{job.sourceType === 'ats' ? `Source: ${job.source}` : 'Source on HN'}</span>
-                <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
+                <ExternalLink className="w-3.5 h-3.5" />
               </a>
-
-              <button
-                onClick={() => onToggleSave(job.id)}
-                className={`px-4 py-2.5 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
-                  isSaved
-                    ? 'bg-blue-50 border-blue-200/80 text-blue-700'
-                    : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:border-slate-300'
-                }`}
-              >
-                <Bookmark className={`w-3.5 h-3.5 ${isSaved ? 'fill-current' : ''}`} />
-                <span>{isSaved ? 'Saved' : 'Save'}</span>
-              </button>
             </div>
           </div>
 
-          {/* Match Explanation Box (when resume is loaded) */}
-          {candidate && (
-            <div className="p-4 sm:p-5 rounded-2xl bg-slate-50/70 border border-slate-200/80 space-y-3">
-              <p className="text-sm font-medium text-slate-800">{reasonLine}</p>
-              {(matchedSkills.length > 0 || missingSkills.length > 0) && (
-                <div className="flex flex-wrap gap-1.5">
-                  {matchedSkills.map((sk) => (
-                    <span
-                      key={sk}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200/70"
-                    >
-                      <Check className="w-3 h-3" />
-                      <span>{sk}</span>
-                    </span>
-                  ))}
-                  {missingSkills.map((sk) => (
-                    <span
-                      key={sk}
-                      className="px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-600"
-                      title="Listed in this post, not yet on your resume"
-                    >
-                      Missing: {sk}
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+          {/* Shared Match Breakdown (only when resume is loaded) */}
+          {candidate && <MatchBreakdown match={match} />}
 
-          {/* Direct Email Banner (ONLY if explicitly present in the public HN post) */}
+          {/* Direct Email Banner */}
           {job.contactEmail && (
-            <div className="px-4 py-3.5 rounded-2xl bg-blue-50/60 border border-blue-200/70 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 text-xs min-w-0">
-                <Mail className="w-4 h-4 text-blue-600 shrink-0" />
-                <span className="text-slate-600">Public email in post:</span>
-                <span className="font-mono-data font-medium text-slate-900 truncate">{job.contactEmail}</span>
+            <div
+              className="px-4 py-3 rounded-md border flex flex-wrap items-center justify-between gap-3"
+              style={{
+                backgroundColor: 'var(--bg-recessed)',
+                borderColor: 'var(--border-subtle)',
+              }}
+            >
+              <div className="flex items-center gap-2 text-xs min-w-0">
+                <Mail className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-text)' }} />
+                <span style={{ color: 'var(--text-secondary)' }}>Email in post:</span>
+                <span className="font-mono-data font-medium truncate" style={{ color: 'var(--text-primary)' }}>
+                  {job.contactEmail}
+                </span>
               </div>
-              <button
-                onClick={handleCopyEmail}
-                className="px-3 py-1.5 rounded-xl bg-white border border-slate-200/80 text-xs font-medium text-blue-700 hover:bg-blue-50 inline-flex items-center gap-1.5 transition-colors"
-              >
+              <Button variant="secondary" size="sm" onClick={handleCopyEmail}>
                 {copied === 'email' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                 <span>{copied === 'email' ? 'Copied' : 'Copy'}</span>
-              </button>
+              </Button>
             </div>
           )}
 
-          {/* View Switcher: Original Post vs Draft Honest Pitch */}
-          <div className="inline-flex p-1 rounded-xl bg-slate-100/90 border border-slate-200/70">
-            <button
-              onClick={() => setView('post')}
-              className={`px-4 py-2 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-all ${
-                view === 'post'
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              <FileText className="w-3.5 h-3.5" />
-              <span>Original post</span>
-            </button>
-            <button
-              onClick={() => setView('pitch')}
-              className={`px-4 py-2 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-all ${
-                view === 'pitch'
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              <Send className="w-3.5 h-3.5" />
-              <span>Draft honest pitch</span>
-            </button>
-          </div>
+          {/* View Switcher */}
+          <Tabs
+            ariaLabel="Posting or pitch draft"
+            value={view}
+            onChange={setView}
+            options={[
+              { id: 'post', label: 'Original post' },
+              { id: 'pitch', label: 'Draft direct note' },
+            ]}
+          />
 
           {view === 'post' ? (
             <div className="space-y-4 pb-8">{renderTextWithLinks(job.text)}</div>
           ) : (
             <div className="space-y-4 pb-8">
-              <p className="text-xs text-slate-500 leading-relaxed">
-                Founders ignore 3-paragraph AI cover letters. Keep this under 100 words, reference what they actually
-                wrote, and be upfront about any skill gap. Edit freely before sending.
+              <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                Keep outreach under 100 words, cite shipped work, and edit freely before copying or opening your email client.
               </p>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-slate-700">
+                <label className="text-xs font-medium" style={{ color: 'var(--text-primary)' }}>
                   Subject line
                 </label>
                 <input
                   type="text"
                   value={pitchSubject}
                   onChange={(e) => setPitchSubject(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 text-sm text-slate-900 outline-none transition-all"
+                  className="jp-input"
                 />
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-slate-700">
+                <label className="text-xs font-medium" style={{ color: 'var(--text-primary)' }}>
                   Message
                 </label>
                 <textarea
                   rows={11}
                   value={pitchBody}
                   onChange={(e) => setPitchBody(e.target.value)}
-                  className="w-full px-4 py-3 rounded-xl bg-white border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 text-[14px] leading-relaxed text-slate-900 outline-none resize-y transition-all"
+                  className="jp-input resize-y leading-relaxed"
                 />
               </div>
 
-              <div className="flex flex-wrap items-center gap-2.5 pt-1">
-                <button
-                  onClick={handleCopyPitch}
-                  className="px-4 py-2.5 rounded-xl bg-blue-600 text-white hover:bg-blue-700 text-xs font-semibold inline-flex items-center gap-1.5 shadow-sm transition-colors"
-                >
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <Button variant="primary" size="sm" onClick={handleCopyPitch}>
                   {copied === 'pitch' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{copied === 'pitch' ? 'Copied & marked pitched' : 'Copy pitch'}</span>
-                </button>
+                  <span>{copied === 'pitch' ? 'Copied & marked pitched' : 'Copy draft'}</span>
+                </Button>
 
                 {mailtoHref && (
                   <a
                     href={mailtoHref}
                     onClick={() => onMarkPitched?.(job.id)}
-                    className="px-4 py-2.5 rounded-xl border border-blue-200/80 bg-blue-50 text-blue-700 hover:bg-blue-100/80 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                    className="jp-btn jp-btn-secondary jp-btn-sm"
                   >
                     <Mail className="w-3.5 h-3.5" />
                     <span>Open in Mail ({job.contactEmail})</span>

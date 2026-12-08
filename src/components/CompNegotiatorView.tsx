@@ -770,7 +770,7 @@ export const CompNegotiatorView: React.FC<CompNegotiatorViewProps> = ({
         </h2>
 
         {/* Clean Summary Verdict Card */}
-        <div className="bg-gradient-to-r from-blue-50/60 via-white to-emerald-50/50 border border-slate-200/80 rounded-2xl shadow-sm p-6 grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="bg-white border border-slate-200/80 rounded-lg p-6 grid grid-cols-1 md:grid-cols-3 gap-6">
           <div>
             <div className="text-xs font-medium text-slate-500">Guaranteed cash advantage</div>
             <div className="font-editorial text-2xl sm:text-3xl font-bold text-slate-900 mt-1">
@@ -1183,7 +1183,7 @@ export const CompNegotiatorView: React.FC<CompNegotiatorViewProps> = ({
                       {counterEmail.body}
                     </pre>
                     <div
-                      className="pointer-events-none absolute inset-x-0 bottom-0 h-16 rounded-b-xl bg-gradient-to-t from-white via-white/80 to-transparent"
+                      className="pointer-events-none absolute inset-x-0 bottom-0 h-14 rounded-b-lg bg-white/95"
                       aria-hidden="true"
                     />
                   </div>
