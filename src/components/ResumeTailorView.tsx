@@ -102,7 +102,7 @@ function renderHighlightedText(text: string, keywords: string[]): React.ReactNod
     nodes.push(
       <mark
         key={`hl-${keyCounter}`}
-        className="bg-[#E2F1EA] text-[#0D6847] font-semibold px-1 py-0.2 rounded-[1px]"
+        className="bg-emerald-50 text-emerald-700 font-semibold px-1 py-0.5 rounded-md"
       >
         {matchedStr}
       </mark>,
@@ -302,53 +302,49 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
   // =========================================================================
   if (!candidate) {
     return (
-      <div className="max-w-5xl mx-auto px-5 sm:px-8 py-10 sm:py-16 animate-paper-reveal">
-        <div className="border-2 border-[#111110] bg-[#F9F7F2] overflow-hidden">
-          <div className="bg-[#111110] text-[#F9F7F2] px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
-            <div className="inline-flex items-center gap-2.5 font-mono-data text-[11px] uppercase tracking-[0.18em]">
-              <span className="inline-block w-2 h-2 bg-[#D9381E]" />
-              <span>03 // ATS RESUME TAILOR · PRO STUDIO</span>
-            </div>
-            <span className="font-mono-data text-[10px] uppercase tracking-[0.16em] text-[#CFC9BC]">
-              STANDBY · NO CV LOADED
+      <div className="max-w-4xl mx-auto px-4 sm:px-8 py-12 sm:py-16 animate-paper-reveal">
+        <div className="bg-white border border-slate-200/80 rounded-2xl shadow-sm overflow-hidden">
+          <div className="bg-slate-50/70 border-b border-slate-200/80 px-6 sm:px-8 py-4 flex flex-wrap items-center justify-between gap-3">
+            <span className="inline-flex items-center px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-medium">
+              ATS Resume Tailor
+            </span>
+            <span className="inline-flex items-center px-3 py-1 rounded-full bg-slate-100 text-slate-600 text-xs font-medium">
+              Upload a resume to begin
             </span>
           </div>
 
-          <div className="p-6 sm:p-10 drafting-plate space-y-8">
+          <div className="p-6 sm:p-10 space-y-8">
             <div className="max-w-2xl space-y-3">
-              <h1 className="font-editorial text-3xl sm:text-5xl text-[#111110] leading-[1.08] tracking-tight">
-                Drop your resume first to calibrate it for a specific role.
+              <h1 className="font-editorial text-3xl sm:text-4xl font-bold text-slate-900 leading-tight tracking-tight">
+                Upload your resume first to tailor it for a specific role.
               </h1>
-              <p className="text-sm sm:text-base text-[#4A4741] leading-relaxed">
-                The ATS Tailor reads your real experience bullets locally in this tab, surfaces missing keywords from
-                any live startup role for fact-locked confirmation, promotes matching proof to the top, and prints a
-                clean single-column PDF.
+              <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+                ATS Resume Tailor reads your real experience locally in this browser tab, highlights
+                missing keywords from any live role so you can confirm what you&apos;ve actually
+                used, surfaces your most relevant bullets first, and prints a clean single-column PDF.
               </p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-px bg-[#CFC9BC] border border-[#111110]">
-              <div className="bg-[#F9F7F2] p-4 space-y-1.5">
-                <div className="font-mono-data text-[10px] uppercase tracking-[0.16em] text-[#D9381E] font-semibold">
-                  01 // FACT-LOCKED
-                </div>
-                <p className="text-xs text-[#4A4741] leading-relaxed">
-                  Zero fabrication. Missing JD skills stay excluded unless you explicitly confirm you shipped them.
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="bg-slate-50/70 border border-slate-200/80 rounded-2xl p-5 space-y-1.5">
+                <div className="text-xs font-semibold text-blue-600">Honest &amp; fact-checked</div>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Zero fabrication. Missing job skills stay excluded unless you explicitly confirm
+                  you&apos;ve shipped with them.
                 </p>
               </div>
-              <div className="bg-[#F9F7F2] p-4 space-y-1.5">
-                <div className="font-mono-data text-[10px] uppercase tracking-[0.16em] text-[#111110] font-semibold">
-                  02 // GALLEY REDLINE
-                </div>
-                <p className="text-xs text-[#4A4741] leading-relaxed">
-                  Inspect every keyword insertion and promoted bullet side-by-side before exporting.
+              <div className="bg-slate-50/70 border border-slate-200/80 rounded-2xl p-5 space-y-1.5">
+                <div className="text-xs font-semibold text-slate-900">Clear change preview</div>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Inspect every confirmed keyword and promoted experience bullet side by side before
+                  you export.
                 </p>
               </div>
-              <div className="bg-[#F9F7F2] p-4 space-y-1.5">
-                <div className="font-mono-data text-[10px] uppercase tracking-[0.16em] text-[#0D6847] font-semibold">
-                  03 // CLEAN ATS PDF
-                </div>
-                <p className="text-xs text-[#4A4741] leading-relaxed">
-                  1-click single-column Print-to-PDF, Markdown, and plaintext built for Greenhouse, Ashby &amp; Lever.
+              <div className="bg-slate-50/70 border border-slate-200/80 rounded-2xl p-5 space-y-1.5">
+                <div className="text-xs font-semibold text-emerald-700">Clean ATS PDF</div>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  One-click single-column Print-to-PDF, Markdown, and plaintext built for
+                  Greenhouse, Ashby, and Lever.
                 </p>
               </div>
             </div>
@@ -357,14 +353,14 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
               <button
                 type="button"
                 onClick={onGoToCheck}
-                className="px-6 py-3 rounded-[2px] bg-[#111110] hover:bg-[#D9381E] text-[#F9F7F2] text-xs font-mono-data uppercase tracking-[0.14em] font-semibold inline-flex items-center gap-2.5 transition-colors cursor-pointer"
+                className="px-6 py-3 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium shadow-xs inline-flex items-center gap-2 transition-colors cursor-pointer"
               >
-                <span>Drop PDF in Reality Check</span>
+                <span>Upload PDF in Reality Check</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
-              <span className="font-mono-data text-[11px] text-[#767168] inline-flex items-center gap-1.5">
-                <ShieldCheck className="w-3.5 h-3.5 text-[#0D6847]" />
-                <span>100% in-browser · PDF never uploaded</span>
+              <span className="text-xs text-slate-500 inline-flex items-center gap-1.5">
+                <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                <span>100% in-browser · Your PDF is never uploaded</span>
               </span>
             </div>
           </div>
@@ -378,13 +374,15 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
   // =========================================================================
   if (!activeJob || !analysis) {
     return (
-      <div className="max-w-5xl mx-auto px-5 sm:px-8 py-14">
-        <div className="border border-[#111110] bg-[#F9F7F2] p-8 text-center space-y-3">
-          <div className="font-mono-data text-[11px] uppercase tracking-[0.18em] text-[#767168]">
-            03 // ATS RESUME TAILOR · WAITING FOR ROLE SPECIFICATION
-          </div>
-          <p className="font-editorial text-2xl text-[#111110]">No live roles loaded yet.</p>
-          <p className="text-xs text-[#4A4741]">
+      <div className="max-w-3xl mx-auto px-4 sm:px-8 py-16 animate-paper-reveal">
+        <div className="bg-white border border-slate-200/80 rounded-2xl shadow-xs p-8 sm:p-10 text-center space-y-3">
+          <span className="inline-flex items-center px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-medium">
+            ATS Resume Tailor
+          </span>
+          <p className="font-editorial text-2xl font-bold text-slate-900">
+            No live roles loaded yet.
+          </p>
+          <p className="text-sm text-slate-600">
             Return to Reality Check or refresh the live startup feed to pick a role.
           </p>
         </div>
@@ -392,7 +390,7 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
     );
   }
 
-  // Derived display values for active calibration session
+  // Derived display values for active tailoring session
   const scoreDelta = analysis.afterScore - analysis.beforeScore;
   const totalJdSkills = analysis.matchedKeywords.length + analysis.confirmableKeywords.length;
   const coveredJdSkills = analysis.matchedKeywords.length + analysis.confirmedKeywords.length;
@@ -493,57 +491,57 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#EFECE4] print:min-h-0 print:bg-white">
+    <div className="min-h-screen bg-slate-50/70 print:min-h-0 print:bg-white">
       {/* ================================================================= */}
-      {/* OBSIDIAN INSTRUMENT TOP BAR (HIDDEN ON PRINT)                     */}
+      {/* CLEAN WHITE TOP HEADER BAR (HIDDEN ON PRINT)                      */}
       {/* ================================================================= */}
-      <div className="no-print bg-[#111110] text-[#F9F7F2] border-b-2 border-[#111110]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 space-y-4">
-          {/* Coordinate Strip + Pro Status Pill */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#2A2825]">
-            <div className="inline-flex items-center gap-2.5 font-mono-data text-[11px] uppercase tracking-[0.18em] text-[#CFC9BC]">
-              <span className="inline-block w-2 h-2 bg-[#D9381E]" aria-hidden="true" />
-              <span>03 // ATS RESUME TAILOR · PRO STUDIO</span>
-              <span className="hidden md:inline text-[#767168]">|</span>
-              <span className="hidden md:inline text-[#767168]">
-                CANDIDATE: {candidate.name.toUpperCase()}
+      <div className="no-print bg-white border-b border-slate-200/80">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-5">
+          {/* Title Row + Pro Status Pill */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="font-editorial text-2xl font-bold text-slate-900 tracking-tight">
+                ATS Resume Tailor
+              </h1>
+              <span className="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-xs font-medium">
+                {candidate.name}
               </span>
             </div>
 
             {isPro ? (
-              <span className="inline-flex items-center gap-2 px-2.5 py-1 rounded-[2px] border border-[#0D6847] bg-[#0D6847]/20 text-[#86EFAC] font-mono-data text-[10px] font-semibold uppercase tracking-[0.16em]">
-                <span className="w-1.5 h-1.5 bg-[#34D399]" aria-hidden="true" />
-                <span>PRO ACTIVE</span>
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-emerald-200/70 bg-emerald-50 text-emerald-700 text-xs font-medium">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+                <span>Pro active</span>
               </span>
             ) : (
               <button
                 type="button"
                 onClick={onOpenPricing}
-                className="inline-flex items-center gap-2 px-2.5 py-1 rounded-[2px] border border-[#D9381E] bg-[#D9381E]/15 hover:bg-[#D9381E] text-[#FCA5A5] hover:text-white font-mono-data text-[10px] font-semibold uppercase tracking-[0.16em] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-blue-200/80 bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-medium transition-colors cursor-pointer"
               >
-                <Lock className="w-3 h-3" />
-                <span>FREE PREVIEW · UPGRADE</span>
+                <Lock className="w-3.5 h-3.5" />
+                <span>Free preview · Upgrade to export</span>
               </button>
             )}
           </div>
 
-          {/* Target Job Picker + Live Before → After ATS Fit Telemetry */}
+          {/* Target Role Picker + Live ATS Match Score */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-            {/* Searchable Job Picker Dropdown */}
-            <div className="lg:col-span-7 flex flex-col justify-between space-y-1.5" ref={pickerContainerRef}>
+            {/* Searchable Role Picker Dropdown */}
+            <div className="lg:col-span-7 flex flex-col justify-between space-y-2" ref={pickerContainerRef}>
               <div className="flex items-center justify-between gap-2">
-                <span className="font-mono-data text-[10px] uppercase tracking-[0.16em] text-[#9C968B]">
-                  TARGET ROLE SPECIFICATION ({jobs.length} LIVE ROLES)
+                <span className="text-xs font-medium text-slate-500">
+                  Target role ({jobs.length.toLocaleString('en-US')} live roles)
                 </span>
                 {activeJob.link && (
                   <a
                     href={activeJob.link}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 font-mono-data text-[10px] uppercase tracking-wider text-[#CFC9BC] hover:text-white transition-colors"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:text-blue-700 transition-colors"
                   >
-                    <span>Source JD</span>
-                    <ExternalLink className="w-3 h-3" />
+                    <span>View original posting</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
                   </a>
                 )}
               </div>
@@ -562,33 +560,31 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                   }}
                   aria-expanded={isPickerOpen}
                   aria-haspopup="listbox"
-                  className="w-full text-left px-3.5 py-2.5 rounded-[2px] bg-[#1B1A18] border border-[#383530] hover:border-[#F9F7F2] transition-colors flex items-center justify-between gap-3 cursor-pointer"
+                  className="w-full text-left px-4 py-3 rounded-xl bg-white border border-slate-200 hover:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-2xs transition-all flex items-center justify-between gap-3 cursor-pointer"
                 >
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono-data text-xs font-bold uppercase tracking-wider text-[#F9F7F2]">
+                      <span className="text-sm font-semibold text-slate-900">
                         {activeJob.company}
                       </span>
-                      <span className="font-mono-data text-[10px] px-1.5 py-0.5 rounded-[1px] bg-[#2A2825] text-[#CFC9BC]">
-                        {activeJob.remote ? 'REMOTE' : activeJob.location || 'ONSITE'}
+                      <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                        {activeJob.remote ? 'Remote' : activeJob.location || 'Onsite'}
                       </span>
                       {activeJob.salary && (
-                        <span className="font-mono-data text-[10px] text-[#86EFAC] truncate max-w-[180px]">
+                        <span className="text-xs font-medium text-emerald-700 truncate max-w-[180px]">
                           {activeJob.salary}
                         </span>
                       )}
                     </div>
-                    <div className="text-sm text-[#E7E3D8] truncate mt-0.5 font-medium">
-                      {activeJob.title}
-                    </div>
+                    <div className="text-sm text-slate-600 truncate mt-0.5">{activeJob.title}</div>
                   </div>
 
                   <div className="flex items-center gap-2.5 shrink-0">
-                    <span className="hidden sm:inline-block font-mono-data text-[11px] px-2 py-0.5 rounded-[1px] bg-[#111110] border border-[#383530] text-[#CFC9BC]">
-                      BASE {analysis.beforeScore}%
+                    <span className="hidden sm:inline-block font-mono-data text-xs font-medium px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">
+                      Baseline {analysis.beforeScore}%
                     </span>
                     <ChevronDown
-                      className={`w-4 h-4 text-[#CFC9BC] transition-transform ${
+                      className={`w-4 h-4 text-slate-400 transition-transform ${
                         isPickerOpen ? 'rotate-180' : ''
                       }`}
                     />
@@ -600,32 +596,32 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                   <div
                     role="listbox"
                     aria-label="Select target startup role"
-                    className="absolute left-0 right-0 top-full mt-1 z-50 bg-[#F9F7F2] text-[#111110] border-2 border-[#111110] shadow-2xl rounded-[2px] overflow-hidden"
+                    className="absolute left-0 right-0 top-full mt-2 z-50 bg-white text-slate-900 border border-slate-200 shadow-xl rounded-2xl overflow-hidden"
                   >
-                    <div className="p-2.5 bg-[#EFECE4] border-b border-[#CFC9BC] flex items-center gap-2">
-                      <Search className="w-3.5 h-3.5 text-[#767168] shrink-0" />
+                    <div className="p-3 bg-slate-50/70 border-b border-slate-200/80 flex items-center gap-2.5">
+                      <Search className="w-4 h-4 text-slate-400 shrink-0" />
                       <input
                         ref={searchInputRef}
                         type="text"
                         value={pickerQuery}
                         onChange={(e) => setPickerQuery(e.target.value)}
                         placeholder="Search by company, title, location, or stack (e.g. LangChain, Go, Remote)..."
-                        className="w-full bg-transparent text-xs text-[#111110] placeholder-[#767168] outline-none font-mono-data"
+                        className="w-full bg-transparent text-sm text-slate-900 placeholder:text-slate-400 outline-none"
                       />
                       {pickerQuery && (
                         <button
                           type="button"
                           onClick={() => setPickerQuery('')}
-                          className="text-[10px] font-mono-data uppercase text-[#767168] hover:text-[#111110] cursor-pointer"
+                          className="text-xs font-medium text-slate-500 hover:text-slate-900 cursor-pointer"
                         >
                           Clear
                         </button>
                       )}
                     </div>
 
-                    <div className="max-h-72 overflow-y-auto divide-y divide-[#CFC9BC]">
+                    <div className="max-h-72 overflow-y-auto divide-y divide-slate-100">
                       {filteredJobOptions.length === 0 ? (
-                        <div className="p-4 text-xs text-[#767168] font-mono-data">
+                        <div className="p-5 text-sm text-slate-500 text-center">
                           No live roles match “{pickerQuery}”.
                         </div>
                       ) : (
@@ -638,49 +634,41 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                               role="option"
                               aria-selected={isSelected}
                               onClick={() => handleChooseJob(job.id)}
-                              className={`w-full text-left px-3.5 py-2.5 flex items-center justify-between gap-3 transition-colors cursor-pointer ${
+                              className={`w-full text-left px-4 py-3 flex items-center justify-between gap-3 transition-colors cursor-pointer ${
                                 isSelected
-                                  ? 'bg-[#111110] text-[#F9F7F2]'
-                                  : 'bg-[#F9F7F2] hover:bg-[#EFECE4] text-[#111110]'
+                                  ? 'bg-blue-50/80 text-slate-900'
+                                  : 'bg-white hover:bg-slate-50 text-slate-900'
                               }`}
                             >
                               <div className="min-w-0">
                                 <div className="flex items-center gap-2">
-                                  <span className="font-mono-data text-xs font-bold uppercase tracking-wide truncate">
-                                    {job.company}
-                                  </span>
                                   <span
-                                    className={`font-mono-data text-[10px] truncate max-w-[160px] ${
-                                      isSelected ? 'text-[#CFC9BC]' : 'text-[#767168]'
+                                    className={`text-sm font-semibold truncate ${
+                                      isSelected ? 'text-blue-700' : 'text-slate-900'
                                     }`}
                                   >
+                                    {job.company}
+                                  </span>
+                                  <span className="text-xs text-slate-500 truncate max-w-[160px]">
                                     {job.remote ? 'Remote' : job.location}
                                   </span>
                                 </div>
-                                <div
-                                  className={`text-xs truncate mt-0.5 ${
-                                    isSelected ? 'text-[#EFECE4]' : 'text-[#4A4741]'
-                                  }`}
-                                >
+                                <div className="text-xs text-slate-600 truncate mt-0.5">
                                   {job.title}
                                 </div>
                               </div>
 
-                              <div className="flex items-center gap-2 shrink-0 font-mono-data">
-                                <span
-                                  className={`text-[10px] ${
-                                    isSelected ? 'text-[#CFC9BC]' : 'text-[#767168]'
-                                  }`}
-                                >
+                              <div className="flex items-center gap-2 shrink-0">
+                                <span className="text-xs font-mono-data text-slate-500">
                                   {matchedCount}/{totalSkillCount} skills
                                 </span>
                                 <span
-                                  className={`text-xs font-semibold px-1.5 py-0.5 rounded-[1px] ${
+                                  className={`font-mono-data text-xs font-semibold px-2.5 py-0.5 rounded-full border ${
                                     isSelected
-                                      ? 'bg-[#0D6847] text-white'
+                                      ? 'bg-blue-600 text-white border-blue-600'
                                       : score >= 70
-                                        ? 'bg-[#E2F1EA] text-[#0D6847]'
-                                        : 'bg-[#EFECE4] text-[#111110]'
+                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200/70'
+                                        : 'bg-slate-100 text-slate-700 border-slate-200/70'
                                   }`}
                                 >
                                   {score}%
@@ -696,56 +684,60 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
               </div>
             </div>
 
-            {/* Live Before → After ATS Fit Delta Readout */}
-            <div className="lg:col-span-5 bg-[#1B1A18] border border-[#383530] rounded-[2px] px-4 py-3 flex flex-col justify-between gap-2.5">
+            {/* Live Before → After ATS Score Readout */}
+            <div className="lg:col-span-5 bg-slate-50/70 border border-slate-200/80 rounded-2xl px-5 py-4 flex flex-col justify-between gap-3">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-mono-data text-[10px] uppercase tracking-[0.16em] text-[#9C968B]">
-                  LIVE ATS FIT DELTA
-                </span>
+                <span className="text-xs font-medium text-slate-500">ATS match score</span>
                 <span
-                  className={`font-mono-data text-[11px] font-semibold px-2 py-0.5 rounded-[2px] ${
+                  className={`font-mono-data text-xs font-semibold px-2.5 py-0.5 rounded-full border ${
                     scoreDelta > 0
-                      ? 'bg-[#0D6847] text-[#F9F7F2]'
-                      : 'bg-[#2A2825] text-[#9C968B]'
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200/70'
+                      : 'bg-slate-100 text-slate-600 border-slate-200/70'
                   }`}
                 >
-                  {scoreDelta > 0 ? `+${scoreDelta} PTS` : '0 PTS · BASELINE'}
+                  {scoreDelta > 0 ? `+${scoreDelta} pts` : 'Baseline'}
                 </span>
               </div>
 
               <div className="flex items-baseline justify-between gap-3">
                 <div className="flex items-baseline gap-2.5">
-                  <span className="font-editorial text-2xl sm:text-3xl text-[#9C968B] tabular-nums">
+                  <span className="font-mono-data text-2xl text-slate-400 tabular-nums">
                     {analysis.beforeScore}%
                   </span>
-                  <span className="font-mono-data text-sm text-[#767168]" aria-hidden="true">
+                  <span className="text-sm text-slate-400" aria-hidden="true">
                     →
                   </span>
                   <span
-                    className={`font-editorial text-3xl sm:text-4xl font-semibold tabular-nums ${
-                      scoreDelta > 0 ? 'text-[#86EFAC]' : 'text-[#F9F7F2]'
+                    className={`font-mono-data text-3xl sm:text-4xl font-bold tabular-nums ${
+                      scoreDelta > 0 ? 'text-emerald-600' : 'text-slate-900'
                     }`}
                   >
                     {analysis.afterScore}%
                   </span>
                 </div>
 
-                <div className="text-right font-mono-data text-[10px] text-[#CFC9BC] leading-tight">
-                  <div>
-                    {coveredJdSkills}/{totalJdSkills} JD KEYWORDS
+                <div className="text-right text-xs text-slate-600 leading-snug">
+                  <div className="font-medium text-slate-700">
+                    <span className="font-mono-data">{coveredJdSkills}/{totalJdSkills}</span>{' '}
+                    keywords covered
                   </div>
-                  <div className="text-[#9C968B]">{promotedCount} BULLETS PROMOTED</div>
+                  <div className="text-slate-500">
+                    <span className="font-mono-data">{promotedCount}</span> bullets moved up
+                  </div>
                 </div>
               </div>
 
               {/* Segmented Coverage Bar */}
-              <div className="w-full h-1.5 bg-[#2A2825] flex overflow-hidden" aria-hidden="true">
+              <div
+                className="w-full h-2 bg-slate-200/80 rounded-full flex overflow-hidden"
+                aria-hidden="true"
+              >
                 <div
-                  className="h-full bg-[#CFC9BC] transition-all duration-300"
+                  className="h-full bg-blue-600 transition-all duration-300"
                   style={{ width: `${matchedPct}%` }}
                 />
                 <div
-                  className="h-full bg-[#34D399] transition-all duration-300"
+                  className="h-full bg-emerald-500 transition-all duration-300"
                   style={{ width: `${confirmedPct}%` }}
                 />
               </div>
@@ -755,44 +747,42 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
       </div>
 
       {/* ================================================================= */}
-      {/* 2-COLUMN PRECISION WORKBENCH (5-COL CONTROL / 7-COL GALLEY PROOF) */}
+      {/* 2-COLUMN WORKBENCH (5-COL CONTROLS / 7-COL RESUME PREVIEW)        */}
       {/* ================================================================= */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 print:max-w-none print:p-0">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start print:block">
           {/* --------------------------------------------------------------- */}
-          {/* LEFT CONTROL DECK (5 COLS · HIDDEN ON PRINT)                    */}
+          {/* LEFT CONTROL COLUMN (5 COLS · HIDDEN ON PRINT)                  */}
           {/* --------------------------------------------------------------- */}
           <aside className="no-print lg:col-span-5 space-y-5">
-            {/* 01 // FACT-LOCKED KEYWORD CONFIRMATION */}
-            <section className="bg-[#F9F7F2] border border-[#111110] rounded-[2px] overflow-hidden">
-              <div className="px-4 py-3 border-b border-[#111110] bg-[#EFECE4] flex items-center justify-between gap-2">
-                <div className="font-mono-data text-[11px] font-bold uppercase tracking-[0.14em] text-[#111110]">
-                  01 // FACT-LOCKED KEYWORD CONFIRMATION
-                </div>
-                <span className="font-mono-data text-[10px] text-[#4A4741]">
-                  {analysis.confirmedKeywords.length}/{analysis.confirmableKeywords.length} CONFIRMED
+            {/* Step 1: Confirm missing skills */}
+            <section className="bg-white border border-slate-200/80 rounded-2xl shadow-xs overflow-hidden">
+              <div className="px-5 py-4 border-b border-slate-200/80 flex items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold text-slate-900">Confirm missing skills</h2>
+                <span className="font-mono-data text-xs font-medium px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                  {analysis.confirmedKeywords.length}/{analysis.confirmableKeywords.length} added
                 </span>
               </div>
 
-              <div className="px-4 py-2.5 bg-[#F9F7F2] border-b border-[#CFC9BC] flex items-start gap-2 text-xs text-[#4A4741]">
-                <ShieldCheck className="w-4 h-4 text-[#0D6847] shrink-0 mt-0.5" />
-                <p className="leading-snug">
-                  Confirm <strong className="text-[#111110]">ONLY</strong> tools you&apos;ve actually shipped with —
-                  zero fabrication. Unconfirmed keywords stay excluded.
+              <div className="px-5 py-3 bg-blue-50/50 border-b border-slate-200/80 flex items-start gap-2.5 text-xs text-slate-600">
+                <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <p className="leading-relaxed">
+                  Confirm <strong className="text-slate-900">only</strong> tools you&apos;ve actually
+                  shipped with — zero fabrication. Unconfirmed keywords stay excluded.
                 </p>
               </div>
 
-              {/* Already Matched on CV */}
+              {/* Already Matched on Resume */}
               {analysis.matchedKeywords.length > 0 && (
-                <div className="px-4 py-3 border-b border-[#CFC9BC] space-y-2">
-                  <div className="font-mono-data text-[10px] uppercase tracking-[0.14em] text-[#767168]">
-                    ALREADY VERIFIED ON YOUR CV ({analysis.matchedKeywords.length})
+                <div className="px-5 py-4 border-b border-slate-100 space-y-2.5">
+                  <div className="text-xs font-medium text-slate-500">
+                    Already on your resume ({analysis.matchedKeywords.length})
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {analysis.matchedKeywords.map((skill) => (
                       <span
                         key={skill}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] bg-[#E2F1EA] border border-[#0D6847]/30 text-[#0D6847] font-mono-data text-[11px] font-medium"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200/70 text-emerald-700 text-xs font-medium"
                       >
                         <Check className="w-3 h-3" />
                         <span>{skill}</span>
@@ -802,28 +792,28 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                 </div>
               )}
 
-              {/* Missing JD Skills — Tactile Hardware Switches */}
-              <div className="p-4 space-y-2.5">
+              {/* Missing Job Skills — Clean Toggle Switches */}
+              <div className="p-5 space-y-3">
                 {analysis.confirmableKeywords.length === 0 ? (
-                  <div className="p-3.5 rounded-[2px] bg-[#E2F1EA] border border-[#0D6847]/40 text-xs text-[#0D6847] font-medium flex items-center gap-2">
+                  <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200/70 text-xs text-emerald-700 font-medium flex items-center gap-2.5">
                     <Check className="w-4 h-4 shrink-0" />
                     <span>
                       {totalJdSkills > 0
-                        ? `All ${totalJdSkills} listed stack keywords for ${activeJob.company} are already verified on your resume.`
-                        : 'Stack-agnostic post — no missing tool keywords to confirm.'}
+                        ? `All ${totalJdSkills} listed stack keywords for ${activeJob.company} are already on your resume.`
+                        : 'Role-agnostic posting — no missing tool keywords to confirm.'}
                     </span>
                   </div>
                 ) : (
                   <>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono-data text-[10px] uppercase tracking-[0.14em] text-[#767168]">
-                        MISSING FROM CV ({analysis.confirmableKeywords.length})
+                      <span className="text-xs font-medium text-slate-500">
+                        Missing from your resume ({analysis.confirmableKeywords.length})
                       </span>
                       {analysis.confirmedKeywords.length > 0 && (
                         <button
                           type="button"
                           onClick={handleResetConfirmations}
-                          className="inline-flex items-center gap-1 font-mono-data text-[10px] uppercase tracking-wider text-[#767168] hover:text-[#D9381E] transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-blue-600 transition-colors cursor-pointer"
                         >
                           <RotateCcw className="w-3 h-3" />
                           <span>Reset</span>
@@ -831,7 +821,7 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                       )}
                     </div>
 
-                    <div className="space-y-1.5">
+                    <div className="space-y-2">
                       {analysis.confirmableKeywords.map((skill) => {
                         const isConfirmed = analysis.confirmedKeywords.some(
                           (k) => k.toLowerCase() === skill.toLowerCase(),
@@ -845,66 +835,53 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                             role="switch"
                             aria-checked={isConfirmed}
                             onClick={() => handleToggleSkill(skill)}
-                            className={`w-full text-left px-3 py-2.5 rounded-[2px] border transition-colors flex items-center justify-between gap-3 cursor-pointer ${
+                            className={`w-full text-left px-3.5 py-3 rounded-xl border transition-all flex items-center justify-between gap-3 cursor-pointer ${
                               isConfirmed
-                                ? 'bg-[#E2F1EA]/80 border-[#0D6847] text-[#111110]'
-                                : 'bg-white border-[#CFC9BC] hover:border-[#111110] text-[#111110]'
+                                ? 'bg-emerald-50/60 border-emerald-200/80 text-slate-900'
+                                : 'bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50/50 text-slate-900'
                             }`}
                           >
                             <div className="min-w-0">
                               <div className="flex items-center gap-2">
-                                <span className="font-mono-data text-xs font-bold tracking-tight">
+                                <span className="text-sm font-semibold text-slate-900">
                                   {skill}
                                 </span>
                                 {marginalPts > 0 && (
                                   <span
-                                    className={`font-mono-data text-[10px] px-1.5 py-0.2 rounded-[1px] ${
+                                    className={`font-mono-data text-[11px] font-medium px-2 py-0.5 rounded-full ${
                                       isConfirmed
-                                        ? 'bg-[#0D6847] text-white'
-                                        : 'bg-[#EFECE4] text-[#4A4741]'
+                                        ? 'bg-emerald-100 text-emerald-700'
+                                        : 'bg-blue-50 text-blue-700'
                                     }`}
                                   >
-                                    +{marginalPts} PTS
+                                    +{marginalPts} pts
                                   </span>
                                 )}
                               </div>
                               <div
-                                className={`font-mono-data text-[10px] mt-0.5 ${
-                                  isConfirmed ? 'text-[#0D6847]' : 'text-[#767168]'
+                                className={`text-xs mt-0.5 ${
+                                  isConfirmed ? 'text-emerald-700' : 'text-slate-500'
                                 }`}
                               >
                                 {isConfirmed
-                                  ? 'CONFIRMED · INSERTED INTO TAILORED CV'
-                                  : 'UNCONFIRMED · CLICK ONLY IF YOU SHIPPED IT'}
+                                  ? 'Added to your tailored resume'
+                                  : 'Turn on only if you have used this in production'}
                               </div>
                             </div>
 
-                            {/* Hardware Rocker Switch */}
-                            <div className="flex items-center gap-2 shrink-0">
+                            {/* Smooth Pill Toggle */}
+                            <span
+                              aria-hidden="true"
+                              className={`relative inline-flex w-10 h-6 rounded-full transition-colors shrink-0 items-center px-0.5 ${
+                                isConfirmed ? 'bg-blue-600' : 'bg-slate-200'
+                              }`}
+                            >
                               <span
-                                className={`font-mono-data text-[10px] font-semibold uppercase ${
-                                  isConfirmed ? 'text-[#0D6847]' : 'text-[#767168]'
+                                className={`inline-block w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
+                                  isConfirmed ? 'translate-x-4' : 'translate-x-0'
                                 }`}
-                              >
-                                {isConfirmed ? 'ON' : 'OFF'}
-                              </span>
-                              <span
-                                aria-hidden="true"
-                                className={`relative inline-flex w-10 h-5 rounded-[2px] border transition-colors ${
-                                  isConfirmed
-                                    ? 'bg-[#0D6847] border-[#0D6847]'
-                                    : 'bg-[#EFECE4] border-[#111110]'
-                                }`}
-                              >
-                                <span
-                                  className={`inline-block w-4 h-3.5 my-auto mx-0.5 rounded-[1px] transition-transform ${
-                                    isConfirmed
-                                      ? 'translate-x-4 bg-white'
-                                      : 'translate-x-0 bg-[#111110]'
-                                  }`}
-                                />
-                              </span>
-                            </div>
+                              />
+                            </span>
                           </button>
                         );
                       })}
@@ -914,76 +891,65 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
               </div>
             </section>
 
-            {/* 02 // BULLET RE-ORDERING & TARGET HEADLINE */}
-            <section className="bg-[#F9F7F2] border border-[#111110] rounded-[2px] overflow-hidden">
-              <div className="px-4 py-3 border-b border-[#111110] bg-[#EFECE4] flex items-center justify-between gap-2">
-                <div className="font-mono-data text-[11px] font-bold uppercase tracking-[0.14em] text-[#111110]">
-                  02 // BULLET RE-ORDERING
-                </div>
-                <SlidersHorizontal className="w-3.5 h-3.5 text-[#4A4741]" />
+            {/* Step 2: Bullet Order & Headline */}
+            <section className="bg-white border border-slate-200/80 rounded-2xl shadow-xs overflow-hidden">
+              <div className="px-5 py-4 border-b border-slate-200/80 flex items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold text-slate-900">Bullet order &amp; headline</h2>
+                <SlidersHorizontal className="w-4 h-4 text-slate-400" />
               </div>
 
-              <div className="p-4 space-y-4">
+              <div className="p-5 space-y-4">
                 {/* Auto-Promote Switch */}
                 <button
                   type="button"
                   role="switch"
                   aria-checked={autoRankBullets}
                   onClick={() => setAutoRankBullets((prev) => !prev)}
-                  className={`w-full text-left px-3 py-3 rounded-[2px] border transition-colors flex items-center justify-between gap-3 cursor-pointer ${
+                  className={`w-full text-left px-3.5 py-3 rounded-xl border transition-all flex items-center justify-between gap-3 cursor-pointer ${
                     autoRankBullets
-                      ? 'bg-[#EFECE4] border-[#111110]'
-                      : 'bg-white border-[#CFC9BC] hover:border-[#111110]'
+                      ? 'bg-blue-50/50 border-blue-200/80'
+                      : 'bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50/50'
                   }`}
                 >
                   <div className="space-y-0.5">
-                    <div className="text-xs font-semibold text-[#111110]">
-                      Auto-promote JD-relevant bullets to top
+                    <div className="text-sm font-semibold text-slate-900">
+                      Move most relevant bullets to the top
                     </div>
-                    <div className="font-mono-data text-[10px] text-[#767168]">
+                    <div className="text-xs text-slate-500">
                       {autoRankBullets
-                        ? `${promotedCount} of ${analysis.rankedBullets.length} bullets promoted by JD keyword + metric score`
-                        : `Preserving original CV order (${analysis.rankedBullets.length} bullets parsed)`}
+                        ? `${promotedCount} of ${analysis.rankedBullets.length} bullets promoted by keyword & impact score`
+                        : `Keeping original resume order (${analysis.rankedBullets.length} bullets parsed)`}
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="font-mono-data text-[10px] font-semibold uppercase text-[#111110]">
-                      {autoRankBullets ? 'ON' : 'OFF'}
-                    </span>
+                  <span
+                    aria-hidden="true"
+                    className={`relative inline-flex w-10 h-6 rounded-full transition-colors shrink-0 items-center px-0.5 ${
+                      autoRankBullets ? 'bg-blue-600' : 'bg-slate-200'
+                    }`}
+                  >
                     <span
-                      aria-hidden="true"
-                      className={`relative inline-flex w-10 h-5 rounded-[2px] border transition-colors ${
-                        autoRankBullets
-                          ? 'bg-[#111110] border-[#111110]'
-                          : 'bg-[#EFECE4] border-[#111110]'
+                      className={`inline-block w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
+                        autoRankBullets ? 'translate-x-4' : 'translate-x-0'
                       }`}
-                    >
-                      <span
-                        className={`inline-block w-4 h-3.5 my-auto mx-0.5 rounded-[1px] transition-transform ${
-                          autoRankBullets
-                            ? 'translate-x-4 bg-[#F9F7F2]'
-                            : 'translate-x-0 bg-[#111110]'
-                        }`}
-                      />
-                    </span>
-                  </div>
+                    />
+                  </span>
                 </button>
 
-                {/* Editable 1-line Tailored Target Headline */}
-                <div className="space-y-1.5 pt-2 border-t border-[#CFC9BC]">
+                {/* Editable 1-line Target Headline */}
+                <div className="space-y-1.5 pt-3 border-t border-slate-100">
                   <div className="flex items-center justify-between gap-2">
                     <label
                       htmlFor="tailor-target-headline"
-                      className="font-mono-data text-[10px] font-semibold uppercase tracking-[0.14em] text-[#4A4741]"
+                      className="text-xs font-medium text-slate-600"
                     >
-                      TAILORED 1-LINE TARGET HEADLINE
+                      Tailored one-line headline
                     </label>
                     {activeCustomHeadline.trim() && (
                       <button
                         type="button"
                         onClick={() => handleHeadlineChange('')}
-                        className="font-mono-data text-[10px] uppercase text-[#767168] hover:text-[#D9381E] cursor-pointer"
+                        className="text-xs font-medium text-slate-500 hover:text-blue-600 cursor-pointer"
                       >
                         Reset default
                       </button>
@@ -996,46 +962,44 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                     onChange={(e) => handleHeadlineChange(e.target.value)}
                     placeholder={defaultHeadline}
                     maxLength={120}
-                    className="w-full px-3 py-2 rounded-[2px] bg-white border border-[#CFC9BC] focus:border-[#111110] text-xs font-mono-data text-[#111110] placeholder-[#767168] outline-none"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 text-sm text-slate-900 placeholder:text-slate-400 outline-none transition-colors"
                   />
-                  <p className="text-[11px] text-[#767168] leading-snug">
-                    Appears right under your name on the single-column PDF. Leave blank to auto-sync with confirmed
-                    stack.
+                  <p className="text-xs text-slate-500 leading-relaxed">
+                    Shown directly below your name on the exported PDF. Leave blank to auto-sync
+                    with your confirmed skills.
                   </p>
                 </div>
               </div>
             </section>
 
-            {/* 03 // EXPORT ACTIONS */}
-            <section className="bg-[#111110] text-[#F9F7F2] border border-[#111110] rounded-[2px] overflow-hidden">
-              <div className="px-4 py-3 border-b border-[#2A2825] flex items-center justify-between gap-2">
-                <div className="font-mono-data text-[11px] font-bold uppercase tracking-[0.14em] text-[#F9F7F2]">
-                  03 // EXPORT ACTIONS
-                </div>
-                <span className="font-mono-data text-[10px] uppercase tracking-wider text-[#9C968B]">
-                  SINGLE-COLUMN ATS
+            {/* Step 3: Export Actions */}
+            <section className="bg-white border border-slate-200/80 rounded-2xl shadow-xs overflow-hidden">
+              <div className="px-5 py-4 border-b border-slate-200/80 flex items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold text-slate-900">Export resume</h2>
+                <span className="text-xs font-medium px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                  Single-column ATS
                 </span>
               </div>
 
-              <div className="p-4 space-y-3.5">
+              <div className="p-5 space-y-3.5">
                 {!isPro && (
-                  <div className="p-3.5 rounded-[2px] bg-[#1B1A18] border border-[#D9381E]/70 space-y-2.5">
+                  <div className="p-4 rounded-xl bg-blue-50/70 border border-blue-200/70 space-y-3">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono-data text-[10px] font-bold uppercase tracking-[0.16em] text-[#FCA5A5]">
-                        FREE PREVIEW · REDLINE UNLOCKED
+                      <span className="text-xs font-semibold text-blue-700">
+                        Free preview · Interactive diff unlocked
                       </span>
-                      <Lock className="w-3.5 h-3.5 text-[#D9381E]" />
+                      <Lock className="w-3.5 h-3.5 text-blue-600" />
                     </div>
-                    <p className="text-xs text-[#CFC9BC] leading-relaxed">
-                      Full interactive redline diff &amp; live score calibration are free to inspect. Unlock Pro for
-                      1-click Single-Column Print-to-PDF, Markdown export, and plaintext copy.
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                      You can preview every skill change and live match score for free. Upgrade to
+                      Pro for one-click PDF printing, Markdown download, and plaintext copy.
                     </p>
                     <button
                       type="button"
                       onClick={onOpenPricing}
-                      className="w-full px-4 py-2.5 rounded-[2px] bg-[#D9381E] hover:bg-[#B82D16] text-white font-mono-data text-xs font-semibold uppercase tracking-[0.12em] inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                      className="w-full px-4 py-2.5 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium shadow-xs inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
                     >
-                      <span>Unlock Pro Print &amp; Export</span>
+                      <span>Unlock Pro export</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </button>
                   </div>
@@ -1045,153 +1009,142 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                 <button
                   type="button"
                   onClick={handlePrintPdf}
-                  className={`w-full px-4 py-3 rounded-[2px] font-mono-data text-xs font-semibold uppercase tracking-[0.12em] inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                  className={`w-full px-5 py-3 rounded-full text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
                     isPro
-                      ? 'bg-[#D9381E] hover:bg-[#B82D16] text-white'
-                      : 'bg-[#1B1A18] border border-[#383530] text-[#9C968B] hover:border-[#F9F7F2] hover:text-[#F9F7F2]'
+                      ? 'bg-blue-600 hover:bg-blue-700 text-white shadow-xs'
+                      : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
                   }`}
                 >
-                  {isPro ? <Printer className="w-4 h-4" /> : <Lock className="w-3.5 h-3.5" />}
-                  <span>Print / Save Single-Column ATS PDF</span>
+                  {isPro ? <Printer className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
+                  <span>Print / Save Single-Column PDF</span>
                 </button>
 
                 {/* Secondary Exports: .md & Plaintext */}
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-2.5">
                   <button
                     type="button"
                     onClick={handleDownloadMarkdown}
-                    className={`px-3 py-2.5 rounded-[2px] border font-mono-data text-[11px] font-semibold uppercase tracking-wider inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
-                      isPro
-                        ? 'bg-[#1B1A18] border-[#383530] hover:border-[#F9F7F2] text-[#F9F7F2]'
-                        : 'bg-[#1B1A18] border-[#2A2825] text-[#9C968B] hover:border-[#CFC9BC] hover:text-[#F9F7F2]'
-                    }`}
+                    className="px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                   >
-                    <Download className="w-3.5 h-3.5" />
+                    <Download className="w-3.5 h-3.5 text-slate-500" />
                     <span>Download .md</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => void handleCopyPlaintext()}
-                    className={`px-3 py-2.5 rounded-[2px] border font-mono-data text-[11px] font-semibold uppercase tracking-wider inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
-                      isPro
-                        ? 'bg-[#1B1A18] border-[#383530] hover:border-[#F9F7F2] text-[#F9F7F2]'
-                        : 'bg-[#1B1A18] border-[#2A2825] text-[#9C968B] hover:border-[#CFC9BC] hover:text-[#F9F7F2]'
-                    }`}
+                    className="px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                   >
                     {copyStatus === 'copied' ? (
                       <>
-                        <Check className="w-3.5 h-3.5 text-[#86EFAC]" />
-                        <span className="text-[#86EFAC]">Copied</span>
+                        <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        <span className="text-emerald-700">Copied</span>
                       </>
                     ) : (
                       <>
-                        <Copy className="w-3.5 h-3.5" />
-                        <span>Copy Plaintext</span>
+                        <Copy className="w-3.5 h-3.5 text-slate-500" />
+                        <span>Copy plaintext</span>
                       </>
                     )}
                   </button>
                 </div>
 
                 {exportNotice && (
-                  <div className="px-3 py-2 rounded-[2px] bg-[#0D6847]/25 border border-[#0D6847] text-[#86EFAC] font-mono-data text-[11px]">
+                  <div className="px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200/70 text-emerald-700 text-xs font-medium">
                     {exportNotice}
                   </div>
                 )}
 
-                <p className="font-mono-data text-[10px] text-[#9C968B] leading-relaxed pt-1 border-t border-[#2A2825]">
-                  Print stylesheet strips all app chrome automatically and outputs only the pure white single-column
-                  sheet. Zero tables, zero icons, 100% Greenhouse / Ashby / Lever parseable.
+                <p className="text-xs text-slate-500 leading-relaxed pt-3 border-t border-slate-100">
+                  Print mode removes all app navigation automatically and outputs only the clean
+                  white single-column resume sheet — built to parse reliably in Greenhouse, Ashby,
+                  and Lever.
                 </p>
               </div>
             </section>
           </aside>
 
           {/* --------------------------------------------------------------- */}
-          {/* RIGHT REDLINE GALLEY PROOF & CLEAN ATS PRINT SHEET (7 COLS)     */}
+          {/* RIGHT PREVIEW & CLEAN ATS PRINT SHEET (7 COLS)                  */}
           {/* --------------------------------------------------------------- */}
           <div className="lg:col-span-7 print:w-full">
             {/* Mode Switcher Bar (Hidden on Print) */}
-            <div className="no-print bg-[#F9F7F2] border border-[#111110] border-b-0 rounded-t-[2px] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="no-print bg-white border border-slate-200/80 border-b-0 rounded-t-2xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
               <div
                 role="tablist"
-                aria-label="Resume proof view mode"
-                className="inline-flex border border-[#111110] bg-[#EFECE4] p-0.5 rounded-[2px]"
+                aria-label="Resume preview mode"
+                className="inline-flex bg-slate-100 p-1 rounded-full border border-slate-200/80"
               >
                 <button
                   type="button"
                   role="tab"
                   aria-selected={previewMode === 'redline'}
                   onClick={() => setPreviewMode('redline')}
-                  className={`px-3 py-1.5 rounded-[1px] font-mono-data text-[11px] font-semibold uppercase tracking-[0.12em] transition-colors cursor-pointer ${
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-all cursor-pointer ${
                     previewMode === 'redline'
-                      ? 'bg-[#111110] text-[#F9F7F2]'
-                      : 'text-[#4A4741] hover:text-[#111110]'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  REDLINE DIFF
+                  Changes view
                 </button>
                 <button
                   type="button"
                   role="tab"
                   aria-selected={previewMode === 'clean'}
                   onClick={() => setPreviewMode('clean')}
-                  className={`px-3 py-1.5 rounded-[1px] font-mono-data text-[11px] font-semibold uppercase tracking-[0.12em] transition-colors cursor-pointer ${
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-all cursor-pointer ${
                     previewMode === 'clean'
-                      ? 'bg-[#111110] text-[#F9F7F2]'
-                      : 'text-[#4A4741] hover:text-[#111110]'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  CLEAN ATS PREVIEW
+                  Clean PDF preview
                 </button>
               </div>
 
-              <div className="font-mono-data text-[10px] uppercase tracking-[0.14em] text-[#767168] flex items-center gap-2">
-                <FileText className="w-3.5 h-3.5 text-[#111110]" />
+              <div className="text-xs text-slate-500 flex items-center gap-2">
+                <FileText className="w-3.5 h-3.5 text-slate-400" />
                 <span>
                   {previewMode === 'redline'
-                    ? `GALLEY PROOF · ${analysis.confirmedKeywords.length} INSERTED · ${promotedCount} PROMOTED`
-                    : 'PRINT-READY SINGLE-COLUMN SHEET'}
+                    ? `${analysis.confirmedKeywords.length} added · ${promotedCount} promoted`
+                    : 'Print-ready single-column sheet'}
                 </span>
               </div>
             </div>
 
             {/* ============================================================= */}
-            {/* VIEW A: REDLINE DIFF GALLEY PROOF (HIDDEN ON PRINT)           */}
+            {/* VIEW A: CHANGES PREVIEW (HIDDEN ON PRINT)                     */}
             {/* ============================================================= */}
             {previewMode === 'redline' && (
-              <div className="no-print bg-[#F9F7F2] border border-[#111110] rounded-b-[2px] p-5 sm:p-7 space-y-6">
-                {/* Copy-Editor Proof Header */}
-                <div className="pb-4 border-b-2 border-[#111110] flex flex-wrap items-start justify-between gap-4">
-                  <div className="space-y-1 min-w-0">
-                    <div className="inline-flex items-center gap-2 font-mono-data text-[10px] uppercase tracking-[0.16em] text-[#D9381E] font-semibold">
-                      <span>COPY-EDITOR GALLEY PROOF</span>
-                      <span>·</span>
-                      <span>TARGET: {activeJob.company.toUpperCase()}</span>
-                    </div>
-                    <h2 className="font-editorial text-2xl sm:text-3xl text-[#111110] leading-tight">
+              <div className="no-print bg-white border border-slate-200/80 rounded-b-2xl shadow-xs p-6 sm:p-8 space-y-6">
+                {/* Preview Header */}
+                <div className="pb-5 border-b border-slate-200/80 flex flex-wrap items-start justify-between gap-4">
+                  <div className="space-y-1.5 min-w-0">
+                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 text-xs font-medium">
+                      Tailored for {activeJob.company}
+                    </span>
+                    <h2 className="font-editorial text-2xl sm:text-3xl font-bold text-slate-900 leading-tight">
                       {candidate.name}
                     </h2>
                     <div className="flex flex-wrap items-center gap-2">
-                      <p className="text-xs sm:text-sm font-medium text-[#4A4741]">{resolvedHeadline}</p>
+                      <p className="text-sm font-medium text-slate-600">{resolvedHeadline}</p>
                       {activeCustomHeadline.trim() && (
-                        <span className="font-mono-data text-[10px] px-1.5 py-0.5 rounded-[1px] bg-[#E2F1EA] text-[#0D6847] border border-[#0D6847]/40 uppercase">
-                          + EDITED HEADLINE
+                        <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70">
+                          Custom headline
                         </span>
                       )}
                     </div>
                     {contactParts.length > 0 && (
-                      <p className="font-mono-data text-[11px] text-[#767168]">{contactParts.join(' · ')}</p>
+                      <p className="text-xs text-slate-500">{contactParts.join(' · ')}</p>
                     )}
                   </div>
 
-                  <div className="border border-[#111110] bg-[#EFECE4] px-3 py-2 text-right font-mono-data shrink-0">
-                    <div className="text-[9px] uppercase tracking-[0.16em] text-[#767168]">
-                      ATS SCORE DIFF
-                    </div>
-                    <div className="text-sm font-bold text-[#111110] mt-0.5">
+                  <div className="border border-slate-200/80 bg-slate-50/70 rounded-xl px-4 py-2.5 text-right shrink-0">
+                    <div className="text-[11px] font-medium text-slate-500">Match score</div>
+                    <div className="font-mono-data text-sm font-bold text-slate-900 mt-0.5">
                       {analysis.beforeScore}% →{' '}
-                      <span className={scoreDelta > 0 ? 'text-[#0D6847]' : 'text-[#111110]'}>
+                      <span className={scoreDelta > 0 ? 'text-emerald-600' : 'text-slate-900'}>
                         {analysis.afterScore}%
                       </span>
                     </div>
@@ -1201,38 +1154,34 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                 {/* Tailored Summary Block */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono-data text-[10px] font-bold uppercase tracking-[0.16em] text-[#111110]">
-                      SUMMARY · ROLE CALIBRATED
-                    </span>
-                    <span className="font-mono-data text-[10px] text-[#0D6847]">
-                      FACT-LOCKED
+                    <span className="text-xs font-semibold text-slate-900">Summary</span>
+                    <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70">
+                      Fact-checked
                     </span>
                   </div>
-                  <div className="p-3.5 bg-white border border-[#CFC9BC] text-xs sm:text-[13px] leading-relaxed text-[#111110]">
+                  <div className="p-4 bg-slate-50/70 border border-slate-200/80 rounded-xl text-sm leading-relaxed text-slate-700">
                     {renderHighlightedText(analysis.tailoredSummary, alignedKeywords)}
                   </div>
                 </div>
 
-                {/* Technical Skills Redline Matrix */}
+                {/* Technical Skills Matrix */}
                 <div className="space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-mono-data text-[10px] font-bold uppercase tracking-[0.16em] text-[#111110]">
-                      TECHNICAL SKILLS · DIFF MARKUP
-                    </span>
-                    <div className="flex items-center gap-3 font-mono-data text-[10px]">
-                      <span className="text-[#0D6847]">+ CONFIRMED INSERTION</span>
-                      <span className="text-[#D9381E]">— OMITTED GAP</span>
+                    <span className="text-xs font-semibold text-slate-900">Technical skills</span>
+                    <div className="flex items-center gap-3 text-xs">
+                      <span className="text-emerald-700 font-medium">+ Confirmed addition</span>
+                      <span className="text-amber-700 font-medium">Excluded gap</span>
                     </div>
                   </div>
 
-                  <div className="p-4 bg-white border border-[#CFC9BC] space-y-3">
+                  <div className="p-4 bg-slate-50/50 border border-slate-200/80 rounded-xl space-y-3.5">
                     <div className="flex flex-wrap gap-1.5">
                       {analysis.matchedKeywords.map((skill) => (
                         <span
                           key={`m-${skill}`}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded-[2px] bg-[#EFECE4] border border-[#111110] text-[#111110] font-mono-data text-[11px] font-semibold"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-slate-200 text-slate-800 text-xs font-medium"
                         >
-                          <Check className="w-3 h-3 text-[#0D6847]" />
+                          <Check className="w-3 h-3 text-emerald-600" />
                           <span>{skill}</span>
                         </span>
                       ))}
@@ -1240,7 +1189,7 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                       {analysis.confirmedKeywords.map((skill) => (
                         <span
                           key={`c-${skill}`}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded-[2px] bg-[#E2F1EA] border border-[#0D6847] text-[#0D6847] font-mono-data text-[11px] font-bold"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200/70 text-emerald-700 text-xs font-semibold"
                         >
                           <span>+ {skill}</span>
                         </span>
@@ -1249,7 +1198,7 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                       {remainingVerifiedSkills.map((skill) => (
                         <span
                           key={`r-${skill}`}
-                          className="inline-flex items-center px-2 py-1 rounded-[2px] bg-[#F9F7F2] border border-[#CFC9BC] text-[#4A4741] font-mono-data text-[11px]"
+                          className="inline-flex items-center px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 text-xs"
                         >
                           {skill}
                         </span>
@@ -1257,17 +1206,18 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                     </div>
 
                     {analysis.stillMissingKeywords.length > 0 && (
-                      <div className="pt-2.5 border-t border-dashed border-[#CFC9BC] space-y-1.5">
-                        <div className="font-mono-data text-[10px] uppercase tracking-wider text-[#D9381E]">
-                          STILL MISSING FROM CV · EXCLUDED FROM EXPORT ({analysis.stillMissingKeywords.length})
+                      <div className="pt-3 border-t border-dashed border-slate-200 space-y-2">
+                        <div className="text-xs font-medium text-amber-700">
+                          Not yet on your resume · excluded from export (
+                          {analysis.stillMissingKeywords.length})
                         </div>
                         <div className="flex flex-wrap gap-1.5">
                           {analysis.stillMissingKeywords.map((skill) => (
                             <span
                               key={`miss-${skill}`}
-                              className="inline-flex items-center px-2 py-0.5 rounded-[2px] border border-dashed border-[#D9381E]/60 bg-[#FDECE8]/70 text-[#D9381E] font-mono-data text-[11px]"
+                              className="inline-flex items-center px-2.5 py-0.5 rounded-full border border-amber-200/70 bg-amber-50 text-amber-700 text-xs"
                             >
-                              — {skill}
+                              {skill}
                             </span>
                           ))}
                         </div>
@@ -1279,16 +1229,17 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                 {/* Experience Timeline (Preserved Employer Context) */}
                 {roleTimeline.length > 0 && (
                   <div className="space-y-2">
-                    <span className="font-mono-data text-[10px] font-bold uppercase tracking-[0.16em] text-[#111110]">
-                      VERIFIED EMPLOYER TIMELINE
-                    </span>
-                    <div className="p-3 bg-white border border-[#CFC9BC] space-y-1">
+                    <span className="text-xs font-semibold text-slate-900">Experience timeline</span>
+                    <div className="p-4 bg-slate-50/50 border border-slate-200/80 rounded-xl space-y-1.5">
                       {roleTimeline.map((role) => (
                         <div
                           key={role}
-                          className="font-mono-data text-[11px] text-[#4A4741] flex items-center gap-2"
+                          className="text-xs text-slate-700 flex items-center gap-2.5"
                         >
-                          <span className="w-1.5 h-1.5 bg-[#111110] shrink-0" aria-hidden="true" />
+                          <span
+                            className="w-1.5 h-1.5 rounded-full bg-blue-600 shrink-0"
+                            aria-hidden="true"
+                          />
                           <span>{role}</span>
                         </div>
                       ))}
@@ -1296,60 +1247,63 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                   </div>
                 )}
 
-                {/* Ranked Bullets Galley Proof */}
+                {/* Ranked Experience Bullets */}
                 <div className="space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-mono-data text-[10px] font-bold uppercase tracking-[0.16em] text-[#111110]">
-                      EXPERIENCE BULLETS · {autoRankBullets ? 'JD-PROMOTED ORDER' : 'ORIGINAL CV ORDER'}
+                    <span className="text-xs font-semibold text-slate-900">
+                      Experience bullets ·{' '}
+                      <span className="font-normal text-slate-500">
+                        {autoRankBullets ? 'Most relevant first' : 'Original resume order'}
+                      </span>
                     </span>
-                    <span className="font-mono-data text-[10px] text-[#767168]">
-                      {analysis.rankedBullets.length} VERIFIED LINES
+                    <span className="text-xs font-mono-data text-slate-500">
+                      {analysis.rankedBullets.length} lines
                     </span>
                   </div>
 
                   {analysis.rankedBullets.length === 0 ? (
-                    <div className="p-4 bg-white border border-[#CFC9BC] text-xs text-[#767168] leading-relaxed">
-                      No bullet lines were extracted from this resume text. Add standard dash (`-`) or bulleted
-                      experience lines in Reality Check to enable per-bullet JD ranking.
+                    <div className="p-4 bg-slate-50/70 border border-slate-200/80 rounded-xl text-xs text-slate-500 leading-relaxed">
+                      No bullet lines were extracted from this resume text. Add standard dash (`-`)
+                      or bulleted experience lines in Reality Check to enable per-bullet ranking.
                     </div>
                   ) : (
-                    <div className="divide-y divide-[#CFC9BC] border border-[#CFC9BC] bg-white">
+                    <div className="divide-y divide-slate-100 border border-slate-200/80 rounded-xl overflow-hidden bg-white">
                       {analysis.rankedBullets.map((bullet, idx) => (
                         <div
                           key={`${idx}-${bullet.original.slice(0, 28)}`}
-                          className={`p-3.5 sm:p-4 flex gap-3.5 ${
-                            bullet.promoted ? 'bg-[#E2F1EA]/30' : 'bg-white'
+                          className={`p-4 flex gap-3.5 ${
+                            bullet.promoted ? 'bg-blue-50/30' : 'bg-white'
                           }`}
                         >
-                          {/* Margin Line Coordinate */}
-                          <div className="font-mono-data text-[11px] font-semibold text-[#767168] pt-0.5 shrink-0 w-6 text-right select-none">
+                          {/* Line Index */}
+                          <div className="font-mono-data text-xs font-medium text-slate-400 pt-0.5 shrink-0 w-6 text-right select-none">
                             {String(idx + 1).padStart(2, '0')}
                           </div>
 
-                          <div className="min-w-0 flex-1 space-y-1.5">
+                          <div className="min-w-0 flex-1 space-y-2">
                             <div className="flex flex-wrap items-center gap-1.5">
                               {bullet.promoted && (
-                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-[1px] bg-[#0D6847] text-white font-mono-data text-[10px] font-bold uppercase tracking-wider">
-                                  <ArrowUp className="w-2.5 h-2.5" />
-                                  <span>PROMOTED</span>
+                                <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200/70 text-emerald-700 text-[11px] font-medium">
+                                  <ArrowUp className="w-3 h-3" />
+                                  <span>Promoted</span>
                                 </span>
                               )}
 
-                              <span className="font-mono-data text-[10px] px-1.5 py-0.5 rounded-[1px] bg-[#EFECE4] text-[#4A4741]">
-                                REL {bullet.relevanceScore}
+                              <span className="font-mono-data text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                                Relevance {bullet.relevanceScore}
                               </span>
 
                               {bullet.matchedKeywords.map((kw) => (
                                 <span
                                   key={`${idx}-${kw}`}
-                                  className="font-mono-data text-[10px] px-1.5 py-0.5 rounded-[1px] bg-[#E2F1EA] text-[#0D6847] border border-[#0D6847]/25"
+                                  className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-blue-50 text-blue-700"
                                 >
                                   {kw}
                                 </span>
                               ))}
                             </div>
 
-                            <p className="text-xs sm:text-[13px] text-[#111110] leading-relaxed">
+                            <p className="text-sm text-slate-800 leading-relaxed">
                               {renderHighlightedText(bullet.text, bullet.matchedKeywords)}
                             </p>
                           </div>
@@ -1359,20 +1313,20 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                   )}
                 </div>
 
-                {/* Galley Footer Actions */}
-                <div className="pt-3 border-t border-[#CFC9BC] flex flex-wrap items-center justify-between gap-3">
+                {/* Preview Footer Actions */}
+                <div className="pt-4 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
                   <button
                     type="button"
                     onClick={() => setPreviewMode('clean')}
-                    className="px-3.5 py-2 rounded-[2px] border border-[#111110] bg-white hover:bg-[#111110] hover:text-[#F9F7F2] font-mono-data text-[11px] font-semibold uppercase tracking-wider transition-colors cursor-pointer"
+                    className="px-4 py-2 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium transition-colors cursor-pointer"
                   >
-                    Inspect Clean ATS Sheet →
+                    Inspect clean PDF preview →
                   </button>
 
                   <button
                     type="button"
                     onClick={handlePrintPdf}
-                    className="px-4 py-2 rounded-[2px] bg-[#111110] hover:bg-[#D9381E] text-[#F9F7F2] font-mono-data text-[11px] font-semibold uppercase tracking-wider inline-flex items-center gap-2 transition-colors cursor-pointer"
+                    className="px-5 py-2 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium shadow-xs inline-flex items-center gap-2 transition-colors cursor-pointer"
                   >
                     {isPro ? <Printer className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
                     <span>{isPro ? 'Print ATS PDF' : 'Unlock Pro PDF'}</span>
@@ -1387,18 +1341,18 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                 so window.print() ALWAYS outputs ONLY this clean single-column resume. */}
             {/* ============================================================= */}
             <div
-              className={`print-only-sheet bg-white text-[#111110] border border-[#111110] rounded-b-[2px] p-7 sm:p-10 space-y-5 ${
+              className={`print-only-sheet bg-white text-slate-900 border border-slate-200/80 rounded-b-2xl shadow-xs p-7 sm:p-10 space-y-5 ${
                 previewMode === 'clean' ? 'block' : 'hidden print:block'
               }`}
             >
               {/* Single-Column Candidate Masthead (uses <div>, NOT <header>, so @media print preserves it) */}
-              <div className="pb-3.5 border-b-2 border-[#111110] space-y-1">
-                <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight text-[#111110] leading-tight">
+              <div className="pb-4 border-b border-slate-300 space-y-1">
+                <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight text-slate-900 leading-tight">
                   {candidate.name}
                 </h1>
-                <div className="text-sm font-medium text-[#2E2C29]">{resolvedHeadline}</div>
+                <div className="text-sm font-medium text-slate-700">{resolvedHeadline}</div>
                 {contactParts.length > 0 && (
-                  <div className="font-mono-data text-[11px] text-[#4A4741] pt-0.5">
+                  <div className="font-mono-data text-xs text-slate-500 pt-0.5">
                     {contactParts.join('  |  ')}
                   </div>
                 )}
@@ -1406,27 +1360,32 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
 
               {/* Summary */}
               <section className="space-y-1.5">
-                <h2 className="font-mono-data text-[11px] font-bold uppercase tracking-[0.16em] text-[#111110] border-b border-[#CFC9BC] pb-1">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-900 border-b border-slate-200 pb-1">
                   Summary
                 </h2>
-                <p className="text-[13px] leading-[1.6] text-[#111110]">{analysis.tailoredSummary}</p>
+                <p className="text-[13px] leading-[1.6] text-slate-800">
+                  {analysis.tailoredSummary}
+                </p>
               </section>
 
               {/* Technical Skills */}
               <section className="space-y-1.5">
-                <h2 className="font-mono-data text-[11px] font-bold uppercase tracking-[0.16em] text-[#111110] border-b border-[#CFC9BC] pb-1">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-900 border-b border-slate-200 pb-1">
                   Technical Skills
                 </h2>
-                <div className="space-y-1 text-[13px] leading-[1.55] text-[#111110]">
+                <div className="space-y-1 text-[13px] leading-[1.55] text-slate-800">
                   {alignedKeywords.length > 0 && (
                     <p>
-                      <strong className="font-semibold">Role-Aligned Stack:</strong> {alignedKeywords.join(', ')}
+                      <strong className="font-semibold text-slate-900">Role-Aligned Stack:</strong>{' '}
+                      {alignedKeywords.join(', ')}
                     </p>
                   )}
                   {remainingVerifiedSkills.length > 0 && (
                     <p>
-                      <strong className="font-semibold">
-                        {alignedKeywords.length > 0 ? 'Additional Verified Skills:' : 'Core Technologies:'}
+                      <strong className="font-semibold text-slate-900">
+                        {alignedKeywords.length > 0
+                          ? 'Additional Verified Skills:'
+                          : 'Core Technologies:'}
                       </strong>{' '}
                       {remainingVerifiedSkills.join(', ')}
                     </p>
@@ -1437,10 +1396,10 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
               {/* Experience Timeline */}
               {roleTimeline.length > 0 && (
                 <section className="space-y-1.5">
-                  <h2 className="font-mono-data text-[11px] font-bold uppercase tracking-[0.16em] text-[#111110] border-b border-[#CFC9BC] pb-1">
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-slate-900 border-b border-slate-200 pb-1">
                     Experience Timeline
                   </h2>
-                  <ul className="space-y-1 text-[13px] font-medium text-[#111110]">
+                  <ul className="space-y-1 text-[13px] font-medium text-slate-800">
                     {roleTimeline.map((role) => (
                       <li key={role}>{role}</li>
                     ))}
@@ -1450,18 +1409,19 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
 
               {/* Selected Experience & Impact */}
               <section className="space-y-1.5">
-                <h2 className="font-mono-data text-[11px] font-bold uppercase tracking-[0.16em] text-[#111110] border-b border-[#CFC9BC] pb-1">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-900 border-b border-slate-200 pb-1">
                   Selected Experience &amp; Impact
                 </h2>
                 {analysis.rankedBullets.length > 0 ? (
-                  <ul className="list-disc pl-5 space-y-1.5 text-[13px] leading-[1.55] text-[#111110]">
+                  <ul className="list-disc pl-5 space-y-1.5 text-[13px] leading-[1.55] text-slate-800">
                     {analysis.rankedBullets.map((bullet, idx) => (
                       <li key={`clean-${idx}-${bullet.original.slice(0, 24)}`}>{bullet.text}</li>
                     ))}
                   </ul>
                 ) : (
-                  <p className="text-[13px] leading-[1.55] text-[#4A4741]">
-                    Add bulleted project or role accomplishments to your resume to populate this section.
+                  <p className="text-[13px] leading-[1.55] text-slate-500">
+                    Add bulleted project or role accomplishments to your resume to populate this
+                    section.
                   </p>
                 )}
               </section>
@@ -1469,10 +1429,10 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
               {/* Education (when detected on CV) */}
               {educationLines.length > 0 && (
                 <section className="space-y-1.5">
-                  <h2 className="font-mono-data text-[11px] font-bold uppercase tracking-[0.16em] text-[#111110] border-b border-[#CFC9BC] pb-1">
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-slate-900 border-b border-slate-200 pb-1">
                     Education
                   </h2>
-                  <ul className="space-y-1 text-[13px] leading-[1.5] text-[#111110]">
+                  <ul className="space-y-1 text-[13px] leading-[1.5] text-slate-800">
                     {educationLines.map((edu) => (
                       <li key={edu}>{edu}</li>
                     ))}

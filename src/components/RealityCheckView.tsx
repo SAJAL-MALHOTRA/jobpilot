@@ -27,6 +27,7 @@ import {
   SlidersHorizontal,
   BookOpen,
   Scale,
+  Briefcase,
 } from 'lucide-react';
 
 interface RealityCheckViewProps {
@@ -63,7 +64,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
   const [isDragging, setIsDragging] = useState(false);
   const [isParsing, setIsParsing] = useState(false);
   const [parseError, setParseError] = useState<string | null>(null);
-  const [inputMode, setInputMode] = useState<'pdf' | 'paste'>('pdf');
+  const [showPasteBox, setShowPasteBox] = useState(false);
   const [pasteText, setPasteText] = useState('');
   const [skillInput, setSkillInput] = useState('');
   const [shareFeedback, setShareFeedback] = useState<string | null>(null);
@@ -74,8 +75,8 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const formattedUpdated = fetchedAt
-    ? new Date(fetchedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-    : 'Today';
+    ? new Date(fetchedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+    : 'today';
 
   const handleFile = async (file: File) => {
     setParseError(null);
@@ -84,9 +85,9 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
       const result = await extractTextFromFile(file);
       if (result.isLikelyScanned) {
         setParseError(
-          'This PDF looks like a scanned image with very little selectable text. Switch to PASTE TEXT right above — takes 3 seconds.',
+          'This PDF looks like a scanned image without selectable text. Paste your resume text below instead — takes 3 seconds.',
         );
-        setInputMode('paste');
+        setShowPasteBox(true);
         return;
       }
       const parsed = buildCandidateResume(result.text, file.name);
@@ -94,8 +95,8 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
       trackEvent('report_viewed', { skills: parsed.skills.length });
       onSetCandidate(parsed);
     } catch (err) {
-      setParseError(err instanceof Error ? err.message : 'Could not read that file. Switch to PASTE TEXT.');
-      setInputMode('paste');
+      setParseError(err instanceof Error ? err.message : 'Could not read that file. Try pasting your resume text.');
+      setShowPasteBox(true);
     } finally {
       setIsParsing(false);
     }
@@ -117,7 +118,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
   const handleAnalyzePaste = () => {
     const trimmed = pasteText.trim();
     if (trimmed.length < 30) {
-      setParseError('Paste at least a few lines of your resume (skills, experience, or projects).');
+      setParseError('Paste at least a few lines of your resume (experience, projects, or skills).');
       return;
     }
     setParseError(null);
@@ -125,6 +126,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
     trackEvent('resume_uploaded', { method: 'paste', skills: parsed.skills.length });
     trackEvent('report_viewed', { skills: parsed.skills.length });
     onSetCandidate(parsed);
+    setShowPasteBox(false);
   };
 
   const handleDownloadPng = async () => {
@@ -132,7 +134,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
     try {
       await downloadShareCard(report, candidate);
       trackEvent('card_exported', { format: 'png_download' });
-      setShareFeedback('PNG report card downloaded');
+      setShareFeedback('Report card PNG downloaded');
       setTimeout(() => setShareFeedback(null), 2600);
     } catch {
       setShareFeedback('Could not export image in this browser');
@@ -151,7 +153,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
       } else {
         await downloadShareCard(report, candidate);
         trackEvent('card_exported', { format: 'png_fallback' });
-        setShareFeedback('Image downloaded (clipboard copy unsupported in this browser)');
+        setShareFeedback('Image downloaded');
       }
     } catch {
       await downloadShareCard(report, candidate);
@@ -162,7 +164,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
 
   const handleCopyPostText = async () => {
     if (!report) return;
-    const text = `${report.shareOneLiner}\n\nChecked locally against ${report.totalJobsScanned} live startup roles (PDF never leaves the browser): https://sajal-malhotra.github.io/jobpilot/?ref=card`;
+    const text = `${report.shareOneLiner}\n\nChecked privately against ${report.totalJobsScanned} live startup jobs (PDF never leaves the browser): https://sajal-malhotra.github.io/jobpilot/?ref=card`;
     await navigator.clipboard.writeText(text);
     trackEvent('card_exported', { format: 'caption_copy' });
     setShareFeedback('Post caption copied');
@@ -174,9 +176,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
     const res = await createShareLink(report, candidate);
     await navigator.clipboard.writeText(res.url);
     trackEvent('card_exported', { format: `share_link_${res.mode}` });
-    setShareFeedback(
-      res.mode === 'remote' ? 'Short OG share link copied' : 'Anonymized share link copied',
-    );
+    setShareFeedback(res.mode === 'remote' ? 'Share link copied' : 'Anonymized share link copied');
     setTimeout(() => setShareFeedback(null), 2800);
   };
 
@@ -189,317 +189,274 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
     : [];
 
   // =========================================================================
-  // STATE A: SWISS ARCHITECTURAL FRONT PAGE (2-COLUMN EDITORIAL INSTRUMENT)
+  // STATE A: CLEAN APPLE / STRIPE / CAREERLIFT HERO FRONT DOOR
   // =========================================================================
   if (!candidate || !report) {
     return (
-      <div className="max-w-7xl mx-auto px-4 sm:px-8 py-8 sm:py-12 space-y-10 animate-paper-reveal">
-        {/* Main Architectural 12-Col Grid */}
-        <section className="grid grid-cols-1 lg:grid-cols-12 border border-[#111110] bg-[#F9F7F2]">
-          {/* LEFT 7 COLS: Editorial Thesis & Pro Instrument Index */}
-          <div className="lg:col-span-7 p-6 sm:p-10 lg:border-r border-b lg:border-b-0 border-[#111110] flex flex-col justify-between gap-8">
-            <div className="space-y-6">
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#CFC9BC] text-[10px] font-mono-data uppercase tracking-[0.16em] text-[#4A4741]">
-                <span className="inline-flex items-center gap-2 text-[#111110] font-semibold">
-                  <span className="w-2 h-2 bg-[#D9381E] inline-block" />
-                  <span>01 // CAREER REALITY INSTRUMENT</span>
-                </span>
-                <span>
-                  {totalJobs} LIVE ROLES · {formattedUpdated.toUpperCase()}
-                </span>
-              </div>
-
-              <h1 className="font-editorial text-5xl sm:text-6xl xl:text-[72px] font-medium text-[#111110] leading-[0.98] tracking-[-0.025em]">
-                Drop your PDF. <br />
-                Measure your <span className="italic text-[#D9381E]">real</span> standing.
-              </h1>
-
-              <p className="text-[15px] text-[#4A4741] leading-relaxed max-w-xl">
-                Stop feeding resumes into automated black holes. JobPilot audits your PDF locally against{' '}
-                <strong className="text-[#111110] font-semibold">
-                  {totalJobs} real roles from {feedStats?.atsBoardsActive ?? 30} startup ATS boards &amp; Hacker News
-                </strong>
-                , then gives you the precision tools to tailor your CV, close interview gaps, and negotiate offers.
-              </p>
-            </div>
-
-            {/* 4-Tool Precision Matrix (Obsidian Ink Band) */}
-            <div className="bg-[#111110] text-[#F9F7F2] grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 divide-x divide-[#2A2825] border border-[#111110]">
-              <div className="p-3.5 space-y-1">
-                <div className="text-[10px] font-mono-data text-[#D9381E] tracking-wider">01 FREE</div>
-                <div className="text-xs font-semibold">Reality Dial</div>
-                <div className="text-[11px] text-[#9E988D] leading-snug">Exact stack gaps by live demand</div>
-              </div>
-              <div className="p-3.5 space-y-1">
-                <div className="text-[10px] font-mono-data text-[#27AE7A] tracking-wider">02 PRO</div>
-                <div className="text-xs font-semibold">ATS Tailor</div>
-                <div className="text-[11px] text-[#9E988D] leading-snug">Fact-locked diff &amp; clean PDF print</div>
-              </div>
-              <div className="p-3.5 space-y-1">
-                <div className="text-[10px] font-mono-data text-[#27AE7A] tracking-wider">03 PRO</div>
-                <div className="text-xs font-semibold">Gap Prep</div>
-                <div className="text-[11px] text-[#9E988D] leading-snug">Role-specific grill &amp; rubric</div>
-              </div>
-              <div className="p-3.5 space-y-1">
-                <div className="text-[10px] font-mono-data text-[#27AE7A] tracking-wider">04 PRO</div>
-                <div className="text-xs font-semibold">Offer Lab</div>
-                <div className="text-[11px] text-[#9E988D] leading-snug">Honest ESOP &amp; counter scripts</div>
-              </div>
-            </div>
-          </div>
-
-          {/* RIGHT 5 COLS: Drafting Plate Tactile Uploader */}
-          <div className="lg:col-span-5 drafting-plate p-6 sm:p-8 flex flex-col justify-between gap-6">
-            {/* Mode Switcher */}
-            <div className="flex items-center justify-between border-b border-[#111110] pb-3">
-              <div className="inline-flex border border-[#111110] bg-[#EFECE4]">
-                <button
-                  type="button"
-                  onClick={() => setInputMode('pdf')}
-                  className={`px-3 py-1.5 text-[11px] font-mono-data uppercase tracking-wider font-semibold transition-colors ${
-                    inputMode === 'pdf'
-                      ? 'bg-[#111110] text-[#F9F7F2]'
-                      : 'text-[#4A4741] hover:text-[#111110]'
-                  }`}
-                >
-                  PDF / TXT
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setInputMode('paste')}
-                  className={`px-3 py-1.5 text-[11px] font-mono-data uppercase tracking-wider font-semibold transition-colors ${
-                    inputMode === 'paste'
-                      ? 'bg-[#111110] text-[#F9F7F2]'
-                      : 'text-[#4A4741] hover:text-[#111110]'
-                  }`}
-                >
-                  PASTE TEXT
-                </button>
-              </div>
-              <span className="text-[10px] font-mono-data uppercase tracking-wider text-[#0D6847] inline-flex items-center gap-1 font-semibold">
-                <Lock className="w-3 h-3" />
-                <span>LOCAL ONLY</span>
+      <div className="hero-sky-wash">
+        <div className="max-w-4xl mx-auto px-5 sm:px-8 pt-12 pb-20 sm:pt-20 sm:pb-24 space-y-10 animate-paper-reveal">
+          {/* Centered Calm Hero */}
+          <div className="text-center space-y-5 max-w-2xl mx-auto">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-slate-200/90 shadow-xs text-xs text-slate-600">
+              <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 font-semibold text-[11px]">
+                Live
+              </span>
+              <span>
+                {totalJobs} real startup jobs across {feedStats?.atsBoardsActive ?? 30} boards · updated{' '}
+                {formattedUpdated}
               </span>
             </div>
 
-            {inputMode === 'pdf' ? (
-              <div
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setIsDragging(true);
-                }}
-                onDragLeave={() => setIsDragging(false)}
-                onDrop={handleDrop}
+            <h1 className="font-editorial text-4xl sm:text-6xl font-bold text-slate-900 leading-[1.08]">
+              Upload your CV. <br />
+              Find jobs that <span className="text-blue-600">actually fit</span> in 5 sec.
+            </h1>
+
+            <p className="text-base sm:text-lg text-slate-500 leading-relaxed max-w-xl mx-auto">
+              See which real startup roles match your resume, the exact skills holding you back, and tailor your
+              application without spam bots.
+            </p>
+
+            {/* Primary Hero Pills */}
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+              <button
+                type="button"
                 onClick={() => fileInputRef.current?.click()}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    fileInputRef.current?.click();
-                  }
-                }}
-                className={`relative flex-1 min-h-[250px] flex flex-col items-center justify-center p-6 text-center cursor-pointer border-[1.5px] transition-all group ${
-                  isDragging
-                    ? 'border-[#D9381E] bg-[#FDECE8]/70'
-                    : 'border-[#111110] bg-[#FFFFFF]/90 hover:bg-[#FFFFFF]'
-                }`}
+                className="px-6 py-3 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm shadow-blue-600/20 inline-flex items-center gap-2 transition-all active:scale-[0.99]"
               >
-                {/* Swiss registration corner marks */}
-                <span className="absolute top-2 left-2.5 text-[10px] font-mono-data text-[#D9381E]">+</span>
-                <span className="absolute top-2 right-2.5 text-[10px] font-mono-data text-[#D9381E]">+</span>
-                <span className="absolute bottom-2 left-2.5 text-[10px] font-mono-data text-[#D9381E]">+</span>
-                <span className="absolute bottom-2 right-2.5 text-[10px] font-mono-data text-[#D9381E]">+</span>
+                <Upload className="w-4 h-4" />
+                <span>Match my resume</span>
+              </button>
 
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".pdf,.txt,.md,application/pdf,text/plain"
-                  onChange={handleFileInputChange}
-                  className="hidden"
-                />
+              <button
+                type="button"
+                onClick={onGoToFeed}
+                className="px-5 py-3 rounded-full bg-white hover:bg-slate-50 text-slate-700 border border-slate-200/90 text-sm font-semibold shadow-xs inline-flex items-center gap-2 transition-colors"
+              >
+                <Briefcase className="w-4 h-4 text-slate-400" />
+                <span>Browse {totalJobs} jobs</span>
+              </button>
+            </div>
+          </div>
 
-                <div className="w-12 h-12 border border-[#111110] bg-[#EFECE4] group-hover:bg-[#111110] group-hover:text-[#F9F7F2] flex items-center justify-center mb-4 transition-colors">
-                  <Upload className="w-5 h-5" />
-                </div>
+          {/* Crisp Floating White Dropzone Card */}
+          <div className="max-w-2xl mx-auto space-y-4">
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setIsDragging(true);
+              }}
+              onDragLeave={() => setIsDragging(false)}
+              onDrop={handleDrop}
+              onClick={() => fileInputRef.current?.click()}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  fileInputRef.current?.click();
+                }
+              }}
+              className={`group cursor-pointer rounded-3xl border-2 border-dashed p-10 sm:p-12 text-center transition-all bg-white shadow-[0_2px_8px_rgba(15,23,42,0.03),0_16px_40px_rgba(15,23,42,0.05)] ${
+                isDragging
+                  ? 'border-blue-500 bg-blue-50/40'
+                  : 'border-slate-200 hover:border-blue-400'
+              }`}
+            >
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".pdf,.txt,.md,application/pdf,text/plain"
+                onChange={handleFileInputChange}
+                className="hidden"
+              />
 
-                <p className="font-editorial text-2xl sm:text-3xl font-medium text-[#111110]">
-                  {isParsing ? 'Extracting PDF locally…' : 'Drop resume PDF'}
-                </p>
-                <p className="text-[11px] font-mono-data text-[#767168] mt-1.5">
-                  PDF / TXT / MD · ZERO SERVER UPLOAD · &lt;5 SEC
-                </p>
-
-                <span className="mt-5 inline-flex items-center gap-2 px-5 py-2.5 bg-[#D9381E] group-hover:bg-[#111110] text-[#F9F7F2] text-xs font-mono-data uppercase tracking-wider font-semibold transition-colors">
-                  <FileText className="w-3.5 h-3.5" />
-                  <span>Select file</span>
-                </span>
+              <div className="w-14 h-14 mx-auto rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mb-4 group-hover:scale-105 transition-transform">
+                <FileText className="w-6 h-6" />
               </div>
-            ) : (
-              <div className="flex-1 flex flex-col border-[1.5px] border-[#111110] bg-white p-4 space-y-3">
+
+              <h2 className="font-editorial text-xl sm:text-2xl font-bold text-slate-900">
+                {isParsing ? 'Reading your PDF privately…' : 'Drop your resume here'}
+              </h2>
+              <p className="text-sm text-slate-500 mt-1.5">
+                PDF, TXT, or Markdown · click to browse
+              </p>
+
+              <div className="mt-6 flex items-center justify-center gap-2 text-xs text-emerald-700 font-medium">
+                <Lock className="w-3.5 h-3.5" />
+                <span>Private by design — your resume never leaves your browser</span>
+              </div>
+            </div>
+
+            {/* Quiet Paste Toggle + Sample Chips */}
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-1 text-xs text-slate-500">
+              <div className="flex flex-wrap items-center justify-center gap-1.5">
+                <span className="text-slate-400">Try a sample:</span>
+                {SAMPLE_RESUMES.map((sample) => (
+                  <button
+                    key={sample.id}
+                    type="button"
+                    onClick={() => {
+                      const parsed = buildCandidateResume(sample.text, sample.label);
+                      trackEvent('resume_uploaded', { method: 'sample', sampleId: sample.id });
+                      trackEvent('report_viewed', { skills: parsed.skills.length });
+                      onSetCandidate(parsed);
+                    }}
+                    className="px-3 py-1 rounded-full bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 font-medium transition-colors"
+                  >
+                    {sample.label}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowPasteBox((v) => !v)}
+                className="text-blue-600 hover:text-blue-700 font-medium shrink-0"
+              >
+                {showPasteBox ? 'Hide paste box' : 'Or paste resume text'}
+              </button>
+            </div>
+
+            {parseError && (
+              <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200/80 text-xs text-amber-800 flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+                <span>{parseError}</span>
+              </div>
+            )}
+
+            {showPasteBox && (
+              <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-3 animate-paper-reveal">
                 <textarea
-                  rows={8}
+                  rows={7}
                   value={pasteText}
                   onChange={(e) => setPasteText(e.target.value)}
-                  placeholder="Paste your resume text (experience, shipped projects, stack)…"
-                  className="w-full flex-1 text-xs leading-relaxed text-[#111110] placeholder-[#A8A29E] bg-transparent outline-none resize-none font-mono-data"
+                  placeholder="Paste your resume text here (experience, projects, skills)…"
+                  className="w-full text-sm text-slate-900 placeholder-slate-400 bg-transparent outline-none resize-y leading-relaxed"
                 />
-                <div className="flex items-center justify-between pt-2.5 border-t border-[#CFC9BC]">
-                  <span className="text-[10px] font-mono-data text-[#767168]">
-                    {pasteText.trim() ? `${pasteText.trim().split(/\s+/).length} WORDS` : 'EMPTY BUFFER'}
+                <div className="flex items-center justify-between pt-3 border-t border-slate-100">
+                  <span className="text-xs text-slate-400">
+                    {pasteText.trim() ? `${pasteText.trim().split(/\s+/).length} words` : 'Paste text to analyze'}
                   </span>
                   <button
                     type="button"
                     onClick={handleAnalyzePaste}
-                    className="px-4 py-2 bg-[#D9381E] hover:bg-[#111110] text-[#F9F7F2] text-xs font-mono-data uppercase tracking-wider font-semibold inline-flex items-center gap-1.5 transition-colors"
+                    className="px-4 py-2 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                   >
-                    <span>Calibrate</span>
+                    <span>Match resume</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>
             )}
-
-            {parseError && (
-              <div className="p-3 border border-[#D9381E] bg-[#FDECE8] text-xs text-[#9A3412] flex items-start gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#D9381E]" />
-                <span>{parseError}</span>
-              </div>
-            )}
-
-            <p className="text-[11px] font-mono-data text-[#4A4741] leading-relaxed">
-              PDF text extraction runs inside an isolated Web Worker (<code className="text-[#111110]">pdfjs-dist</code>)
-              on your device. No file ever hits a network endpoint.
-            </p>
-          </div>
-        </section>
-
-        {/* Instant Sample Calibration Presets (Architectural 3-Column Strip) */}
-        <section className="space-y-3">
-          <div className="flex items-center justify-between text-[11px] font-mono-data uppercase tracking-[0.14em] text-[#4A4741]">
-            <span>02 // OR LOAD A CALIBRATION SAMPLE (1-CLICK DEMO)</span>
-            <button
-              type="button"
-              onClick={onGoToFeed}
-              className="text-[#111110] font-semibold hover:text-[#D9381E] inline-flex items-center gap-1 transition-colors"
-            >
-              <span>SKIP TO {totalJobs} LIVE ROLES</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 border border-[#111110] divide-y md:divide-y-0 md:divide-x divide-[#111110] bg-[#F9F7F2]">
-            {SAMPLE_RESUMES.map((sample, idx) => (
-              <button
-                key={sample.id}
-                type="button"
-                onClick={() => {
-                  const parsed = buildCandidateResume(sample.text, sample.label);
-                  trackEvent('resume_uploaded', { method: 'sample', sampleId: sample.id });
-                  trackEvent('report_viewed', { skills: parsed.skills.length });
-                  onSetCandidate(parsed);
-                }}
-                className="text-left p-5 hover:bg-[#111110] hover:text-[#F9F7F2] transition-colors group"
-              >
-                <div className="flex items-center justify-between text-[10px] font-mono-data uppercase tracking-wider text-[#767168] group-hover:text-[#D9381E]">
-                  <span>SAMPLE // 0{idx + 1}</span>
-                  <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
-                </div>
-                <div className="font-editorial text-xl font-medium mt-1.5">{sample.label}</div>
-                <p className="text-xs text-[#4A4741] group-hover:text-[#B8B2A6] mt-1 leading-relaxed">
-                  {sample.subtitle}
-                </p>
-              </button>
-            ))}
+          {/* Subtle 3-Pillar Product Summary */}
+          <div className="pt-8 grid grid-cols-1 sm:grid-cols-3 gap-6 max-w-3xl mx-auto">
+            <div className="p-5 rounded-2xl bg-slate-50/70 border border-slate-200/70 space-y-1.5">
+              <div className="text-sm font-semibold text-slate-900">Honest skill matching</div>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                See both what matches and what’s missing on every single role — ranked against live startup demand.
+              </p>
+            </div>
+            <div className="p-5 rounded-2xl bg-slate-50/70 border border-slate-200/70 space-y-1.5">
+              <div className="text-sm font-semibold text-slate-900">ATS resume tailor</div>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                Re-order bullets and surface real skills for a specific startup, then export a clean single-column PDF.
+              </p>
+            </div>
+            <div className="p-5 rounded-2xl bg-slate-50/70 border border-slate-200/70 space-y-1.5">
+              <div className="text-sm font-semibold text-slate-900">Prep &amp; offer tools</div>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                Drill the exact technical gaps interviewers will probe, and compare real cash vs startup ESOP offers.
+              </p>
+            </div>
           </div>
-        </section>
+        </div>
       </div>
     );
   }
 
   // =========================================================================
-  // STATE B: THE CALIBRATED INSTRUMENT REPORT (SWISS BROADSHEET)
+  // STATE B: CLEAN STRIPE / APPLE RESUME MATCH REPORT
   // =========================================================================
   const topPreviewMatches = report.matches.slice(0, 5);
   const topMatchId = topPreviewMatches[0]?.job.id ?? '';
   const passedSignals = report.signalAudit.filter((s) => s.passed).length;
 
-  // Composite Readiness Index (0..100) calibrated transparently from real data
   const reachScore = Math.min(100, Math.round(((report.strongFitCount * 2 + report.goodFitCount) / 80) * 100));
   const proofScore = Math.round((passedSignals / report.signalAudit.length) * 100);
   const stackScore = Math.min(100, Math.round((candidate.skills.length / 10) * 100));
   const accessScore = Math.min(100, Math.round((report.directEmailFitCount / 20) * 100));
   const compositeReadiness = Math.round(reachScore * 0.4 + proofScore * 0.3 + stackScore * 0.2 + accessScore * 0.1);
   const dialLabel =
-    compositeReadiness >= 75 ? 'High Signal' : compositeReadiness >= 50 ? 'Competitive' : 'Needs Calibration';
+    compositeReadiness >= 75 ? 'Strong standing' : compositeReadiness >= 50 ? 'Competitive' : 'Room to grow';
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-8 py-6 sm:py-8 space-y-8 animate-paper-reveal">
-      {/* Top Status Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#111110] text-xs">
-        <div className="flex flex-wrap items-center gap-2 font-mono-data text-[11px] text-[#4A4741]">
-          <Lock className="w-3.5 h-3.5 text-[#0D6847]" />
-          <span className="uppercase">
-            SOURCE: <strong className="text-[#111110]">{candidate.sourceLabel}</strong>
+    <div className="max-w-6xl mx-auto px-5 sm:px-8 py-8 sm:py-10 space-y-8 animate-paper-reveal">
+      {/* Clean Top Action Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex items-center gap-2 text-xs text-slate-500">
+          <Lock className="w-3.5 h-3.5 text-emerald-600" />
+          <span>
+            Analyzed locally from <strong className="text-slate-900 font-semibold">{candidate.sourceLabel}</strong>
           </span>
-          <span>//</span>
-          <span>{report.editionNumber}</span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2.5">
           <button
             type="button"
             onClick={() => onSetCandidate(null)}
-            className="px-3 py-1.5 border border-[#111110] bg-[#F9F7F2] hover:bg-[#111110] hover:text-[#F9F7F2] text-[11px] font-mono-data uppercase tracking-wider font-semibold inline-flex items-center gap-1.5 transition-colors"
+            className="px-3.5 py-2 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
           >
-            <RotateCcw className="w-3 h-3" />
-            <span>New CV</span>
+            <RotateCcw className="w-3.5 h-3.5 text-slate-400" />
+            <span>Upload new CV</span>
           </button>
 
           <button
             type="button"
             onClick={onGoToFeed}
-            className="px-3.5 py-1.5 bg-[#D9381E] hover:bg-[#111110] text-[#F9F7F2] text-[11px] font-mono-data uppercase tracking-wider font-semibold inline-flex items-center gap-1.5 transition-colors"
+            className="px-4 py-2 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs inline-flex items-center gap-1.5 transition-colors"
           >
-            <span>Open {report.strongFitCount + report.goodFitCount} Matches</span>
+            <span>Explore {report.strongFitCount + report.goodFitCount} matches</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>
 
-      {/* HERO GRID: Left 7 Cols Editorial Verdict + Pro Launchers | Right 5 Cols Braun Radial Signal Dial */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 border border-[#111110] bg-[#F9F7F2]">
-        <div className="lg:col-span-7 p-6 sm:p-8 flex flex-col justify-between gap-6 lg:border-r border-[#111110]">
-          <div className="space-y-4">
-            <div className="text-[10px] font-mono-data uppercase tracking-[0.16em] text-[#D9381E] font-semibold">
-              {candidate.roles[0]}
-              {candidate.yearsOfExperience !== null ? ` // ~${candidate.yearsOfExperience} YRS EXP` : ''} //{' '}
-              {candidate.skills.length} SKILLS EXTRACTED
+      {/* HERO SUMMARY CARD + CIRCULAR READINESS RING */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        <div className="lg:col-span-8 card-clean p-6 sm:p-8 flex flex-col justify-between gap-6">
+          <div className="space-y-3">
+            <div className="inline-flex flex-wrap items-center gap-2 text-xs font-medium text-blue-700 bg-blue-50 px-3 py-1 rounded-full">
+              <span>{candidate.roles[0]}</span>
+              {candidate.yearsOfExperience !== null && <span>· ~{candidate.yearsOfExperience} yrs exp</span>}
+              <span>· {candidate.skills.length} skills found</span>
             </div>
 
-            <h1 className="font-editorial text-4xl sm:text-5xl font-medium text-[#111110] leading-[1.04] tracking-[-0.02em]">
+            <h1 className="font-editorial text-3xl sm:text-4xl font-bold text-slate-900 leading-tight">
               {report.verdictHeadline}
             </h1>
 
-            <p className="text-[15px] text-[#4A4741] leading-relaxed">{report.verdictSubline}</p>
+            <p className="text-sm sm:text-base text-slate-500 leading-relaxed">{report.verdictSubline}</p>
           </div>
 
-          {/* Interactive Hardware-Style Skill Switchboard */}
-          <div className="space-y-2.5 pt-4 border-t border-[#CFC9BC]">
-            <div className="text-[10px] font-mono-data uppercase tracking-[0.14em] text-[#767168]">
-              ACTIVE STACK SWITCHBOARD — TOGGLE SKILLS TO RE-CALIBRATE LIVE
-            </div>
+          {/* Editable Skills Pill Bar */}
+          <div className="space-y-2.5 pt-4 border-t border-slate-100">
+            <span className="text-xs font-medium text-slate-400">
+              Your skills — add or remove to recalculate matches live
+            </span>
             <div className="flex flex-wrap items-center gap-1.5">
               {candidate.skills.map((skill) => (
                 <span
                   key={skill}
-                  className="inline-flex items-center gap-1 pl-2.5 pr-1.5 py-1 border border-[#111110] bg-white text-xs font-mono-data text-[#111110]"
+                  className="inline-flex items-center gap-1 pl-3 pr-2 py-1 rounded-full bg-slate-100 text-xs font-medium text-slate-800"
                 >
                   <span>{skill}</span>
                   <button
                     type="button"
                     onClick={() => onRemoveSkill(skill)}
-                    className="p-0.5 text-[#767168] hover:text-[#D9381E] transition-colors"
+                    className="p-0.5 text-slate-400 hover:text-slate-800 transition-colors"
                     aria-label={`Remove ${skill}`}
                   >
                     <X className="w-3 h-3" />
@@ -520,11 +477,11 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                       setSkillInput('');
                     }
                   }}
-                  placeholder="+ Add skill…"
-                  className="w-32 focus:w-44 transition-all px-2.5 py-1 border border-dashed border-[#767168] focus:border-[#111110] bg-transparent text-xs font-mono-data text-[#111110] placeholder-[#767168] outline-none"
+                  placeholder="+ Add skill"
+                  className="w-28 focus:w-40 transition-all px-3 py-1 rounded-full border border-dashed border-slate-300 focus:border-blue-500 bg-white text-xs text-slate-900 placeholder-slate-400 outline-none"
                 />
                 {skillInput.trim() && availableSuggestions.length > 0 && (
-                  <div className="absolute left-0 top-full mt-1 w-48 bg-white border border-[#111110] shadow-lg z-30 py-1">
+                  <div className="absolute left-0 top-full mt-1.5 w-48 rounded-xl bg-white border border-slate-200 shadow-lg z-30 py-1 overflow-hidden">
                     {availableSuggestions.map((s) => (
                       <button
                         key={s}
@@ -533,10 +490,10 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                           onAddSkill(s);
                           setSkillInput('');
                         }}
-                        className="w-full text-left px-3 py-1.5 text-xs font-mono-data text-[#111110] hover:bg-[#EFECE4] flex items-center justify-between"
+                        className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-blue-50 hover:text-blue-700 flex items-center justify-between"
                       >
                         <span>{s}</span>
-                        <Plus className="w-3 h-3 text-[#D9381E]" />
+                        <Plus className="w-3 h-3 text-blue-600" />
                       </button>
                     ))}
                   </div>
@@ -545,128 +502,108 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
             </div>
           </div>
 
-          {/* Direct Launchers into the 3 Monetizable Pro Studios */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-3 border-t border-[#CFC9BC]">
+          {/* Clean Pro Action Shortcuts */}
+          <div className="flex flex-wrap items-center gap-2.5 pt-2">
             <button
               type="button"
               onClick={() => topMatchId && onOpenTailorForJob(topMatchId)}
-              className="px-3 py-2.5 border border-[#111110] bg-white hover:bg-[#111110] hover:text-[#F9F7F2] text-left transition-colors group"
+              className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
             >
-              <div className="flex items-center justify-between text-[10px] font-mono-data uppercase text-[#D9381E] group-hover:text-[#F9F7F2]">
-                <span>PRO // TAILOR</span>
-                <SlidersHorizontal className="w-3 h-3" />
-              </div>
-              <div className="text-xs font-semibold mt-0.5">Tailor ATS PDF</div>
+              <SlidersHorizontal className="w-3.5 h-3.5 text-blue-400" />
+              <span>Tailor ATS Resume</span>
             </button>
 
             <button
               type="button"
               onClick={() => topMatchId && onOpenPrepForJob(topMatchId)}
-              className="px-3 py-2.5 border border-[#111110] bg-white hover:bg-[#111110] hover:text-[#F9F7F2] text-left transition-colors group"
+              className="px-4 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
             >
-              <div className="flex items-center justify-between text-[10px] font-mono-data uppercase text-[#D9381E] group-hover:text-[#F9F7F2]">
-                <span>PRO // DRILL</span>
-                <BookOpen className="w-3 h-3" />
-              </div>
-              <div className="text-xs font-semibold mt-0.5">Prep Gap Interview</div>
+              <BookOpen className="w-3.5 h-3.5 text-blue-600" />
+              <span>Prep Interview Gaps</span>
             </button>
 
             <button
               type="button"
               onClick={onOpenOfferLab}
-              className="px-3 py-2.5 border border-[#111110] bg-white hover:bg-[#111110] hover:text-[#F9F7F2] text-left transition-colors group"
+              className="px-4 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
             >
-              <div className="flex items-center justify-between text-[10px] font-mono-data uppercase text-[#D9381E] group-hover:text-[#F9F7F2]">
-                <span>PRO // COMP</span>
-                <Scale className="w-3 h-3" />
-              </div>
-              <div className="text-xs font-semibold mt-0.5">Model ESOP Offers</div>
+              <Scale className="w-3.5 h-3.5 text-blue-600" />
+              <span>Compare Offers</span>
             </button>
           </div>
         </div>
 
-        {/* RIGHT 5 COLS: Bespoke Braun Radial Signal Gauge */}
-        <div className="lg:col-span-5 bg-[#111110] flex flex-col justify-between">
+        <div className="lg:col-span-4">
           <SignalGauge
             score={compositeReadiness}
             label={dialLabel}
             editionNumber={report.editionNumber}
             axes={[
-              { code: 'A1', label: 'STRONG FITS', value: reachScore, readout: String(report.strongFitCount) },
-              { code: 'A2', label: 'GOOD FITS', value: Math.min(100, report.goodFitCount * 2), readout: String(report.goodFitCount) },
-              { code: 'A3', label: 'PROOF AUDIT', value: proofScore, readout: `${passedSignals}/4` },
-              { code: 'A4', label: 'DIRECT EMAILS', value: accessScore, readout: String(report.directEmailFitCount) },
+              { code: '', label: 'Strong fits', value: reachScore, readout: String(report.strongFitCount) },
+              { code: '', label: 'Good fits', value: Math.min(100, report.goodFitCount * 2), readout: String(report.goodFitCount) },
+              { code: '', label: 'CV checks', value: proofScore, readout: `${passedSignals}/4` },
+              { code: '', label: 'Direct emails', value: accessScore, readout: String(report.directEmailFitCount) },
             ]}
           />
         </div>
       </section>
 
-      {/* SECOND BAND: Architectural 12-Col Breakdown */}
+      {/* SECOND SECTION: 2-Column Clean Cards */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* LEFT 7 COLS */}
         <div className="lg:col-span-7 space-y-6">
-          {/* 01 // Concrete Next Action */}
-          <div className="border border-[#111110] border-l-4 border-l-[#D9381E] bg-[#F9F7F2] p-6 space-y-2">
-            <div className="text-[10px] font-mono-data uppercase tracking-[0.16em] text-[#D9381E] font-semibold">
-              01 // HIGHEST-LEVERAGE NEXT STEP
-            </div>
-            <h2 className="font-editorial text-2xl sm:text-3xl font-medium text-[#111110] leading-snug">
+          {/* Next Step Card */}
+          <div className="rounded-2xl bg-blue-50/70 border border-blue-100 p-6 space-y-2">
+            <span className="text-xs font-semibold text-blue-700">Recommended next step</span>
+            <h2 className="font-editorial text-xl sm:text-2xl font-bold text-slate-900 leading-snug">
               {report.nextStepTitle}
             </h2>
-            <p className="text-[13.5px] text-[#4A4741] leading-relaxed">{report.nextStepBody}</p>
+            <p className="text-sm text-slate-600 leading-relaxed">{report.nextStepBody}</p>
           </div>
 
-          {/* 02 // Roles You Fit */}
-          <div className="border border-[#111110] bg-[#F9F7F2]">
-            <div className="px-5 py-3 border-b border-[#111110] bg-[#EFECE4] flex items-center justify-between">
-              <h2 className="text-xs font-mono-data uppercase tracking-[0.14em] font-semibold text-[#111110]">
-                02 // ROLES YOU ACTUALLY FIT
-              </h2>
-              <span className="text-[10px] font-mono-data text-[#767168]">CV EVIDENCE</span>
-            </div>
-            <div className="divide-y divide-[#CFC9BC]">
+          {/* Best-Fit Roles */}
+          <div className="card-clean p-6 space-y-4">
+            <h2 className="font-editorial text-lg font-bold text-slate-900">Roles that fit your resume</h2>
+            <div className="divide-y divide-slate-100">
               {report.topRoles.map((item) => (
-                <div key={item.role} className="p-5 space-y-1.5">
-                  <div className="flex items-baseline justify-between gap-3">
-                    <h3 className="font-editorial text-xl font-medium text-[#111110]">{item.role}</h3>
-                    <span className="text-xs font-mono-data font-semibold text-[#0D6847] shrink-0">
-                      {item.matchingJobsCount} LIVE ROLES
+                <div key={item.role} className="py-3.5 first:pt-0 last:pb-0 space-y-1">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-sm font-semibold text-slate-900">{item.role}</span>
+                    <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold shrink-0">
+                      {item.matchingJobsCount} matches
                     </span>
                   </div>
-                  <p className="text-xs text-[#4A4741] leading-relaxed">{item.note}</p>
+                  <p className="text-xs text-slate-500 leading-relaxed">{item.note}</p>
                 </div>
               ))}
             </div>
           </div>
 
-          {/* 03 // 4-Point Signal Audit + Fact-Locked Bullet Lab */}
-          <div className="border border-[#111110] bg-[#F9F7F2]">
-            <div className="px-5 py-3 border-b border-[#111110] bg-[#EFECE4] flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-xs font-mono-data uppercase tracking-[0.14em] font-semibold text-[#111110]">
-                03 // 4-POINT FOUNDER SKIM AUDIT
-              </h2>
+          {/* 4-Point Resume Checklist */}
+          <div className="card-clean p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-editorial text-lg font-bold text-slate-900">Resume signal check</h2>
               <button
                 type="button"
                 onClick={() => setIsBulletLabOpen(true)}
-                className="text-[11px] font-mono-data uppercase tracking-wider font-semibold text-[#D9381E] hover:underline inline-flex items-center gap-1"
+                className="text-xs font-semibold text-blue-600 hover:text-blue-700 inline-flex items-center gap-1.5"
               >
-                <PenLine className="w-3 h-3" />
-                <span>Open X-Y-Z Bullet Lab</span>
+                <PenLine className="w-3.5 h-3.5" />
+                <span>Improve bullets</span>
               </button>
             </div>
-            <div className="divide-y divide-[#CFC9BC]">
+
+            <div className="divide-y divide-slate-100">
               {report.signalAudit.map((check) => (
-                <div key={check.label} className="p-4 sm:p-5 flex items-start gap-3">
+                <div key={check.label} className="py-3.5 first:pt-0 last:pb-0 flex items-start gap-3">
                   {check.passed ? (
-                    <CheckCircle2 className="w-4 h-4 text-[#0D6847] shrink-0 mt-0.5" />
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                   ) : (
-                    <AlertCircle className="w-4 h-4 text-[#D9381E] shrink-0 mt-0.5" />
+                    <AlertCircle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
                   )}
                   <div className="space-y-0.5">
-                    <div className="text-xs font-semibold text-[#111110] uppercase font-mono-data tracking-wide">
-                      {check.label}
-                    </div>
-                    <p className="text-xs text-[#4A4741] leading-relaxed">{check.detail}</p>
+                    <div className="text-xs font-semibold text-slate-900">{check.label}</div>
+                    <p className="text-xs text-slate-500 leading-relaxed">{check.detail}</p>
                   </div>
                 </div>
               ))}
@@ -674,221 +611,192 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
           </div>
         </div>
 
-        {/* RIGHT 5 COLS: Missing Skills Demand + Newspaper Share Clipping */}
+        {/* RIGHT 5 COLS */}
         <div className="lg:col-span-5 space-y-6">
-          {/* 04 // Top 3 Missing Skills */}
-          <div className="border border-[#111110] bg-[#F9F7F2]">
-            <div className="px-5 py-3 border-b border-[#111110] bg-[#EFECE4] flex items-center justify-between">
-              <h2 className="text-xs font-mono-data uppercase tracking-[0.14em] font-semibold text-[#111110]">
-                04 // TOP MISSING SKILLS
-              </h2>
-              <span className="text-[10px] font-mono-data text-[#D9381E] font-semibold">LIVE DEMAND</span>
+          {/* Top 3 Missing Skills */}
+          <div className="card-clean p-6 space-y-5">
+            <div className="flex items-center justify-between">
+              <h2 className="font-editorial text-lg font-bold text-slate-900">Top skills to add next</h2>
+              <span className="text-xs text-slate-400">Live demand</span>
             </div>
 
-            <div className="p-5 space-y-5">
-              {report.topMissingSkills.length === 0 ? (
-                <p className="text-xs text-[#4A4741]">No glaring skill gaps across your matching roles.</p>
-              ) : (
-                report.topMissingSkills.map((gap, idx) => (
+            {report.topMissingSkills.length === 0 ? (
+              <p className="text-xs text-slate-500">No major gaps detected across your matching roles.</p>
+            ) : (
+              <div className="space-y-4">
+                {report.topMissingSkills.map((gap, idx) => (
                   <div key={gap.skill} className="space-y-2">
                     <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-sm font-bold text-[#111110]">
-                        <span className="font-mono-data text-xs text-[#767168] mr-1.5">0{idx + 1}</span>
-                        {gap.skill}
-                      </span>
-                      <span className="text-xs font-mono-data font-semibold text-[#111110]">
-                        {gap.demandPct}% ({gap.demandCount})
+                      <span className="text-sm font-semibold text-slate-900">{gap.skill}</span>
+                      <span className="text-xs font-medium text-slate-500 tabular-nums">
+                        {gap.demandPct}% ({gap.demandCount} jobs)
                       </span>
                     </div>
 
-                    <div className="w-full h-2.5 bg-[#DDD7CA]">
+                    <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
                       <div
-                        className={`h-full transition-all duration-500 ${
-                          idx === 0 ? 'bg-[#D9381E]' : 'bg-[#111110]'
+                        className={`h-full rounded-full transition-all duration-500 ${
+                          idx === 0 ? 'bg-blue-600' : 'bg-slate-400'
                         }`}
                         style={{ width: `${Math.max(8, Math.min(100, gap.demandPct))}%` }}
                       />
                     </div>
 
-                    <div className="flex items-center justify-between text-[11px] text-[#4A4741]">
+                    <div className="flex items-center justify-between text-xs text-slate-400">
                       <span>
                         {gap.unlocksCount > 0
-                          ? `Promotes +${gap.unlocksCount} roles up a tier`
-                          : 'Frequently paired with your core stack'}
+                          ? `Boosts ${gap.unlocksCount} more roles`
+                          : 'Commonly paired with your stack'}
                       </span>
                       <button
                         type="button"
                         onClick={() => onAddSkill(gap.skill)}
-                        className="font-mono-data text-[10px] uppercase tracking-wider font-semibold text-[#0D6847] hover:underline"
+                        className="text-blue-600 hover:text-blue-700 font-medium"
                       >
-                        + Simulate
+                        + Try adding
                       </button>
                     </div>
                   </div>
-                ))
-              )}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
 
-          {/* 05 // Shareable Swiss Report Card */}
-          <div className="border border-[#111110] bg-[#F9F7F2] p-5 space-y-4">
-            <div className="flex items-center justify-between text-[10px] font-mono-data uppercase tracking-[0.14em] text-[#4A4741]">
-              <span className="font-semibold text-[#111110]">05 // SHAREABLE REPORT CARD</span>
-              <span>NO EMAIL / PHONE</span>
+          {/* Shareable Report Card */}
+          <div className="card-clean p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="font-editorial text-lg font-bold text-slate-900">Shareable card</h2>
+              <span className="text-xs text-slate-400">No personal info</span>
             </div>
 
-            {/* Live Clipping Preview */}
-            <div className="border-[1.5px] border-[#111110] bg-[#EFECE4]">
-              <div className="bg-[#111110] text-[#F9F7F2] px-3.5 py-2 flex items-center justify-between text-[9.5px] font-mono-data uppercase tracking-wider">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#D9381E]" />
-                  <span>JOBPILOT // REALITY CHECK</span>
-                </span>
-                <span className="text-[#9E988D]">{report.editionNumber}</span>
+            <div className="rounded-2xl border border-slate-200/80 bg-gradient-to-b from-blue-50/60 to-white p-5 space-y-3.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-blue-700">{candidate.roles[0]}</span>
+                <span className="text-slate-400">{report.totalJobsScanned} live jobs</span>
               </div>
+              <p className="font-editorial text-lg font-bold text-slate-900 leading-snug">
+                {report.verdictHeadline}
+              </p>
+              <p className="text-xs text-slate-500 leading-relaxed">{report.shareOneLiner}</p>
 
-              <div className="p-4 space-y-3">
-                <div className="text-[9.5px] font-mono-data uppercase tracking-wider text-[#D9381E] font-semibold">
-                  {candidate.roles[0]} // {report.totalJobsScanned} LIVE ROLES
+              <div className="grid grid-cols-3 gap-2 pt-3 border-t border-slate-100 text-center">
+                <div className="p-2 rounded-xl bg-emerald-50/70">
+                  <div className="text-lg font-bold text-emerald-700">{report.strongFitCount}</div>
+                  <div className="text-[11px] text-slate-500">Strong</div>
                 </div>
-                <p className="font-editorial text-2xl font-medium text-[#111110] leading-tight">
-                  {report.verdictHeadline}
-                </p>
-                <p className="text-xs text-[#4A4741] leading-relaxed">{report.shareOneLiner}</p>
-
-                <div className="grid grid-cols-3 pt-3 border-t border-[#111110] divide-x divide-[#CFC9BC] text-center">
-                  <div>
-                    <div className="font-editorial text-2xl font-semibold text-[#0D6847]">
-                      {report.strongFitCount}
-                    </div>
-                    <div className="text-[9.5px] font-mono-data uppercase text-[#4A4741]">Strong</div>
+                <div className="p-2 rounded-xl bg-blue-50/70">
+                  <div className="text-lg font-bold text-blue-700">{report.goodFitCount}</div>
+                  <div className="text-[11px] text-slate-500">Good</div>
+                </div>
+                <div className="p-2 rounded-xl bg-slate-100/80">
+                  <div className="text-sm font-bold text-slate-800 truncate pt-1">
+                    {report.topMissingSkills[0]?.skill ?? 'None'}
                   </div>
-                  <div>
-                    <div className="font-editorial text-2xl font-semibold text-[#111110]">
-                      {report.goodFitCount}
-                    </div>
-                    <div className="text-[9.5px] font-mono-data uppercase text-[#4A4741]">Good</div>
-                  </div>
-                  <div className="px-1">
-                    <div className="font-editorial text-xl font-semibold text-[#D9381E] truncate">
-                      {report.topMissingSkills[0]?.skill ?? 'None'}
-                    </div>
-                    <div className="text-[9.5px] font-mono-data uppercase text-[#4A4741]">Top Gap</div>
-                  </div>
+                  <div className="text-[11px] text-slate-500">Top gap</div>
                 </div>
               </div>
             </div>
 
-            {/* Export Controls */}
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={handleDownloadPng}
-                className="col-span-2 px-3.5 py-2.5 bg-[#111110] hover:bg-[#D9381E] text-[#F9F7F2] text-xs font-mono-data uppercase tracking-wider font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                className="col-span-2 py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
               >
                 <Download className="w-3.5 h-3.5" />
-                <span>Download 1200×675 PNG</span>
+                <span>Download PNG card</span>
               </button>
 
               <button
                 type="button"
                 onClick={handleCopyImage}
-                className="px-3 py-2 border border-[#111110] bg-white hover:bg-[#EFECE4] text-[#111110] text-[11px] font-mono-data uppercase font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                className="py-2 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors"
               >
-                <Share2 className="w-3.5 h-3.5" />
-                <span>Copy Img</span>
+                <Share2 className="w-3.5 h-3.5 text-slate-400" />
+                <span>Copy image</span>
               </button>
 
               <div className="grid grid-cols-2 gap-1.5">
                 <button
                   type="button"
                   onClick={handleCopyPostText}
-                  className="px-2 py-2 border border-[#111110] bg-white hover:bg-[#EFECE4] text-[#111110] text-[11px] font-mono-data uppercase font-semibold inline-flex items-center justify-center gap-1 transition-colors"
-                  title="Copy LinkedIn / X caption"
+                  className="py-2 px-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium inline-flex items-center justify-center gap-1 transition-colors"
                 >
                   {shareFeedback?.includes('caption') ? (
-                    <Check className="w-3.5 h-3.5 text-[#0D6847]" />
+                    <Check className="w-3.5 h-3.5 text-emerald-600" />
                   ) : (
-                    <Copy className="w-3.5 h-3.5" />
+                    <Copy className="w-3.5 h-3.5 text-slate-400" />
                   )}
                   <span>Post</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleCopyShareLink}
-                  className="px-2 py-2 border border-[#111110] bg-white hover:bg-[#EFECE4] text-[#111110] text-[11px] font-mono-data uppercase font-semibold inline-flex items-center justify-center gap-1 transition-colors"
-                  title="Copy anonymized share link"
+                  className="py-2 px-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium inline-flex items-center justify-center gap-1 transition-colors"
                 >
-                  <Link2 className="w-3.5 h-3.5" />
+                  <Link2 className="w-3.5 h-3.5 text-slate-400" />
                   <span>Link</span>
                 </button>
               </div>
             </div>
 
-            {shareFeedback && (
-              <p className="text-[11px] font-mono-data text-[#0D6847] font-medium">{shareFeedback}</p>
-            )}
+            {shareFeedback && <p className="text-xs text-emerald-700 font-medium">{shareFeedback}</p>}
           </div>
         </div>
       </section>
 
-      {/* THIRD BAND: Top 5 Live Matches Table with Direct Pro Studio Actions */}
-      <section className="border border-[#111110] bg-[#F9F7F2]">
-        <div className="px-5 py-3.5 border-b border-[#111110] bg-[#EFECE4] flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-xs font-mono-data uppercase tracking-[0.14em] font-semibold text-[#111110]">
-            06 // TOP 5 LIVE MATCHES RIGHT NOW
-          </h2>
+      {/* TOP 5 MATCHES */}
+      <section className="card-clean overflow-hidden">
+        <div className="px-6 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-editorial text-lg font-bold text-slate-900">Your top matches today</h2>
           <button
             type="button"
             onClick={onGoToFeed}
-            className="text-xs font-mono-data uppercase tracking-wider font-semibold text-[#D9381E] hover:underline inline-flex items-center gap-1"
+            className="text-xs font-semibold text-blue-600 hover:text-blue-700 inline-flex items-center gap-1"
           >
-            <span>Open Live Desk ({report.totalJobsScanned})</span>
+            <span>Browse all {report.totalJobsScanned} jobs</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
 
-        <div className="divide-y divide-[#CFC9BC]">
+        <div className="divide-y divide-slate-100">
           {topPreviewMatches.map((m) => (
             <div
               key={m.job.id}
               onClick={() => onInspectMatch(m)}
-              className="p-4 sm:px-5 hover:bg-[#EFECE4]/70 transition-colors flex flex-col lg:flex-row lg:items-center justify-between gap-3 cursor-pointer group"
+              className="px-6 py-4 hover:bg-slate-50/70 transition-colors flex flex-col lg:flex-row lg:items-center justify-between gap-3 cursor-pointer group"
             >
               <div className="space-y-1 min-w-0">
                 <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                  <span className="text-sm font-bold text-[#111110] group-hover:text-[#D9381E] transition-colors">
+                  <span className="text-sm font-semibold text-slate-900 group-hover:text-blue-600 transition-colors">
                     {m.job.company}
                   </span>
-                  <span className="text-[#CFC9BC]">//</span>
-                  <span className="text-sm text-[#4A4741] truncate">{m.job.title}</span>
+                  <span className="text-slate-300">·</span>
+                  <span className="text-sm text-slate-600 truncate">{m.job.title}</span>
                   {m.job.salary && (
-                    <span className="text-xs font-mono-data font-semibold text-[#111110] bg-[#EFECE4] px-1.5 py-0.5 border border-[#CFC9BC]">
+                    <span className="text-xs font-semibold text-slate-900 bg-slate-100 px-2 py-0.5 rounded-full">
                       {m.job.salary}
                     </span>
                   )}
                 </div>
-                <p className="text-xs text-[#4A4741]">{m.reasonLine}</p>
+                <p className="text-xs text-slate-500">{m.reasonLine}</p>
               </div>
 
-              <div
-                className="flex flex-wrap items-center gap-2 shrink-0"
-                onClick={(e) => e.stopPropagation()}
-              >
+              <div className="flex flex-wrap items-center gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
                 <span
-                  className={`px-2 py-1 text-[11px] font-mono-data font-semibold border ${
+                  className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
                     m.tier === 'strong'
-                      ? 'bg-[#E2F1EA] border-[#0D6847] text-[#0D6847]'
-                      : 'bg-white border-[#CFC9BC] text-[#4A4741]'
+                      ? 'bg-emerald-50 text-emerald-700'
+                      : 'bg-blue-50 text-blue-700'
                   }`}
                 >
-                  {m.score}% {m.tierLabel.toUpperCase()}
+                  {m.score}% match
                 </span>
 
                 <button
                   type="button"
                   onClick={() => onOpenTailorForJob(m.job.id)}
-                  className="px-2.5 py-1 border border-[#111110] bg-white hover:bg-[#111110] hover:text-[#F9F7F2] text-[11px] font-mono-data uppercase font-semibold transition-colors"
+                  className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium transition-colors"
                 >
                   Tailor CV
                 </button>
@@ -896,7 +804,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenPrepForJob(m.job.id)}
-                  className="px-2.5 py-1 border border-[#111110] bg-white hover:bg-[#D9381E] hover:border-[#D9381E] hover:text-[#F9F7F2] text-[11px] font-mono-data uppercase font-semibold transition-colors"
+                  className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-blue-50 hover:text-blue-700 hover:border-blue-200 text-slate-700 text-xs font-medium transition-colors"
                 >
                   Prep
                 </button>
@@ -906,17 +814,13 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
         </div>
       </section>
 
-      {/* Verdict Accuracy Calibration Feedback */}
-      <section className="p-4 border border-[#CFC9BC] bg-[#F9F7F2] space-y-3">
+      {/* Quiet Accuracy Feedback */}
+      <section className="px-5 py-4 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
-          <span className="font-mono-data text-[11px] uppercase tracking-wider text-[#4A4741]">
-            CALIBRATION CHECK // WAS THIS VERDICT ACCURATE?
-          </span>
+          <span className="text-slate-600 font-medium">Was this resume match accurate?</span>
 
           {feedbackSaved ? (
-            <span className="font-mono-data text-[#0D6847] font-semibold">
-              LOGGED — THANK YOU.
-            </span>
+            <span className="text-emerald-700 font-medium">Thanks for the feedback.</span>
           ) : (
             <div className="flex items-center gap-2">
               <button
@@ -926,20 +830,20 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                   setFeedbackSaved(true);
                   trackEvent('feedback_submitted', { rating: 'spot_on' });
                 }}
-                className="px-3 py-1 border border-[#111110] bg-white hover:bg-[#0D6847] hover:border-[#0D6847] hover:text-white text-[11px] font-mono-data uppercase font-semibold transition-colors"
+                className="px-3 py-1.5 rounded-full border border-slate-200 bg-white hover:border-emerald-300 hover:text-emerald-700 text-slate-700 font-medium transition-colors"
               >
                 Spot on
               </button>
               <button
                 type="button"
                 onClick={() => setVerdictVote('off')}
-                className={`px-3 py-1 border text-[11px] font-mono-data uppercase font-semibold transition-colors ${
+                className={`px-3 py-1.5 rounded-full border font-medium transition-colors ${
                   verdictVote === 'off'
-                    ? 'border-[#D9381E] bg-[#FDECE8] text-[#D9381E]'
-                    : 'border-[#111110] bg-white hover:border-[#D9381E] text-[#111110]'
+                    ? 'border-blue-300 bg-blue-50 text-blue-700'
+                    : 'border-slate-200 bg-white hover:border-slate-300 text-slate-700'
                 }`}
               >
-                Slightly off
+                Needs work
               </button>
             </div>
           )}
@@ -951,20 +855,20 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
               type="text"
               value={verdictNote}
               onChange={(e) => setVerdictNote(e.target.value)}
-              placeholder="What did we miss? (e.g. missed Scala, misread YOE, wrong role…)"
-              className="flex-1 px-3 py-1.5 bg-white border border-[#111110] text-xs text-[#111110] outline-none"
+              placeholder="What did we miss? (e.g. missed a skill or wrong role)"
+              className="flex-1 px-3.5 py-2 rounded-xl bg-white border border-slate-200 focus:border-blue-500 text-xs text-slate-900 outline-none"
             />
             <a
-              href={`https://github.com/SAJAL-MALHOTRA/jobpilot/issues/new?title=${encodeURIComponent('Reality Check parser feedback')}&body=${encodeURIComponent(verdictNote || 'What was off:')}`}
+              href={`https://github.com/SAJAL-MALHOTRA/jobpilot/issues/new?title=${encodeURIComponent('Resume match feedback')}&body=${encodeURIComponent(verdictNote || 'What was off:')}`}
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => {
                 trackEvent('feedback_submitted', { rating: 'off' });
                 setFeedbackSaved(true);
               }}
-              className="px-3.5 py-1.5 bg-[#111110] text-[#F9F7F2] text-xs font-mono-data uppercase font-semibold text-center hover:bg-[#D9381E] transition-colors shrink-0"
+              className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold text-center transition-colors shrink-0"
             >
-              Send feedback ↗
+              Send feedback
             </a>
           </div>
         )}

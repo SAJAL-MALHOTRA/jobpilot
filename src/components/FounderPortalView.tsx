@@ -262,26 +262,22 @@ export const FounderPortalView: React.FC<FounderPortalViewProps> = ({
     'Send 3 sentences on the hardest production system you owned + a GitHub or live URL.';
 
   return (
-    <div className="max-w-5xl mx-auto px-5 sm:px-8 py-8 sm:py-10 space-y-8 animate-paper-reveal">
-      {/* Masthead */}
+    <div className="max-w-5xl mx-auto px-5 sm:px-8 py-10 sm:py-14 space-y-10 animate-paper-reveal">
+      {/* Hero */}
       <section className="space-y-4">
-        <div className="editorial-double-rule" />
-
-        <div className="space-y-2.5">
-          <div className="inline-flex items-center gap-2 text-[11px] font-mono-data uppercase tracking-widest text-[#0F5132] font-semibold">
-            <BadgeCheck className="w-3.5 h-3.5" />
-            <span>For Founders & Hiring Engineers · Verified Startup Portal</span>
-          </div>
-
-          <h1 className="font-editorial text-4xl sm:text-5xl md:text-[54px] text-[#141413] leading-[1.05] tracking-[-0.015em]">
-            Escape 800 bot resumes. Get short, proof-backed pitches.
-          </h1>
-
-          <p className="text-sm sm:text-[15px] text-[#57534E] leading-relaxed max-w-2xl">
-            Claim your startup board, declare your 3 real must-have skills, and publish an honest salary band.
-            Candidates whose CVs match send you a 4-line engineering note — zero bulk auto-apply spam.
-          </p>
+        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-medium">
+          <BadgeCheck className="w-3.5 h-3.5" />
+          <span>For founders &amp; hiring engineers · Verified startup portal</span>
         </div>
+
+        <h1 className="text-3xl sm:text-5xl font-semibold tracking-tight text-slate-900 leading-[1.08] max-w-3xl">
+          Escape 800 bot resumes. Get short, proof-backed pitches.
+        </h1>
+
+        <p className="text-sm sm:text-base text-slate-500 leading-relaxed max-w-2xl">
+          Claim your startup board, declare your 3 real must-have skills, and publish an honest salary band.
+          Candidates whose CVs match send you a 4-line engineering note — zero bulk auto-apply spam.
+        </p>
       </section>
 
       {/* Main 2-Column Layout */}
@@ -289,25 +285,30 @@ export const FounderPortalView: React.FC<FounderPortalViewProps> = ({
         {/* LEFT COLUMN (7 cols): Claim & Verification Form */}
         <form
           onSubmit={handleSubmit}
-          className="lg:col-span-7 p-5 sm:p-6 rounded-md bg-[#FDFBF7] border border-[#E2DDD3] space-y-6"
+          className="lg:col-span-7 p-6 sm:p-8 rounded-3xl bg-white border border-slate-200/80 shadow-sm space-y-7"
           noValidate
         >
-          {/* Mode Switch: Claim Existing vs New Startup */}
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[11px] font-mono-data uppercase tracking-wider text-[#141413] font-semibold">
-                01 · Identify your startup
-              </span>
+          {/* Step 1: Identify your startup */}
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="inline-flex items-center gap-2.5">
+                <span className="w-6 h-6 rounded-full bg-blue-50 text-blue-700 text-xs font-semibold inline-flex items-center justify-center">
+                  1
+                </span>
+                <span className="text-sm font-semibold text-slate-900">
+                  Identify your startup
+                </span>
+              </div>
 
-              <div className="inline-flex rounded border border-[#D6D0C4] bg-white p-0.5 text-[11px]">
+              <div className="inline-flex rounded-xl bg-slate-100 p-1 text-xs">
                 <button
                   type="button"
                   onClick={() => setEntryMode('existing')}
                   disabled={existingBoards.length === 0}
-                  className={`px-2.5 py-1 rounded-xs font-medium transition-colors ${
+                  className={`px-3 py-1 rounded-lg font-medium transition-all ${
                     entryMode === 'existing'
-                      ? 'bg-[#141413] text-[#F7F5F0]'
-                      : 'text-[#57534E] hover:text-[#141413] disabled:opacity-40'
+                      ? 'bg-white text-slate-900 shadow-sm'
+                      : 'text-slate-500 hover:text-slate-800 disabled:opacity-40'
                   }`}
                 >
                   Claim live board ({existingBoards.length})
@@ -318,10 +319,10 @@ export const FounderPortalView: React.FC<FounderPortalViewProps> = ({
                     setEntryMode('new');
                     setSelectedExisting('');
                   }}
-                  className={`px-2.5 py-1 rounded-xs font-medium transition-colors ${
+                  className={`px-3 py-1 rounded-lg font-medium transition-all ${
                     entryMode === 'new'
-                      ? 'bg-[#141413] text-[#F7F5F0]'
-                      : 'text-[#57534E] hover:text-[#141413]'
+                      ? 'bg-white text-slate-900 shadow-sm'
+                      : 'text-slate-500 hover:text-slate-800'
                   }`}
                 >
                   New startup
@@ -331,14 +332,14 @@ export const FounderPortalView: React.FC<FounderPortalViewProps> = ({
 
             {entryMode === 'existing' && existingBoards.length > 0 && (
               <div className="space-y-1.5">
-                <label htmlFor="founder-existing-select" className="text-xs font-medium text-[#44403C]">
+                <label htmlFor="founder-existing-select" className="text-xs font-medium text-slate-600">
                   Pick your company from today’s live feed
                 </label>
                 <select
                   id="founder-existing-select"
                   value={selectedExisting}
                   onChange={(e) => handlePickExistingCompany(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded border border-[#D6D0C4] focus:border-[#141413] bg-white text-sm text-[#141413] outline-none"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 bg-white text-sm text-slate-900 outline-none transition-all"
                 >
                   <option value="">Select an existing startup…</option>
                   {existingBoards.slice(0, 60).map((board) => (
@@ -350,9 +351,9 @@ export const FounderPortalView: React.FC<FounderPortalViewProps> = ({
               </div>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <label htmlFor="founder-company" className="text-xs font-semibold text-[#141413]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div className="space-y-1.5">
+                <label htmlFor="founder-company" className="text-xs font-medium text-slate-700">
                   Startup name *
                 </label>
                 <input
@@ -361,13 +362,13 @@ export const FounderPortalView: React.FC<FounderPortalViewProps> = ({
                   value={companyName}
                   onChange={(e) => setCompanyName(e.target.value)}
                   placeholder="e.g. Linear, PostHog, Sarvam AI"
-                  className="w-full px-3 py-2 rounded border border-[#D6D0C4] focus:border-[#141413] bg-white text-sm text-[#141413] placeholder-[#A8A29E] outline-none"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 bg-white text-sm text-slate-900 placeholder:text-slate-400 outline-none transition-all"
                   required
                 />
               </div>
 
-              <div className="space-y-1">
-                <label htmlFor="founder-website" className="text-xs font-semibold text-[#141413]">
+              <div className="space-y-1.5">
+                <label htmlFor="founder-website" className="text-xs font-medium text-slate-700">
                   Company website
                 </label>
                 <input
@@ -376,15 +377,15 @@ export const FounderPortalView: React.FC<FounderPortalViewProps> = ({
                   value={website}
                   onChange={(e) => setWebsite(e.target.value)}
                   placeholder="https://company.com"
-                  className="w-full px-3 py-2 rounded border border-[#D6D0C4] focus:border-[#141413] bg-white text-sm text-[#141413] placeholder-[#A8A29E] outline-none"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 bg-white text-sm text-slate-900 placeholder:text-slate-400 outline-none transition-all"
                 />
               </div>
             </div>
 
             {/* Work Email with Personal Domain Rejection */}
-            <div className="space-y-1">
-              <label htmlFor="founder-email" className="text-xs font-semibold text-[#141413]">
-                Company work email * <span className="font-normal text-[#78716C]">(domain-verified)</span>
+            <div className="space-y-1.5">
+              <label htmlFor="founder-email" className="text-xs font-medium text-slate-700">
+                Company work email * <span className="font-normal text-slate-400">(domain-verified)</span>
               </label>
               <input
                 id="founder-email"
@@ -393,21 +394,21 @@ export const FounderPortalView: React.FC<FounderPortalViewProps> = ({
                 onChange={(e) => setWorkEmail(e.target.value)}
                 onBlur={() => setEmailTouched(true)}
                 placeholder="founder@yourstartup.com"
-                className={`w-full px-3 py-2 rounded border bg-white text-sm text-[#141413] placeholder-[#A8A29E] outline-none ${
+                className={`w-full px-3.5 py-2.5 rounded-xl border bg-white text-sm text-slate-900 placeholder:text-slate-400 outline-none transition-all ${
                   emailTouched && !emailCheck.valid
-                    ? 'border-[#9A3412]'
-                    : 'border-[#D6D0C4] focus:border-[#141413]'
+                    ? 'border-amber-400 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15'
+                    : 'border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15'
                 }`}
                 required
               />
               {emailTouched && !emailCheck.valid && emailCheck.error && (
-                <p className="text-[11px] text-[#9A3412] flex items-center gap-1.5 pt-0.5">
+                <p className="text-xs text-amber-700 flex items-center gap-1.5 pt-0.5">
                   <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                   <span>{emailCheck.error}</span>
                 </p>
               )}
               {emailCheck.valid && (
-                <p className="text-[11px] text-[#0F5132] flex items-center gap-1.5 pt-0.5">
+                <p className="text-xs text-emerald-700 flex items-center gap-1.5 pt-0.5">
                   <Check className="w-3.5 h-3.5 shrink-0" />
                   <span>Company domain @{emailCheck.domain} eligible for Verified Startup badge.</span>
                 </p>
@@ -416,10 +417,15 @@ export const FounderPortalView: React.FC<FounderPortalViewProps> = ({
           </div>
 
           {/* Step 2: ATS Board Sync */}
-          <div className="space-y-3 pt-4 border-t border-[#E2DDD3]">
-            <span className="text-[11px] font-mono-data uppercase tracking-wider text-[#141413] font-semibold">
-              02 · Connect your ATS board (optional auto-sync)
-            </span>
+          <div className="space-y-4 pt-6 border-t border-slate-200/80">
+            <div className="inline-flex items-center gap-2.5">
+              <span className="w-6 h-6 rounded-full bg-blue-50 text-blue-700 text-xs font-semibold inline-flex items-center justify-center">
+                2
+              </span>
+              <span className="text-sm font-semibold text-slate-900">
+                Connect your ATS board <span className="font-normal text-slate-400">(optional auto-sync)</span>
+              </span>
+            </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {ATS_OPTIONS.map((opt) => (
@@ -427,10 +433,10 @@ export const FounderPortalView: React.FC<FounderPortalViewProps> = ({
                   key={opt.value}
                   type="button"
                   onClick={() => setAtsProvider(opt.value)}
-                  className={`px-3 py-2 rounded border text-xs font-medium transition-colors ${
+                  className={`px-3 py-2.5 rounded-xl border text-xs font-medium transition-all ${
                     atsProvider === opt.value
-                      ? 'bg-[#141413] text-[#F7F5F0] border-[#141413]'
-                      : 'bg-white text-[#44403C] border-[#D6D0C4] hover:border-[#141413]'
+                      ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50 hover:border-slate-300'
                   }`}
                 >
                   {opt.label}
@@ -439,12 +445,12 @@ export const FounderPortalView: React.FC<FounderPortalViewProps> = ({
             </div>
 
             {atsProvider !== 'direct' && (
-              <div className="space-y-1">
-                <label htmlFor="founder-ats-slug" className="text-xs font-medium text-[#44403C]">
+              <div className="space-y-1.5">
+                <label htmlFor="founder-ats-slug" className="text-xs font-medium text-slate-600">
                   {selectedAtsMeta?.label} board slug
                 </label>
-                <div className="flex items-center rounded border border-[#D6D0C4] focus-within:border-[#141413] bg-white overflow-hidden">
-                  <span className="px-3 py-2 bg-[#EFECE5] text-[11px] font-mono-data text-[#57534E] border-r border-[#E2DDD3] shrink-0">
+                <div className="flex items-center rounded-xl border border-slate-200 focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/15 bg-white overflow-hidden transition-all">
+                  <span className="px-3.5 py-2.5 bg-slate-50 text-xs font-mono-data text-slate-500 border-r border-slate-200 shrink-0">
                     {selectedAtsMeta?.urlPrefix}
                   </span>
                   <input
@@ -453,7 +459,7 @@ export const FounderPortalView: React.FC<FounderPortalViewProps> = ({
                     value={atsSlug}
                     onChange={(e) => setAtsSlug(e.target.value)}
                     placeholder="your-company-slug"
-                    className="w-full px-3 py-2 text-sm text-[#141413] placeholder-[#A8A29E] outline-none"
+                    className="w-full px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 outline-none"
                   />
                 </div>
               </div>
@@ -461,27 +467,32 @@ export const FounderPortalView: React.FC<FounderPortalViewProps> = ({
           </div>
 
           {/* Step 3: Up to 3 Real Must-Have Skills */}
-          <div className="space-y-3 pt-4 border-t border-[#E2DDD3]">
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="text-[11px] font-mono-data uppercase tracking-wider text-[#141413] font-semibold">
-                03 · Your 3 real must-have skills
-              </span>
-              <span className="text-[11px] font-mono-data text-[#0F5132] font-semibold">
+          <div className="space-y-4 pt-6 border-t border-slate-200/80">
+            <div className="flex items-center justify-between gap-2">
+              <div className="inline-flex items-center gap-2.5">
+                <span className="w-6 h-6 rounded-full bg-blue-50 text-blue-700 text-xs font-semibold inline-flex items-center justify-center">
+                  3
+                </span>
+                <span className="text-sm font-semibold text-slate-900">
+                  Your 3 real must-have skills
+                </span>
+              </div>
+              <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 text-xs font-medium tabular-nums">
                 {mustHaveSkills.length} / 3 selected
               </span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-2">
               {mustHaveSkills.map((skill) => (
                 <span
                   key={skill}
-                  className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded bg-[#141413] text-[#F7F5F0] text-xs font-medium"
+                  className="inline-flex items-center gap-1.5 pl-3 pr-2 py-1 rounded-full bg-blue-600 text-white text-xs font-medium"
                 >
                   <span>{skill}</span>
                   <button
                     type="button"
                     onClick={() => removeSkill(skill)}
-                    className="p-0.5 text-[#A8A29E] hover:text-white transition-colors"
+                    className="p-0.5 text-blue-200 hover:text-white transition-colors"
                     aria-label={`Remove ${skill}`}
                   >
                     <X className="w-3 h-3" />
@@ -489,18 +500,18 @@ export const FounderPortalView: React.FC<FounderPortalViewProps> = ({
                 </span>
               ))}
               {mustHaveSkills.length === 0 && (
-                <span className="text-xs text-[#78716C] italic">Pick 1 to 3 non-negotiable skills below.</span>
+                <span className="text-xs text-slate-400">Pick 1 to 3 non-negotiable skills below.</span>
               )}
             </div>
 
             {mustHaveSkills.length < 3 ? (
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 <input
                   type="text"
                   value={skillQuery}
                   onChange={(e) => setSkillQuery(e.target.value)}
                   placeholder="Filter canonical skills (e.g. Go, React, PostgreSQL, PyTorch)…"
-                  className="w-full px-3 py-2 rounded border border-[#D6D0C4] focus:border-[#141413] bg-white text-xs text-[#141413] placeholder-[#A8A29E] outline-none"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 bg-white text-xs text-slate-900 placeholder:text-slate-400 outline-none transition-all"
                 />
                 <div className="flex flex-wrap gap-1.5">
                   {filteredSkillSuggestions.map((skill) => (
@@ -508,29 +519,34 @@ export const FounderPortalView: React.FC<FounderPortalViewProps> = ({
                       key={skill}
                       type="button"
                       onClick={() => addSkill(skill)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[#D6D0C4] bg-white hover:border-[#141413] text-xs text-[#44403C] hover:text-[#141413] transition-colors"
+                      className="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-slate-200 bg-white hover:border-blue-300 hover:bg-blue-50/50 text-xs text-slate-700 hover:text-blue-700 transition-colors"
                     >
-                      <Plus className="w-3 h-3 text-[#78716C]" />
+                      <Plus className="w-3 h-3 text-slate-400" />
                       <span>{skill}</span>
                     </button>
                   ))}
                 </div>
               </div>
             ) : (
-              <p className="text-[11px] text-[#57534E]">
+              <p className="text-xs text-slate-500">
                 Max 3 must-have skills selected — keeping this list short prevents inflated 15-skill wishlists.
               </p>
             )}
           </div>
 
           {/* Step 4: Transparent Compensation & Pitch Prompt */}
-          <div className="space-y-3 pt-4 border-t border-[#E2DDD3]">
-            <span className="text-[11px] font-mono-data uppercase tracking-wider text-[#141413] font-semibold">
-              04 · Compensation & anti-spam pitch prompt
-            </span>
+          <div className="space-y-4 pt-6 border-t border-slate-200/80">
+            <div className="inline-flex items-center gap-2.5">
+              <span className="w-6 h-6 rounded-full bg-blue-50 text-blue-700 text-xs font-semibold inline-flex items-center justify-center">
+                4
+              </span>
+              <span className="text-sm font-semibold text-slate-900">
+                Compensation &amp; anti-spam pitch prompt
+              </span>
+            </div>
 
-            <div className="space-y-1">
-              <label htmlFor="founder-salary" className="text-xs font-semibold text-[#141413]">
+            <div className="space-y-1.5">
+              <label htmlFor="founder-salary" className="text-xs font-medium text-slate-700">
                 Transparent salary band *
               </label>
               <input
@@ -539,13 +555,13 @@ export const FounderPortalView: React.FC<FounderPortalViewProps> = ({
                 value={salaryBand}
                 onChange={(e) => setSalaryBand(e.target.value)}
                 placeholder="e.g. ₹32L–₹48L + 0.25% equity  or  $160k–$210k + equity"
-                className="w-full px-3 py-2 rounded border border-[#D6D0C4] focus:border-[#141413] bg-white text-sm text-[#141413] placeholder-[#A8A29E] outline-none"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 bg-white text-sm text-slate-900 placeholder:text-slate-400 outline-none transition-all"
                 required
               />
             </div>
 
-            <div className="space-y-1">
-              <label htmlFor="founder-pitch-note" className="text-xs font-semibold text-[#141413]">
+            <div className="space-y-1.5">
+              <label htmlFor="founder-pitch-note" className="text-xs font-medium text-slate-700">
                 1-sentence prompt for engineers pitching you
               </label>
               <textarea
@@ -554,27 +570,27 @@ export const FounderPortalView: React.FC<FounderPortalViewProps> = ({
                 value={pitchNote}
                 onChange={(e) => setPitchNote(e.target.value)}
                 placeholder="e.g. Tell us the trickiest PostgreSQL query or latency bottleneck you fixed in production."
-                className="w-full px-3 py-2 rounded border border-[#D6D0C4] focus:border-[#141413] bg-white text-sm text-[#141413] placeholder-[#A8A29E] outline-none resize-none leading-relaxed"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 bg-white text-sm text-slate-900 placeholder:text-slate-400 outline-none resize-none leading-relaxed transition-all"
               />
             </div>
           </div>
 
           {/* Feedback & Submit */}
           {submitError && (
-            <div className="p-3 rounded bg-[#FEF3EC] border border-[#9A3412]/30 text-xs text-[#9A3412] flex items-start gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200/80 text-xs text-amber-800 flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
               <span>{submitError}</span>
             </div>
           )}
 
           {submitSuccess && (
-            <div className="p-3.5 rounded bg-[#E8F3EC] border border-[#0F5132]/30 text-xs text-[#0F5132] flex items-start gap-2">
-              <Check className="w-4 h-4 shrink-0 mt-0.5" />
+            <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200/70 text-xs text-emerald-800 flex items-start gap-2.5">
+              <Check className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
               <div className="space-y-0.5">
                 <div className="font-semibold">
                   {submitSuccess.company} submitted for founder verification.
                 </div>
-                <p className="text-[#0F5132]/90">
+                <p className="text-emerald-700">
                   {submitSuccess.mode === 'api'
                     ? 'We logged your verified board request and domain check.'
                     : 'Saved locally in this browser session (connect the API endpoint to publish live).'}
@@ -583,79 +599,81 @@ export const FounderPortalView: React.FC<FounderPortalViewProps> = ({
             </div>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-            <span className="inline-flex items-center gap-1.5 text-[11px] text-[#57534E]">
-              <ShieldCheck className="w-3.5 h-3.5 text-[#0F5132]" />
+          <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
+            <span className="inline-flex items-center gap-1.5 text-xs text-slate-500">
+              <ShieldCheck className="w-4 h-4 text-emerald-600" />
               <span>Free for startups · zero recruiter agencies</span>
             </span>
 
             <button
               type="submit"
               disabled={submitting}
-              className="px-5 py-2.5 rounded bg-[#141413] text-[#F7F5F0] hover:bg-[#292524] disabled:opacity-50 text-xs font-semibold inline-flex items-center gap-2 transition-colors"
+              className="px-5 py-2.5 rounded-xl bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 text-sm font-semibold shadow-sm inline-flex items-center gap-2 transition-colors"
             >
               <Send className="w-3.5 h-3.5" />
-              <span>{submitting ? 'Submitting…' : 'Claim Verified Startup Listing'}</span>
+              <span>{submitting ? 'Submitting…' : 'Claim verified startup listing'}</span>
             </button>
           </div>
         </form>
 
         {/* RIGHT COLUMN (5 cols): Live Verified Startup Card Preview */}
-        <aside className="lg:col-span-5 lg:sticky lg:top-8 space-y-4">
-          <div className="flex items-baseline justify-between">
-            <span className="text-[11px] font-mono-data uppercase tracking-wider text-[#57534E]">
+        <aside className="lg:col-span-5 lg:sticky lg:top-8 space-y-3.5">
+          <div className="flex items-baseline justify-between px-1">
+            <span className="text-xs font-medium text-slate-500">
               Live candidate preview
             </span>
-            <span className="text-[11px] font-mono-data text-[#0F5132]">HOW ENGINEERS SEE YOU</span>
+            <span className="text-xs font-medium text-blue-600">How engineers see you</span>
           </div>
 
-          <div className="paper-surface rounded-md border border-[#141413]/25 p-5 shadow-sm space-y-4">
+          <div className="rounded-3xl bg-white border border-slate-200/80 p-6 shadow-xl shadow-slate-200/50 space-y-5">
             {/* Verified Badge Row */}
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-[#E8F3EC] text-[#0F5132] text-[10px] font-mono-data uppercase tracking-wider font-semibold">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70 text-xs font-medium">
                 <BadgeCheck className="w-3.5 h-3.5" />
-                <span>Verified Startup</span>
+                <span>Verified startup</span>
               </span>
 
-              <span className="text-[11px] font-mono-data text-[#57534E]">
+              <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 text-xs font-medium">
                 {atsProvider === 'direct'
-                  ? 'Direct Founder Inbox'
+                  ? 'Direct founder inbox'
                   : `Synced · ${selectedAtsMeta?.label}`}
               </span>
             </div>
 
-            <div className="editorial-double-rule" />
+            <div className="border-t border-slate-100" />
 
             {/* Company & Comp */}
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="font-editorial text-3xl text-[#141413] leading-none">
+                <h3 className="text-2xl font-semibold tracking-tight text-slate-900 leading-tight">
                   {previewCompany}
                 </h3>
-                <Building2 className="w-4 h-4 text-[#78716C] shrink-0" />
+                <div className="p-2 rounded-xl bg-slate-50 text-slate-400 shrink-0">
+                  <Building2 className="w-4 h-4" />
+                </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#57534E]">
-                <span className="font-mono-data inline-flex items-center gap-1">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
+                <span className="inline-flex items-center gap-1">
                   <span>{previewDomain}</span>
-                  <ExternalLink className="w-3 h-3" />
+                  <ExternalLink className="w-3 h-3 text-slate-400" />
                 </span>
                 <span>·</span>
-                <span className="font-mono-data font-semibold text-[#141413]">{previewSalary}</span>
+                <span className="font-semibold text-slate-900 tabular-nums">{previewSalary}</span>
               </div>
             </div>
 
             {/* 3 Must-Have Skills */}
-            <div className="space-y-2 pt-3 border-t border-[#E2DDD3]">
-              <div className="text-[10px] font-mono-data uppercase tracking-wider text-[#57534E]">
-                3 Non-Negotiable Skills
+            <div className="space-y-2.5 pt-4 border-t border-slate-100">
+              <div className="text-xs font-medium text-slate-500">
+                3 non-negotiable skills
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {(mustHaveSkills.length > 0 ? mustHaveSkills : ['TypeScript', 'PostgreSQL', 'Docker']).map(
                   (skill) => (
                     <span
                       key={skill}
-                      className="px-2.5 py-1 rounded bg-white border border-[#D6D0C4] text-xs font-medium text-[#141413]"
+                      className="px-3 py-1 rounded-full bg-slate-50 border border-slate-200/80 text-xs font-medium text-slate-700"
                     >
                       {skill}
                     </span>
@@ -665,31 +683,33 @@ export const FounderPortalView: React.FC<FounderPortalViewProps> = ({
             </div>
 
             {/* Founder Direct Prompt */}
-            <div className="p-3.5 rounded bg-white border border-[#E2DDD3] space-y-1.5">
-              <div className="text-[10px] font-mono-data uppercase tracking-wider text-[#0F5132] font-semibold">
-                Founder Prompt
+            <div className="p-4 rounded-2xl bg-blue-50/50 border border-blue-100 space-y-1.5">
+              <div className="text-xs font-semibold text-blue-700">
+                Founder prompt
               </div>
-              <p className="text-xs text-[#44403C] leading-relaxed">{previewPrompt}</p>
+              <p className="text-xs text-slate-700 leading-relaxed">{previewPrompt}</p>
             </div>
 
             {/* Direct Anti-Spam Pitch Format Preview */}
-            <div className="p-3.5 rounded bg-[#F7F5F0] border border-dashed border-[#C9C2B5] space-y-2">
-              <div className="flex items-center justify-between text-[10px] font-mono-data uppercase tracking-wider text-[#57534E]">
-                <span className="inline-flex items-center gap-1">
-                  <Mail className="w-3 h-3" />
-                  <span>Incoming Candidate Pitch Format</span>
+            <div className="p-4 rounded-2xl bg-slate-50/80 border border-slate-200/80 space-y-2.5">
+              <div className="flex items-center justify-between gap-2 text-xs text-slate-600">
+                <span className="inline-flex items-center gap-1.5 font-medium">
+                  <Mail className="w-3.5 h-3.5 text-slate-400" />
+                  <span>Incoming candidate pitch format</span>
                 </span>
-                <span className="text-[#0F5132]">MAX 4 LINES</span>
+                <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-medium">
+                  Max 4 lines
+                </span>
               </div>
-              <ul className="space-y-1 text-[11.5px] text-[#44403C] leading-snug">
+              <ul className="space-y-1.5 text-xs text-slate-600 leading-relaxed">
                 <li>
-                  <strong className="text-[#141413]">1. Verified match:</strong> 3/3 must-have skills present on CV
+                  <strong className="text-slate-900 font-semibold">1. Verified match:</strong> 3/3 must-have skills present on CV
                 </li>
                 <li>
-                  <strong className="text-[#141413]">2. Shipped proof:</strong> 1 fact-locked X-Y-Z metric line
+                  <strong className="text-slate-900 font-semibold">2. Shipped proof:</strong> 1 fact-locked X-Y-Z metric line
                 </li>
                 <li>
-                  <strong className="text-[#141413]">3. Direct link:</strong> GitHub / live repo (zero generic cover
+                  <strong className="text-slate-900 font-semibold">3. Direct link:</strong> GitHub / live repo (zero generic cover
                   letters)
                 </li>
               </ul>

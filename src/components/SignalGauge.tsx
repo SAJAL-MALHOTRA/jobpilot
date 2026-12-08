@@ -1,6 +1,4 @@
-// Bespoke Braun / Swiss Field Instrument SVG Radial Dial.
-// Calibrated 180-degree signal gauge with 41 engraved tick marks,
-// vermilion needle, and 4 sub-meters — replaces generic KPI stat cards.
+// Clean Apple / Stripe Circular Fit Score Ring on pure white.
 
 import React from 'react';
 
@@ -12,7 +10,7 @@ export interface SignalAxis {
 }
 
 export interface SignalGaugeProps {
-  score: number; // 0-100 composite readiness index
+  score: number;
   label: string;
   editionNumber: string;
   axes: SignalAxis[];
@@ -21,165 +19,78 @@ export interface SignalGaugeProps {
 export const SignalGauge: React.FC<SignalGaugeProps> = ({
   score,
   label,
-  editionNumber,
   axes,
 }) => {
   const clamped = Math.max(0, Math.min(100, Math.round(score)));
-  // Map 0..100 -> -90deg..+90deg (left to right along upper semicircle)
-  const needleAngleDeg = -90 + (clamped / 100) * 180;
-  const cx = 140;
-  const cy = 132;
-  const outerR = 112;
+  const r = 56;
+  const circumference = 2 * Math.PI * r;
+  const strokeDashoffset = circumference - (clamped / 100) * circumference;
 
-  const ticks = Array.from({ length: 41 }, (_, i) => {
-    const pct = i / 40;
-    const rad = Math.PI + pct * Math.PI;
-    const isMajor = i % 10 === 0;
-    const isMid = i % 5 === 0 && !isMajor;
-    const innerR = isMajor ? outerR - 14 : isMid ? outerR - 9 : outerR - 5;
-    const active = pct * 100 <= clamped;
-    return {
-      i,
-      x1: cx + Math.cos(rad) * innerR,
-      y1: cy + Math.sin(rad) * innerR,
-      x2: cx + Math.cos(rad) * outerR,
-      y2: cy + Math.sin(rad) * outerR,
-      isMajor,
-      active,
-    };
-  });
-
-  // Arc path for active portion
-  const startRad = Math.PI;
-  const endRad = Math.PI + (clamped / 100) * Math.PI;
-  const arcR = outerR - 22;
-  const sx = cx + Math.cos(startRad) * arcR;
-  const sy = cy + Math.sin(startRad) * arcR;
-  const ex = cx + Math.cos(endRad) * arcR;
-  const ey = cy + Math.sin(endRad) * arcR;
-  const activeArc =
-    clamped > 0
-      ? `M ${sx.toFixed(1)} ${sy.toFixed(1)} A ${arcR} ${arcR} 0 0 1 ${ex.toFixed(1)} ${ey.toFixed(1)}`
-      : '';
+  const ringColor = clamped >= 70 ? '#059669' : clamped >= 45 ? '#2563EB' : '#64748B';
+  const badgeClasses =
+    clamped >= 70
+      ? 'bg-emerald-50 text-emerald-700'
+      : clamped >= 45
+        ? 'bg-blue-50 text-blue-700'
+        : 'bg-slate-100 text-slate-600';
 
   return (
-    <div className="bg-[#111110] text-[#F9F7F2] border border-[#111110] p-5 sm:p-6 space-y-5">
-      {/* Instrument Header */}
-      <div className="flex items-center justify-between text-[10px] font-mono-data uppercase tracking-[0.16em] text-[#9E988D] border-b border-[#2A2825] pb-3">
-        <span className="inline-flex items-center gap-2">
-          <span className="w-1.5 h-1.5 rounded-full bg-[#D9381E]" />
-          <span>MARKET READINESS DIAL</span>
+    <div className="bg-slate-50/70 rounded-2xl border border-slate-200/80 p-6 flex flex-col justify-between gap-6 h-full">
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-semibold text-slate-500">Market Readiness</span>
+        <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${badgeClasses}`}>
+          {label}
         </span>
-        <span>{editionNumber}</span>
       </div>
 
-      {/* SVG Calibrated Dial */}
-      <div className="flex flex-col items-center">
-        <svg
-          viewBox="0 0 280 156"
-          className="w-full max-w-[270px] overflow-visible"
-          role="img"
-          aria-label={`Market readiness score ${clamped} out of 100: ${label}`}
-        >
-          {/* Base semicircle track */}
-          <path
-            d={`M ${cx - arcR} ${cy} A ${arcR} ${arcR} 0 0 1 ${cx + arcR} ${cy}`}
-            fill="none"
-            stroke="#262522"
-            strokeWidth="5"
-          />
-
-          {/* Active calibrated sweep */}
-          {activeArc && (
-            <path
-              d={activeArc}
+      {/* Crisp Apple-style circular ring */}
+      <div className="flex flex-col items-center justify-center py-2">
+        <div className="relative w-36 h-36 flex items-center justify-center">
+          <svg className="w-36 h-36 -rotate-90" viewBox="0 0 132 132" role="img" aria-label={`Market readiness ${clamped} out of 100`}>
+            <circle
+              cx="66"
+              cy="66"
+              r={r}
               fill="none"
-              stroke={clamped >= 70 ? '#27AE7A' : clamped >= 45 ? '#D9381E' : '#A8A29E'}
-              strokeWidth="5"
-              strokeLinecap="butt"
+              stroke="#E2E8F0"
+              strokeWidth="10"
             />
-          )}
-
-          {/* 41 Engraved Ticks */}
-          {ticks.map((t) => (
-            <line
-              key={t.i}
-              x1={t.x1}
-              y1={t.y1}
-              x2={t.x2}
-              y2={t.y2}
-              stroke={t.active ? '#F9F7F2' : t.isMajor ? '#5C5851' : '#33312D'}
-              strokeWidth={t.isMajor ? 1.6 : 0.9}
+            <circle
+              cx="66"
+              cy="66"
+              r={r}
+              fill="none"
+              stroke={ringColor}
+              strokeWidth="10"
+              strokeLinecap="round"
+              strokeDasharray={circumference}
+              strokeDashoffset={strokeDashoffset}
+              className="transition-all duration-700 ease-out"
             />
-          ))}
-
-          {/* Scale Labels */}
-          <text x="20" y="149" fill="#767168" fontSize="9" fontFamily="JetBrains Mono, monospace">
-            00
-          </text>
-          <text x="134" y="14" fill="#767168" fontSize="9" fontFamily="JetBrains Mono, monospace">
-            50
-          </text>
-          <text x="244" y="149" fill="#767168" fontSize="9" fontFamily="JetBrains Mono, monospace">
-            100
-          </text>
-
-          {/* Vermilion Calibration Needle */}
-          <g transform={`rotate(${needleAngleDeg} ${cx} ${cy})`}>
-            <line
-              x1={cx}
-              y1={cy + 6}
-              x2={cx}
-              y2={cy - (outerR - 26)}
-              stroke="#D9381E"
-              strokeWidth="2.2"
-            />
-            <circle cx={cx} cy={cy} r="5.5" fill="#111110" stroke="#D9381E" strokeWidth="2.2" />
-            <circle cx={cx} cy={cy} r="2" fill="#F9F7F2" />
-          </g>
-
-          {/* Center Numeric Readout */}
-          <text
-            x={cx}
-            y={cy - 22}
-            textAnchor="middle"
-            fill="#F9F7F2"
-            fontSize="40"
-            fontFamily="Fraunces, Georgia, serif"
-            fontWeight="600"
-          >
-            {clamped}
-          </text>
-          <text
-            x={cx}
-            y={cy + 20}
-            textAnchor="middle"
-            fill="#9E988D"
-            fontSize="9.5"
-            letterSpacing="1.6"
-            fontFamily="JetBrains Mono, monospace"
-          >
-            {label.toUpperCase()}
-          </text>
-        </svg>
+          </svg>
+          <div className="absolute inset-0 flex flex-col items-center justify-center">
+            <span className="font-editorial text-4xl font-bold text-slate-900 leading-none">
+              {clamped}
+            </span>
+            <span className="text-[11px] text-slate-400 font-medium mt-1">out of 100</span>
+          </div>
+        </div>
       </div>
 
-      {/* 4 Calibrated Sub-Meters */}
-      <div className="grid grid-cols-2 gap-3 pt-3 border-t border-[#2A2825]">
+      {/* 4 Clean Mini Progress Bars */}
+      <div className="grid grid-cols-2 gap-3.5 pt-4 border-t border-slate-200/80">
         {axes.map((ax) => (
-          <div key={ax.code} className="space-y-1.5">
-            <div className="flex items-baseline justify-between gap-1 text-[10px] font-mono-data">
-              <span className="text-[#9E988D] truncate">
-                {ax.code} {ax.label}
-              </span>
-              <span className="text-[#F9F7F2] font-semibold shrink-0">{ax.readout}</span>
+          <div key={ax.label} className="space-y-1.5">
+            <div className="flex items-baseline justify-between gap-1 text-xs">
+              <span className="text-slate-500 truncate">{ax.label}</span>
+              <span className="font-semibold text-slate-900 tabular-nums shrink-0">{ax.readout}</span>
             </div>
-            <div className="w-full h-1 bg-[#262522]">
+            <div className="w-full h-1.5 rounded-full bg-slate-200/80 overflow-hidden">
               <div
-                className="h-full transition-all duration-500"
+                className="h-full rounded-full transition-all duration-500"
                 style={{
-                  width: `${Math.max(4, Math.min(100, ax.value))}%`,
-                  backgroundColor: ax.value >= 70 ? '#27AE7A' : ax.value >= 40 ? '#D9381E' : '#767168',
+                  width: `${Math.max(6, Math.min(100, ax.value))}%`,
+                  backgroundColor: ax.value >= 70 ? '#059669' : '#2563EB',
                 }}
               />
             </div>

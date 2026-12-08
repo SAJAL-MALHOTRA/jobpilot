@@ -206,7 +206,7 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
 
       if (strongOverlap.length > 0) {
         for (const item of strongOverlap) usedIds.add(item.job.id);
-        groups.push({ label: 'HIGH CV OVERLAP', items: strongOverlap });
+        groups.push({ label: 'Strong resume match', items: strongOverlap });
       }
     }
 
@@ -215,14 +215,14 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
       .slice(0, q ? 40 : 30);
     if (founderDirect.length > 0) {
       for (const item of founderDirect) usedIds.add(item.job.id);
-      groups.push({ label: 'YC-BACKED & FOUNDER-DIRECT (HN)', items: founderDirect });
+      groups.push({ label: 'YC-backed & founder-direct', items: founderDirect });
     }
 
     const atsBoards = filtered
       .filter((item) => !usedIds.has(item.job.id))
       .slice(0, q ? 40 : 35);
     if (atsBoards.length > 0) {
-      groups.push({ label: 'STARTUP ATS BOARDS', items: atsBoards });
+      groups.push({ label: 'Startup job boards', items: atsBoards });
     }
 
     return groups;
@@ -240,17 +240,17 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
 
   if (!activeJob || !dossier || !skillBreakdown) {
     return (
-      <div className="max-w-5xl mx-auto px-5 sm:px-8 py-12 animate-paper-reveal">
-        <div className="bg-[#111110] text-[#F9F7F2] border border-[#111110] p-6 sm:p-8 space-y-3 rounded-[2px]">
-          <div className="font-mono-data text-[11px] uppercase tracking-[0.16em] text-[#CFC9BC]">
-            04 // INTERVIEW PREP DOSSIER · PRO STUDIO
-          </div>
-          <h1 className="font-editorial text-3xl sm:text-4xl text-[#F9F7F2]">
-            Waiting for live roles to index
+      <div className="max-w-5xl mx-auto px-4 sm:px-8 py-12 animate-paper-reveal">
+        <div className="bg-white border border-slate-200/80 rounded-2xl shadow-sm p-8 sm:p-10 space-y-3">
+          <span className="inline-flex items-center px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-medium">
+            Interview Prep
+          </span>
+          <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-slate-900">
+            Waiting for live roles to load
           </h1>
-          <p className="text-sm text-[#CFC9BC] max-w-xl leading-relaxed">
-            Once the startup hiring feed loads, select any live role to generate a gap-targeted technical grill sheet,
-            core stack defense rubrics, and founder questions derived directly from the posting.
+          <p className="text-sm text-slate-600 max-w-xl leading-relaxed">
+            Once the startup hiring feed loads, select any live role to generate targeted technical
+            questions, grading rubrics, and founder questions derived directly from the job posting.
           </p>
         </div>
       </div>
@@ -294,7 +294,7 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
     });
   };
 
-  // Readiness counts across all questions in this dossier
+  // Readiness counts across all questions for this role
   let sharpCount = 0;
   let reviewingCount = 0;
   let notReadyCount = 0;
@@ -386,51 +386,51 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
     const isGapAccent = sectionAccent === 'gap';
 
     const codeClasses = isGapAccent
-      ? 'bg-[#FDECE8] text-[#D9381E] border-[#D9381E]/40'
-      : 'bg-[#E2F1EA] text-[#0D6847] border-[#0D6847]/40';
+      ? 'bg-amber-50 text-amber-700 border-amber-200/70'
+      : 'bg-emerald-50 text-emerald-700 border-emerald-200/70';
 
     const categoryLabel =
       question.category === 'gap_grill'
-        ? 'GAP GRILL'
+        ? 'Skill gap'
         : question.category === 'system_design'
-          ? 'SYSTEM DESIGN'
-          : 'CORE DEFENSE';
+          ? 'System design'
+          : 'Core stack';
 
     const statusLeftStripe =
       confidence === 'sharp'
-        ? 'border-l-[#0D6847]'
+        ? 'border-l-emerald-500'
         : confidence === 'reviewing'
-          ? 'border-l-[#B45309]'
+          ? 'border-l-amber-400'
           : isGapAccent
-            ? 'border-l-[#D9381E]'
-            : 'border-l-[#111110]';
+            ? 'border-l-blue-500'
+            : 'border-l-slate-300';
 
     return (
       <article
         key={question.id}
-        className={`bg-[#F9F7F2] border border-[#CFC9BC] border-l-[3px] ${statusLeftStripe} rounded-[2px] transition-colors break-inside-avoid`}
+        className={`bg-white border border-slate-200/80 border-l-4 ${statusLeftStripe} rounded-2xl shadow-xs overflow-hidden transition-all break-inside-avoid`}
       >
         {/* Question Header + Prompt */}
-        <div className="p-4 sm:p-5 space-y-3.5">
+        <div className="p-5 sm:p-6 space-y-4">
           {/* Metadata & Confidence Row */}
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
               <span
-                className={`font-mono-data text-[11px] font-semibold px-2 py-0.5 border rounded-[2px] tracking-wider ${codeClasses}`}
+                className={`font-mono-data text-xs font-semibold px-2.5 py-0.5 border rounded-full ${codeClasses}`}
               >
                 {question.code}
               </span>
-              <span className="font-mono-data text-[11px] font-semibold uppercase tracking-wide px-2 py-0.5 bg-[#EFECE4] border border-[#CFC9BC] text-[#111110] rounded-[2px]">
+              <span className="text-xs font-semibold px-2.5 py-0.5 bg-slate-100 text-slate-700 rounded-full">
                 {question.skill}
               </span>
-              <span className="font-mono-data text-[10px] uppercase tracking-widest text-[#767168]">
+              <span className="text-xs text-slate-500">
                 {categoryLabel} · {question.difficulty}
               </span>
             </div>
 
             {/* Confidence Self-Check Segmented Control */}
             <div
-              className="inline-flex items-center border border-[#CFC9BC] bg-[#EFECE4] rounded-[2px] divide-x divide-[#CFC9BC] no-print"
+              className="inline-flex items-center bg-slate-100 p-0.5 rounded-full border border-slate-200/80 no-print"
               role="group"
               aria-label={`Self-check confidence for ${question.code}`}
             >
@@ -438,10 +438,10 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
                 const active = confidence === opt.value;
                 const activeStyle =
                   opt.value === 'sharp'
-                    ? 'bg-[#0D6847] text-[#F9F7F2]'
+                    ? 'bg-emerald-600 text-white shadow-xs'
                     : opt.value === 'reviewing'
-                      ? 'bg-[#111110] text-[#F9F7F2]'
-                      : 'bg-[#D9381E] text-[#F9F7F2]';
+                      ? 'bg-amber-500 text-white shadow-xs'
+                      : 'bg-white text-slate-900 shadow-xs';
 
                 return (
                   <button
@@ -449,12 +449,12 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
                     type="button"
                     disabled={!unlocked}
                     onClick={() => setConfidence(question.id, opt.value)}
-                    className={`px-2.5 py-1 font-mono-data text-[10px] uppercase tracking-wider font-medium transition-colors ${
+                    className={`px-3 py-1 text-xs font-medium rounded-full transition-all ${
                       active
                         ? activeStyle
                         : unlocked
-                          ? 'text-[#4A4741] hover:bg-[#F9F7F2] hover:text-[#111110]'
-                          : 'text-[#767168]/60 cursor-not-allowed'
+                          ? 'text-slate-600 hover:text-slate-900 cursor-pointer'
+                          : 'text-slate-400 cursor-not-allowed'
                     }`}
                   >
                     {opt.shortLabel}
@@ -465,7 +465,7 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
           </div>
 
           {/* Scenario Prompt */}
-          <p className="text-[15px] sm:text-base font-medium text-[#111110] leading-relaxed">
+          <p className="text-[15px] sm:text-base font-medium text-slate-900 leading-relaxed">
             {question.prompt}
           </p>
 
@@ -476,17 +476,17 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
                 type="button"
                 onClick={() => toggleRubric(question.id)}
                 aria-expanded={expanded}
-                className="inline-flex items-center gap-2 font-mono-data text-[11px] uppercase tracking-widest font-semibold text-[#111110] hover:text-[#D9381E] transition-colors"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 hover:text-blue-700 transition-colors cursor-pointer"
               >
                 {expanded ? (
                   <>
-                    <ChevronUp className="w-3.5 h-3.5" />
-                    <span>Hide Grading Rubric</span>
+                    <ChevronUp className="w-4 h-4" />
+                    <span>Hide grading rubric</span>
                   </>
                 ) : (
                   <>
-                    <ChevronDown className="w-3.5 h-3.5" />
-                    <span>Test Yourself First · Reveal Rubric</span>
+                    <ChevronDown className="w-4 h-4" />
+                    <span>Test yourself first · Reveal rubric</span>
                   </>
                 )}
               </button>
@@ -494,21 +494,21 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
               <button
                 type="button"
                 onClick={onOpenPricing}
-                className="inline-flex items-center gap-2 font-mono-data text-[11px] uppercase tracking-widest font-semibold text-[#D9381E] hover:text-[#111110] transition-colors"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 hover:text-blue-700 transition-colors cursor-pointer"
               >
                 <Lock className="w-3.5 h-3.5" />
-                <span>Grading Rubric Locked · Unlock Pro</span>
+                <span>Grading rubric locked · Unlock Pro</span>
               </button>
             )}
 
-            <span className="font-mono-data text-[10px] uppercase tracking-wider text-[#767168]">
+            <span className="text-xs text-slate-500">
               {unlocked
                 ? confidence === 'sharp'
-                  ? 'STATUS // SHARP'
+                  ? 'Marked sharp'
                   : confidence === 'reviewing'
-                    ? 'STATUS // IN REVIEW'
-                    : 'STATUS // UNTESTED'
-                : 'PRO DOSSIER RUBRIC'}
+                    ? 'In review'
+                    : 'Not tested yet'
+                : 'Pro rubric'}
             </span>
           </div>
         </div>
@@ -518,32 +518,30 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
           <div
             className={`${
               expanded ? 'block' : 'hidden print:block'
-            } border-t border-[#CFC9BC] bg-[#FFFFFF] p-4 sm:p-5 space-y-4`}
+            } border-t border-slate-200/80 bg-slate-50/50 p-5 sm:p-6 space-y-4`}
           >
             {/* What They're Actually Testing */}
-            <div className="border-l-2 border-[#111110] pl-3.5 space-y-1">
-              <div className="font-mono-data text-[10px] uppercase tracking-[0.14em] text-[#767168] font-semibold">
-                What They’re Actually Testing
+            <div className="border-l-2 border-blue-500 pl-3.5 space-y-1">
+              <div className="text-xs font-semibold text-slate-700">
+                What they&apos;re actually testing
               </div>
-              <p className="text-[13px] sm:text-sm text-[#4A4741] leading-relaxed">
-                {question.whatTheyTest}
-              </p>
+              <p className="text-sm text-slate-600 leading-relaxed">{question.whatTheyTest}</p>
             </div>
 
             {/* Strong-Answer Rubric (3 Concrete Bullets) */}
-            <div className="space-y-2">
-              <div className="flex items-center gap-1.5 font-mono-data text-[10px] uppercase tracking-[0.14em] text-[#0D6847] font-semibold">
-                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                <span>Strong-Answer Rubric (Hit All 3 Signals)</span>
+            <div className="space-y-2.5">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>Strong-answer rubric (hit all 3 signals)</span>
               </div>
               <ol className="space-y-2">
                 {question.strongAnswerPoints.map((point, idx) => (
                   <li
                     key={point}
-                    className="flex items-start gap-2.5 text-[13px] sm:text-sm text-[#111110] leading-relaxed bg-[#F9F7F2] border border-[#CFC9BC]/70 px-3 py-2 rounded-[2px]"
+                    className="flex items-start gap-3 text-sm text-slate-800 leading-relaxed bg-white border border-slate-200/80 px-4 py-3 rounded-xl"
                   >
-                    <span className="font-mono-data text-[11px] font-semibold text-[#0D6847] pt-0.5 shrink-0">
-                      0{idx + 1}
+                    <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-emerald-50 text-emerald-700 font-mono-data text-[11px] font-semibold shrink-0 mt-0.5">
+                      {idx + 1}
                     </span>
                     <span>{point}</span>
                   </li>
@@ -551,15 +549,13 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
               </ol>
             </div>
 
-            {/* Instant Red Flag to Avoid */}
-            <div className="bg-[#FDECE8] border border-[#D9381E]/35 border-l-2 border-l-[#D9381E] p-3 sm:p-3.5 rounded-[2px] space-y-1">
-              <div className="flex items-center gap-1.5 font-mono-data text-[10px] uppercase tracking-[0.14em] text-[#D9381E] font-semibold">
-                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                <span>Instant Red Flag to Avoid</span>
+            {/* Common Pitfall to Avoid */}
+            <div className="bg-amber-50/80 border border-amber-200/80 p-4 rounded-xl space-y-1">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-800">
+                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                <span>Common mistake to avoid</span>
               </div>
-              <p className="text-[13px] sm:text-sm text-[#111110] leading-relaxed">
-                {question.redFlag}
-              </p>
+              <p className="text-sm text-slate-800 leading-relaxed">{question.redFlag}</p>
             </div>
           </div>
         )}
@@ -568,101 +564,99 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
   };
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-8 py-6 sm:py-9 space-y-8 animate-paper-reveal print-only-sheet">
+    <div className="max-w-5xl mx-auto px-4 sm:px-8 py-8 sm:py-10 space-y-8 animate-paper-reveal print-only-sheet">
       {/* =====================================================================
-          OBSIDIAN INSTRUMENT HEADER · JOB SELECTOR · LIVE READINESS METER
+          CLEAN WHITE HEADER · ROLE SELECTOR · LIVE READINESS METER
          ===================================================================== */}
-      <section className="bg-[#111110] text-[#F9F7F2] border border-[#111110] rounded-[2px] overflow-visible">
-        {/* Top Coordinate Strip */}
-        <div className="px-4 sm:px-6 py-3 border-b border-[#2C2A27] flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span className="font-mono-data text-[11px] uppercase tracking-[0.16em] text-[#F9F7F2] font-semibold">
-              04 // INTERVIEW PREP DOSSIER · PRO STUDIO
-            </span>
+      <section className="bg-white border border-slate-200/80 rounded-2xl shadow-sm overflow-visible">
+        {/* Top Strip */}
+        <div className="px-5 sm:px-6 py-4 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="font-editorial text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+              Interview Prep
+            </h1>
             <span
-              className={`font-mono-data text-[10px] uppercase tracking-widest px-2 py-0.5 border rounded-[2px] ${
+              className={`text-xs font-medium px-3 py-1 border rounded-full ${
                 isPro
-                  ? 'bg-[#0D6847]/25 text-[#86EFAC] border-[#0D6847]'
-                  : 'bg-[#D9381E]/20 text-[#FCA5A5] border-[#D9381E]/60'
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200/70'
+                  : 'bg-blue-50 text-blue-700 border-blue-200/70'
               }`}
             >
-              {isPro ? 'PRO ACTIVE' : 'PREVIEW · 2 GAP RUBRICS FREE'}
+              {isPro ? 'Pro active' : 'Free preview · 2 gap rubrics unlocked'}
             </span>
           </div>
 
           <button
             type="button"
             onClick={handlePrintSheet}
-            className="no-print inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#1B1A18] hover:bg-[#F9F7F2] text-[#F9F7F2] hover:text-[#111110] border border-[#4A4741] rounded-[2px] font-mono-data text-[11px] uppercase tracking-wider font-medium transition-colors"
+            className="no-print inline-flex items-center gap-1.5 px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-full text-xs font-medium transition-colors cursor-pointer"
           >
-            <Printer className="w-3.5 h-3.5" />
-            <span>Print Study Sheet</span>
+            <Printer className="w-3.5 h-3.5 text-slate-500" />
+            <span>Print study sheet</span>
           </button>
         </div>
 
-        {/* Main Instrument Grid: Job Selector + Live Readiness Meter */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-[#2C2A27]">
+        {/* Main Header Grid: Role Selector + Live Readiness Meter */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200/80">
           {/* Left 7 Cols: Role Selector + Role Meta */}
-          <div className="lg:col-span-7 p-4 sm:p-6 space-y-4">
-            <div className="space-y-1.5">
-              <div className="font-mono-data text-[10px] uppercase tracking-[0.16em] text-[#9E988E]">
-                TARGET ROLE DOSSIER
-              </div>
+          <div className="lg:col-span-7 p-5 sm:p-6 space-y-4">
+            <div className="space-y-2">
+              <div className="text-xs font-medium text-slate-500">Target role</div>
 
-              {/* Searchable & Grouped Architectural Dropdown */}
+              {/* Searchable & Grouped Dropdown */}
               <div ref={dropdownRef} className="relative no-print">
                 <button
                   type="button"
                   onClick={handleOpenDropdown}
                   aria-haspopup="listbox"
                   aria-expanded={dropdownOpen}
-                  className="w-full text-left bg-[#1B1A18] hover:bg-[#242320] border border-[#4A4741] px-3.5 py-2.5 rounded-[2px] flex items-center justify-between gap-3 transition-colors"
+                  className="w-full text-left bg-slate-50/70 hover:bg-slate-100/70 border border-slate-200 hover:border-blue-400 px-4 py-3 rounded-xl flex items-center justify-between gap-3 transition-all cursor-pointer"
                 >
                   <div className="min-w-0">
-                    <div className="font-editorial text-lg sm:text-xl text-[#F9F7F2] truncate leading-snug">
+                    <div className="font-editorial text-lg font-bold text-slate-900 truncate leading-snug">
                       {activeJob.company}{' '}
-                      <span className="text-[#9E988E] font-normal">—</span>{' '}
+                      <span className="text-slate-400 font-normal">—</span>{' '}
                       <span>{activeJob.title}</span>
                     </div>
-                    <div className="font-mono-data text-[11px] text-[#9E988E] truncate mt-0.5">
+                    <div className="text-xs text-slate-500 truncate mt-0.5">
                       {activeJob.location || (activeJob.remote ? 'Remote' : 'Location unspecified')}
                       {activeJob.salary ? ` · ${activeJob.salary}` : ''}
-                      {activeJob.ycBacked ? ' · YC-BACKED' : ''}
+                      {activeJob.ycBacked ? ' · YC-backed' : ''}
                     </div>
                   </div>
                   <ChevronDown
-                    className={`w-4 h-4 text-[#CFC9BC] shrink-0 transition-transform ${
+                    className={`w-4 h-4 text-slate-400 shrink-0 transition-transform ${
                       dropdownOpen ? 'rotate-180' : ''
                     }`}
                   />
                 </button>
 
                 {dropdownOpen && (
-                  <div className="absolute left-0 right-0 top-full mt-1.5 z-40 bg-[#F9F7F2] text-[#111110] border-2 border-[#111110] shadow-xl rounded-[2px] overflow-hidden">
-                    <div className="p-2.5 border-b border-[#CFC9BC] bg-[#EFECE4] flex items-center gap-2">
-                      <Search className="w-4 h-4 text-[#767168] shrink-0" />
+                  <div className="absolute left-0 right-0 top-full mt-2 z-40 bg-white text-slate-900 border border-slate-200 shadow-xl rounded-2xl overflow-hidden">
+                    <div className="p-3 border-b border-slate-200/80 bg-slate-50/70 flex items-center gap-2.5">
+                      <Search className="w-4 h-4 text-slate-400 shrink-0" />
                       <input
                         ref={searchInputRef}
                         type="text"
                         value={jobQuery}
                         onChange={(e) => setJobQuery(e.target.value)}
                         placeholder={`Search ${jobs.length} live roles by company, title, or skill...`}
-                        className="w-full bg-transparent text-xs text-[#111110] placeholder:text-[#767168] focus:outline-none font-mono-data"
+                        className="w-full bg-transparent text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
                       />
                     </div>
 
-                    <div className="max-h-80 overflow-y-auto divide-y divide-[#CFC9BC]/60">
+                    <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
                       {groupedJobOptions.length === 0 ? (
-                        <div className="p-4 text-xs font-mono-data text-[#767168] text-center">
+                        <div className="p-5 text-sm text-slate-500 text-center">
                           No roles matched “{jobQuery}”.
                         </div>
                       ) : (
                         groupedJobOptions.map((group) => (
                           <div key={group.label}>
-                            <div className="px-3 py-1.5 bg-[#EFECE4] border-b border-[#CFC9BC] font-mono-data text-[10px] uppercase tracking-[0.14em] text-[#4A4741] font-semibold sticky top-0">
+                            <div className="px-4 py-2 bg-slate-50 border-b border-slate-100 text-xs font-semibold text-slate-500 sticky top-0">
                               {group.label} ({group.items.length})
                             </div>
-                            <ul role="listbox" className="divide-y divide-[#CFC9BC]/50">
+                            <ul role="listbox" className="divide-y divide-slate-100">
                               {group.items.map(({ job, matchedCount, totalSkills }) => {
                                 const isSelected = job.id === activeJob.id;
                                 return (
@@ -670,22 +664,23 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
                                     <button
                                       type="button"
                                       onClick={() => handleSelectJob(job.id)}
-                                      className={`w-full text-left px-3.5 py-2.5 flex items-center justify-between gap-3 transition-colors ${
+                                      className={`w-full text-left px-4 py-3 flex items-center justify-between gap-3 transition-colors cursor-pointer ${
                                         isSelected
-                                          ? 'bg-[#111110] text-[#F9F7F2]'
-                                          : 'hover:bg-[#EFECE4] text-[#111110]'
+                                          ? 'bg-blue-50/80 text-slate-900'
+                                          : 'hover:bg-slate-50 text-slate-900'
                                       }`}
                                     >
                                       <div className="min-w-0">
-                                        <div className="text-xs font-semibold truncate">
-                                          {job.company} ·{' '}
-                                          <span className="font-normal">{job.title}</span>
+                                        <div className="text-sm font-semibold truncate">
+                                          <span className={isSelected ? 'text-blue-700' : ''}>
+                                            {job.company}
+                                          </span>{' '}
+                                          ·{' '}
+                                          <span className="font-normal text-slate-600">
+                                            {job.title}
+                                          </span>
                                         </div>
-                                        <div
-                                          className={`font-mono-data text-[10px] truncate mt-0.5 ${
-                                            isSelected ? 'text-[#CFC9BC]' : 'text-[#767168]'
-                                          }`}
-                                        >
+                                        <div className="text-xs text-slate-500 truncate mt-0.5">
                                           {job.location || (job.remote ? 'Remote' : 'Global')}
                                           {job.ycBacked ? ' · YC' : ''}
                                           {job.sourceType === 'hn' ? ' · HN Direct' : ''}
@@ -694,15 +689,15 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
 
                                       {candidate && totalSkills > 0 && (
                                         <span
-                                          className={`font-mono-data text-[10px] px-1.5 py-0.5 rounded-[2px] border shrink-0 ${
+                                          className={`font-mono-data text-[11px] font-medium px-2.5 py-0.5 rounded-full border shrink-0 ${
                                             isSelected
-                                              ? 'border-[#CFC9BC]/40 text-[#F9F7F2]'
+                                              ? 'bg-blue-600 text-white border-blue-600'
                                               : matchedCount >= 2
-                                                ? 'bg-[#E2F1EA] text-[#0D6847] border-[#0D6847]/30'
-                                                : 'bg-[#FDECE8] text-[#D9381E] border-[#D9381E]/30'
+                                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200/70'
+                                                : 'bg-amber-50 text-amber-700 border-amber-200/70'
                                           }`}
                                         >
-                                          {matchedCount}/{totalSkills} STACK
+                                          {matchedCount}/{totalSkills} skills
                                         </span>
                                       )}
                                     </button>
@@ -720,10 +715,10 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
 
               {/* Print-only role title */}
               <div className="hidden print:block pt-1">
-                <h1 className="font-editorial text-2xl font-semibold">
+                <h1 className="font-editorial text-2xl font-bold text-slate-900">
                   {activeJob.company} — {activeJob.title}
                 </h1>
-                <div className="font-mono-data text-xs text-[#4A4741]">
+                <div className="text-xs text-slate-600">
                   {activeJob.location || 'Remote'}
                   {activeJob.salary ? ` · ${activeJob.salary}` : ''}
                 </div>
@@ -731,17 +726,19 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
             </div>
 
             {/* Source & Direct Link Metadata */}
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] font-mono-data text-[#9E988E]">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-500">
               <span>
-                SOURCE:{' '}
-                <strong className="text-[#F9F7F2] font-medium">
-                  {activeJob.sourceType === 'hn' ? 'HN FOUNDER-DIRECT' : activeJob.source || 'ATS BOARD'}
+                Source:{' '}
+                <strong className="text-slate-800 font-medium">
+                  {activeJob.sourceType === 'hn'
+                    ? 'HN founder-direct'
+                    : activeJob.source || 'Job board'}
                 </strong>
               </span>
               <span>
-                EST. STUDY TIME:{' '}
-                <strong className="text-[#F9F7F2] font-medium">
-                  ~{dossier.estimatedPrepHours} HRS
+                Est. prep time:{' '}
+                <strong className="font-mono-data text-slate-800 font-medium">
+                  ~{dossier.estimatedPrepHours} hrs
                 </strong>
               </span>
               {(activeJob.link || activeJob.sourceUrl) && (
@@ -749,63 +746,65 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
                   href={activeJob.link || activeJob.sourceUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="no-print inline-flex items-center gap-1 text-[#CFC9BC] hover:text-[#F9F7F2] underline underline-offset-4"
+                  className="no-print inline-flex items-center gap-1 text-blue-600 hover:text-blue-700 font-medium"
                 >
-                  <span>Original Posting</span>
-                  <ExternalLink className="w-3 h-3" />
+                  <span>Original posting</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
                 </a>
               )}
             </div>
           </div>
 
-          {/* Right 5 Cols: Live Readiness Meter */}
-          <div className="lg:col-span-5 p-4 sm:p-6 flex flex-col justify-between gap-4 bg-[#161513]">
+          {/* Right 5 Cols: Live Readiness Progress */}
+          <div className="lg:col-span-5 p-5 sm:p-6 flex flex-col justify-between gap-4 bg-slate-50/50 rounded-b-2xl lg:rounded-bl-none lg:rounded-br-2xl">
             <div className="flex items-end justify-between gap-3">
               <div>
-                <div className="font-mono-data text-[10px] uppercase tracking-[0.16em] text-[#9E988E]">
-                  LIVE READINESS METER
-                </div>
-                <div className="font-mono-data text-xs text-[#F9F7F2] mt-1">
-                  <strong className="text-[#86EFAC]">{sharpCount}</strong> / {totalQuestions} questions marked Sharp
+                <div className="text-xs font-medium text-slate-500">Interview readiness</div>
+                <div className="text-sm text-slate-700 mt-1">
+                  <strong className="font-mono-data text-emerald-700">{sharpCount}</strong> of{' '}
+                  <span className="font-mono-data">{totalQuestions}</span> questions marked sharp
                 </div>
               </div>
 
               <div className="text-right">
-                <span className="font-editorial text-4xl leading-none text-[#F9F7F2]">
+                <span className="font-mono-data text-4xl font-bold leading-none text-slate-900">
                   {sharpPct}%
                 </span>
               </div>
             </div>
 
-            {/* Precision Segmented Bar */}
-            <div className="space-y-2">
-              <div className="w-full h-2.5 bg-[#2A2825] border border-[#3E3B36] flex overflow-hidden rounded-[1px]">
+            {/* Segmented Progress Bar */}
+            <div className="space-y-2.5">
+              <div className="w-full h-2.5 bg-slate-200/80 flex overflow-hidden rounded-full">
                 {sharpPct > 0 && (
                   <div
-                    className="h-full bg-[#0D6847] transition-all duration-300"
+                    className="h-full bg-emerald-500 transition-all duration-300"
                     style={{ width: `${sharpPct}%` }}
                   />
                 )}
                 {reviewingPct > 0 && (
                   <div
-                    className="h-full bg-[#D99B26] transition-all duration-300"
+                    className="h-full bg-amber-400 transition-all duration-300"
                     style={{ width: `${reviewingPct}%` }}
                   />
                 )}
               </div>
 
-              <div className="grid grid-cols-3 gap-2 font-mono-data text-[10px] uppercase tracking-wider">
-                <div className="flex items-center gap-1.5 text-[#86EFAC]">
-                  <span className="w-2 h-2 bg-[#0D6847] inline-block shrink-0" />
-                  <span>{sharpCount} Sharp</span>
+              <div className="grid grid-cols-3 gap-2 text-xs">
+                <div className="flex items-center gap-1.5 text-emerald-700 font-medium">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block shrink-0" />
+                  <span className="font-mono-data">{sharpCount}</span>
+                  <span>Sharp</span>
                 </div>
-                <div className="flex items-center gap-1.5 text-[#FCD34D]">
-                  <span className="w-2 h-2 bg-[#D99B26] inline-block shrink-0" />
-                  <span>{reviewingCount} Review</span>
+                <div className="flex items-center gap-1.5 text-amber-700 font-medium">
+                  <span className="w-2 h-2 rounded-full bg-amber-400 inline-block shrink-0" />
+                  <span className="font-mono-data">{reviewingCount}</span>
+                  <span>Review</span>
                 </div>
-                <div className="flex items-center gap-1.5 text-[#9E988E] justify-end">
-                  <span className="w-2 h-2 bg-[#4A4741] inline-block shrink-0" />
-                  <span>{notReadyCount} Unready</span>
+                <div className="flex items-center gap-1.5 text-slate-500 justify-end">
+                  <span className="w-2 h-2 rounded-full bg-slate-300 inline-block shrink-0" />
+                  <span className="font-mono-data">{notReadyCount}</span>
+                  <span>Not ready</span>
                 </div>
               </div>
             </div>
@@ -814,27 +813,27 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
       </section>
 
       {/* =====================================================================
-          SKILL ALIGNMENT TELEMETRY PLATE & DRILL CONTROLS
+          SKILL ALIGNMENT BREAKDOWN & PRACTICE FILTERS
          ===================================================================== */}
-      <section className="bg-[#F9F7F2] border border-[#CFC9BC] rounded-[2px] divide-y divide-[#CFC9BC]">
-        <div className="p-4 sm:p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
-          {/* Missing / Will Be Grilled */}
-          <div className="space-y-2">
-            <div className="font-mono-data text-[10px] uppercase tracking-[0.15em] text-[#D9381E] font-semibold">
+      <section className="bg-white border border-slate-200/80 rounded-2xl shadow-xs divide-y divide-slate-200/80 overflow-hidden">
+        <div className="p-5 sm:p-6 grid grid-cols-1 md:grid-cols-2 gap-5">
+          {/* Missing / Focus Areas */}
+          <div className="space-y-2.5">
+            <div className="text-xs font-semibold text-amber-800">
               {candidate
-                ? `MISSING FROM YOUR CV (${skillBreakdown.missingSkills.length}) · HIGH GRILL RISK`
-                : `DETECTED ROLE STACK (${skillBreakdown.jobSkills.length})`}
+                ? `Missing from your resume (${skillBreakdown.missingSkills.length}) · high interview focus`
+                : `Role tech stack (${skillBreakdown.jobSkills.length})`}
             </div>
             <div className="flex flex-wrap gap-1.5">
               {(candidate ? skillBreakdown.missingSkills : skillBreakdown.jobSkills).length === 0 ? (
-                <span className="text-xs text-[#0D6847] font-mono-data">
-                  Zero listed stack gaps — dossier emphasizes Staff-level system design & edge cases.
+                <span className="text-xs text-emerald-700 font-medium">
+                  No listed stack gaps — questions focus on system design and production tradeoffs.
                 </span>
               ) : (
                 (candidate ? skillBreakdown.missingSkills : skillBreakdown.jobSkills).map((sk) => (
                   <span
                     key={sk}
-                    className="font-mono-data text-[11px] px-2 py-0.5 bg-[#FDECE8] text-[#D9381E] border border-[#D9381E]/35 rounded-[2px]"
+                    className="text-xs font-medium px-2.5 py-1 bg-amber-50 text-amber-700 border border-amber-200/70 rounded-full"
                   >
                     {sk}
                   </span>
@@ -843,24 +842,25 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
             </div>
           </div>
 
-          {/* Matched / Will Defend */}
-          <div className="space-y-2 md:border-l md:border-[#CFC9BC] md:pl-4">
-            <div className="font-mono-data text-[10px] uppercase tracking-[0.15em] text-[#0D6847] font-semibold">
+          {/* Matched / Strengths to Defend */}
+          <div className="space-y-2.5 md:border-l md:border-slate-200/80 md:pl-5">
+            <div className="text-xs font-semibold text-emerald-700">
               {candidate
-                ? `MATCHED ON YOUR CV (${skillBreakdown.matchedSkills.length}) · EXPECT DEEP INTERNALS`
-                : 'UPLOAD CV FOR PERSONALIZED GAP SPLIT'}
+                ? `Matched on your resume (${skillBreakdown.matchedSkills.length}) · expect deep dives`
+                : 'Upload your resume for a personalized gap split'}
             </div>
             {candidate ? (
               <div className="flex flex-wrap gap-1.5">
                 {skillBreakdown.matchedSkills.length === 0 ? (
-                  <span className="text-xs text-[#767168] font-mono-data">
-                    No direct keyword overlap on this posting — core defense pulls from your resume & role fundamentals.
+                  <span className="text-xs text-slate-500">
+                    No direct keyword overlap on this posting — questions draw from your resume and
+                    role fundamentals.
                   </span>
                 ) : (
                   skillBreakdown.matchedSkills.map((sk) => (
                     <span
                       key={sk}
-                      className="font-mono-data text-[11px] px-2 py-0.5 bg-[#E2F1EA] text-[#0D6847] border border-[#0D6847]/35 rounded-[2px]"
+                      className="text-xs font-medium px-2.5 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200/70 rounded-full"
                     >
                       {sk}
                     </span>
@@ -868,20 +868,18 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
                 )}
               </div>
             ) : (
-              <p className="text-xs text-[#4A4741] leading-relaxed">
-                Drop your resume in <strong className="text-[#111110]">Reality Check</strong> to separate this role’s
-                stack into your exact blind spots vs. claimed core strengths.
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Drop your resume in <strong className="text-slate-900">Reality Check</strong> to
+                split this role&apos;s stack into your exact blind spots vs. core strengths.
               </p>
             )}
           </div>
         </div>
 
         {/* Drill Filter & Self-Test Controls */}
-        <div className="px-4 sm:px-5 py-2.5 bg-[#EFECE4]/60 flex flex-wrap items-center justify-between gap-3 no-print">
+        <div className="px-5 sm:px-6 py-3.5 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3 no-print">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="font-mono-data text-[10px] uppercase tracking-widest text-[#767168] mr-1">
-              FILTER:
-            </span>
+            <span className="text-xs font-medium text-slate-500 mr-1">Filter:</span>
             {(
               [
                 { id: 'all', label: `All (${totalQuestions})` },
@@ -894,10 +892,10 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => setStatusFilter(tab.id)}
-                className={`px-2.5 py-1 font-mono-data text-[10px] uppercase tracking-wider rounded-[2px] border transition-colors ${
+                className={`px-3 py-1.5 text-xs font-medium rounded-full border transition-colors cursor-pointer ${
                   statusFilter === tab.id
-                    ? 'bg-[#111110] text-[#F9F7F2] border-[#111110]'
-                    : 'bg-[#F9F7F2] text-[#4A4741] border-[#CFC9BC] hover:border-[#111110]'
+                    ? 'bg-slate-900 text-white border-slate-900'
+                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50 hover:text-slate-900'
                 }`}
               >
                 {tab.label}
@@ -908,17 +906,17 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
           <button
             type="button"
             onClick={handleToggleAllRubrics}
-            className="inline-flex items-center gap-1.5 font-mono-data text-[11px] uppercase tracking-wider text-[#111110] hover:text-[#D9381E] transition-colors font-medium"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 hover:text-blue-700 transition-colors cursor-pointer"
           >
             {allUnlockedExpanded ? (
               <>
                 <EyeOff className="w-3.5 h-3.5" />
-                <span>Hide All Rubrics (Self-Test)</span>
+                <span>Hide all rubrics (self-test)</span>
               </>
             ) : (
               <>
                 <Eye className="w-3.5 h-3.5" />
-                <span>Expand Unlocked Rubrics</span>
+                <span>Expand unlocked rubrics</span>
               </>
             )}
           </button>
@@ -926,28 +924,32 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
       </section>
 
       {/* =====================================================================
-          01 // GAP-TARGETED GRILL QUESTIONS
+          SKILL-GAP QUESTIONS
          ===================================================================== */}
       <section className="space-y-4">
-        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b-2 border-[#111110] pb-2">
-          <div className="flex items-center gap-2.5">
-            <Target className="w-4 h-4 text-[#D9381E] shrink-0" />
-            <h2 className="font-editorial text-2xl sm:text-3xl text-[#111110] tracking-tight">
-              <span className="font-mono-data text-sm text-[#D9381E] mr-2 align-middle">01 //</span>
-              Gap-Targeted Grill Questions
-            </h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
+              <Target className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="font-editorial text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+                Skill-gap questions
+              </h2>
+              <p className="text-xs text-slate-500">
+                {dossier.gapQuestions.length} targeted probes · answer out loud before revealing the
+                rubric
+              </p>
+            </div>
           </div>
-          <span className="font-mono-data text-[11px] uppercase tracking-wider text-[#767168]">
-            {dossier.gapQuestions.length} HIGH-LEVERAGE PROBES · ANSWER OUT LOUD FIRST
-          </span>
         </div>
 
         {visibleGapQuestions.length === 0 ? (
-          <div className="bg-[#F9F7F2] border border-[#CFC9BC] p-5 text-xs font-mono-data text-[#767168] rounded-[2px]">
-            No gap questions match the current confidence filter.
+          <div className="bg-white border border-slate-200/80 rounded-2xl p-6 text-sm text-slate-500">
+            No gap questions match the current readiness filter.
           </div>
         ) : (
-          <div className="space-y-3.5">
+          <div className="space-y-4">
             {visibleGapQuestions.map((q) => {
               const originalIndex = dossier.gapQuestions.findIndex((item) => item.id === q.id);
               const unlocked = isPro || originalIndex < 2;
@@ -958,25 +960,24 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
       </section>
 
       {/* =====================================================================
-          SWISS EDITORIAL PRO GATE BANNER (WHEN !isPro)
+          PRO UPGRADE CALLOUT (WHEN !isPro)
          ===================================================================== */}
       {!isPro && totalLockedRubrics > 0 && (
-        <section className="no-print bg-[#111110] text-[#F9F7F2] border-2 border-[#111110] rounded-[2px] overflow-hidden">
-          <div className="h-1 bg-[#D9381E] w-full" />
-          <div className="p-5 sm:p-7 flex flex-col md:flex-row md:items-center justify-between gap-6">
+        <section className="no-print bg-gradient-to-br from-blue-50/90 via-white to-slate-50 border border-blue-200/80 rounded-2xl shadow-sm p-6 sm:p-7">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div className="space-y-2.5 max-w-2xl">
-              <div className="inline-flex items-center gap-2 font-mono-data text-[10px] uppercase tracking-[0.16em] text-[#FCA5A5]">
-                <Lock className="w-3.5 h-3.5 text-[#D9381E]" />
-                <span>PRO INTERVIEW STUDIO · {totalLockedRubrics} GRADING RUBRICS LOCKED</span>
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-100/80 text-blue-700 text-xs font-medium">
+                <Lock className="w-3.5 h-3.5" />
+                <span>{totalLockedRubrics} grading rubrics locked</span>
               </div>
-              <h3 className="font-editorial text-2xl sm:text-3xl text-[#F9F7F2] leading-tight">
-                Unlock the remaining {lockedGapCount} gap rubrics &amp; {lockedCoreCount} core stack defense drills for{' '}
-                {activeJob.company}.
+              <h3 className="font-editorial text-2xl font-bold text-slate-900 leading-tight">
+                Unlock {lockedGapCount} more gap rubrics and {lockedCoreCount} core stack questions
+                for {activeJob.company}.
               </h3>
-              <p className="text-sm text-[#CFC9BC] leading-relaxed">
-                Free preview unlocks your first 2 gap rubrics and all 4 founder questions below. Upgrade to unlock every
-                strong-answer checklist, instant red-flag warning, confidence tracking, and full print-ready study sheets
-                across all {jobs.length} live roles.
+              <p className="text-sm text-slate-600 leading-relaxed">
+                Free preview includes your first 2 gap rubrics and all 4 interviewer questions
+                below. Upgrade to unlock every strong-answer checklist, pitfall warning, readiness
+                tracking, and print-ready study sheet across all {jobs.length} live roles.
               </p>
             </div>
 
@@ -984,11 +985,11 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
               <button
                 type="button"
                 onClick={onOpenPricing}
-                className="px-5 py-3 bg-[#D9381E] hover:bg-[#B82D16] text-[#F9F7F2] font-mono-data text-xs uppercase tracking-[0.14em] font-semibold rounded-[2px] transition-colors"
+                className="px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-full shadow-xs transition-colors cursor-pointer"
               >
-                Unlock Full Prep Dossier
+                Unlock full Interview Prep
               </button>
-              <span className="font-mono-data text-[10px] uppercase tracking-wider text-[#9E988E] text-center sm:text-right">
+              <span className="text-xs text-slate-500 text-center sm:text-right">
                 Instant access · All live roles
               </span>
             </div>
@@ -997,62 +998,65 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
       )}
 
       {/* =====================================================================
-          02 // CORE STACK DEFENSE & INTERNALS
+          CORE STACK & ARCHITECTURE QUESTIONS
          ===================================================================== */}
       <section className="space-y-4">
-        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b-2 border-[#111110] pb-2">
-          <div className="flex items-center gap-2.5">
-            <ShieldCheck className="w-4 h-4 text-[#0D6847] shrink-0" />
-            <h2 className="font-editorial text-2xl sm:text-3xl text-[#111110] tracking-tight">
-              <span className="font-mono-data text-sm text-[#0D6847] mr-2 align-middle">02 //</span>
-              Core Stack Defense &amp; Internals
-            </h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+              <ShieldCheck className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="font-editorial text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+                Core stack &amp; tradeoffs
+              </h2>
+              <p className="text-xs text-slate-500">
+                {dossier.coreQuestions.length} architecture and failure-mode questions
+              </p>
+            </div>
           </div>
-          <span className="font-mono-data text-[11px] uppercase tracking-wider text-[#767168]">
-            {dossier.coreQuestions.length} FAILURE-MODE &amp; TRADEOFF DRILLS
-          </span>
         </div>
 
         {visibleCoreQuestions.length === 0 ? (
-          <div className="bg-[#F9F7F2] border border-[#CFC9BC] p-5 text-xs font-mono-data text-[#767168] rounded-[2px]">
-            No core defense questions match the current confidence filter.
+          <div className="bg-white border border-slate-200/80 rounded-2xl p-6 text-sm text-slate-500">
+            No core stack questions match the current readiness filter.
           </div>
         ) : (
-          <div className="space-y-3.5">
+          <div className="space-y-4">
             {visibleCoreQuestions.map((q) => renderQuestionCard(q, isPro, 'core'))}
           </div>
         )}
       </section>
 
       {/* =====================================================================
-          03 // QUESTIONS TO ASK THE FOUNDER / INTERVIEWER (ALWAYS UNLOCKED)
+          QUESTIONS TO ASK THE FOUNDER / INTERVIEWER (ALWAYS UNLOCKED)
          ===================================================================== */}
       <section className="space-y-4">
-        <div className="flex flex-wrap items-end justify-between gap-3 border-b-2 border-[#111110] pb-2">
+        <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="font-editorial text-2xl sm:text-3xl text-[#111110] tracking-tight">
-              <span className="font-mono-data text-sm text-[#111110] mr-2 align-middle">03 //</span>
-              Questions to Ask the Founder / Interviewer
+            <h2 className="font-editorial text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+              Questions to ask the founder or interviewer
             </h2>
-            <p className="text-xs sm:text-[13px] text-[#4A4741] mt-1">
-              Derived directly from {activeJob.company}’s posting signals (stage, workload, team setup, and scope).
+            <p className="text-sm text-slate-600 mt-1">
+              Derived directly from {activeJob.company}&apos;s posting signals (stage, workload,
+              team setup, and scope).
             </p>
           </div>
 
           <button
             type="button"
             onClick={handleCopyAllFounderQuestions}
-            className="no-print inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#111110] hover:bg-[#D9381E] text-[#F9F7F2] font-mono-data text-[11px] uppercase tracking-wider font-medium rounded-[2px] transition-colors shrink-0"
+            className="no-print inline-flex items-center gap-1.5 px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium rounded-full transition-colors shrink-0 cursor-pointer"
           >
             {copiedFounderAll ? (
               <>
-                <Check className="w-3.5 h-3.5 text-[#86EFAC]" />
-                <span>Copied All {dossier.founderQuestions.length}</span>
+                <Check className="w-3.5 h-3.5 text-emerald-400" />
+                <span>Copied all {dossier.founderQuestions.length}</span>
               </>
             ) : (
               <>
                 <Copy className="w-3.5 h-3.5" />
-                <span>Copy All Questions</span>
+                <span>Copy all questions</span>
               </>
             )}
           </button>
@@ -1062,43 +1066,39 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
           {dossier.founderQuestions.map((fq, idx) => (
             <div
               key={fq.topic}
-              className="bg-[#F9F7F2] border border-[#CFC9BC] rounded-[2px] p-4 sm:p-5 flex flex-col justify-between gap-4 break-inside-avoid"
+              className="bg-white border border-slate-200/80 rounded-2xl shadow-xs p-5 flex flex-col justify-between gap-4 break-inside-avoid"
             >
-              <div className="space-y-2.5">
+              <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <span className="font-mono-data text-[11px] font-semibold px-1.5 py-0.5 bg-[#111110] text-[#F9F7F2] rounded-[2px]">
-                      F-0{idx + 1}
+                    <span className="font-mono-data text-xs font-semibold px-2.5 py-0.5 bg-blue-50 text-blue-700 rounded-full">
+                      0{idx + 1}
                     </span>
-                    <span className="font-mono-data text-[10px] uppercase tracking-[0.14em] text-[#D9381E] font-semibold">
-                      {fq.topic}
-                    </span>
+                    <span className="text-xs font-semibold text-slate-600">{fq.topic}</span>
                   </div>
 
                   <button
                     type="button"
                     onClick={() => handleCopySingleFounderQuestion(idx, fq.question)}
                     aria-label={`Copy question ${idx + 1}`}
-                    className="no-print p-1 text-[#767168] hover:text-[#111110] transition-colors"
+                    className="no-print p-1.5 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
                   >
                     {copiedFounderIndex === idx ? (
-                      <Check className="w-3.5 h-3.5 text-[#0D6847]" />
+                      <Check className="w-3.5 h-3.5 text-emerald-600" />
                     ) : (
                       <Copy className="w-3.5 h-3.5" />
                     )}
                   </button>
                 </div>
 
-                <p className="font-editorial text-base sm:text-[17px] text-[#111110] leading-snug">
+                <p className="font-editorial text-base sm:text-[17px] font-semibold text-slate-900 leading-snug">
                   “{fq.question}”
                 </p>
               </div>
 
-              <div className="pt-3 border-t border-[#CFC9BC]/80 space-y-1">
-                <div className="font-mono-data text-[10px] uppercase tracking-[0.14em] text-[#0D6847] font-semibold">
-                  Why This Lands
-                </div>
-                <p className="text-xs text-[#4A4741] leading-relaxed">{fq.whyItWorks}</p>
+              <div className="pt-3 border-t border-slate-100 space-y-1">
+                <div className="text-xs font-semibold text-emerald-700">Why this works</div>
+                <p className="text-xs text-slate-600 leading-relaxed">{fq.whyItWorks}</p>
               </div>
             </div>
           ))}
