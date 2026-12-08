@@ -91,3 +91,89 @@ ${signoff}`;
 
   return { subject, body, mailtoHref };
 }
+
+export interface OutreachTouch {
+  day: number;
+  label: string;
+  subject: string;
+  body: string;
+}
+
+function indefiniteArticle(phrase: string): 'a' | 'an' {
+  return /^[aeiou]/i.test(phrase.trim()) ? 'an' : 'a';
+}
+
+export function buildOutreachSequence(
+  match: JobMatchResult,
+  candidate: CandidateResume | null,
+): OutreachTouch[] {
+  const opening = buildHonestPitch(match, candidate);
+  const { job, matchedSkills, missingSkills } = match;
+  const isHn = job.sourceType !== 'ats';
+  const posterName = isHn ? detectPosterName(job.text) : null;
+  const greeting = posterName ? `Hi ${posterName},` : `Hi ${job.company} team,`;
+  const roleShort = job.title.length > 52 ? `${job.title.slice(0, 49)}…` : job.title;
+  const signoff = candidate?.name && candidate.name !== 'Candidate' ? candidate.name : '[Your name]';
+
+  // Day 4: 3-sentence concrete technical follow-up (zero "just bumping" clichés)
+  const day4Sentence1 =
+    matchedSkills.length >= 2
+      ? `Spent some time looking closely at how ${job.company} approaches ${matchedSkills[0]} and ${matchedSkills[1]} for the ${roleShort} role.`
+      : matchedSkills.length === 1
+        ? `Spent some time thinking through the ${matchedSkills[0]} architecture behind the ${roleShort} role at ${job.company}.`
+        : `Spent some time studying ${job.company}'s product surface and engineering priorities for the ${roleShort} role.`;
+
+  const cleanMetric = candidate?.metricSnippets[0]?.replace(/^[•\-–]\s*/, '').replace(/\.$/, '');
+  const day4Sentence2 =
+    candidate?.githubUrl && matchedSkills[0]
+      ? `I have relevant ${matchedSkills[0]} code live at ${candidate.githubUrl} and can send a concise 5-bullet note on how I would tackle your first 30 days.`
+      : cleanMetric
+        ? `Having shipped similar work (${cleanMetric}), I would be glad to share a concise 5-bullet technical note on how I would approach your immediate roadmap.`
+        : missingSkills[0]
+          ? `I also built a focused prototype around ${missingSkills[0]} this week and can send a 5-bullet technical note showing how I would ramp in week one.`
+          : `I would be glad to share a short code sample or a 5-bullet technical note outlining how I would approach your first 30 days.`;
+
+  const day4Sentence3 = `Let me know if that would be useful — otherwise no worries at all if you have already moved ahead with finalists.`;
+
+  const day4Body = `${greeting}
+
+${day4Sentence1} ${day4Sentence2} ${day4Sentence3}
+
+Best,
+${signoff}`;
+
+  // Day 9: 2-sentence polite close-the-loop that respects the founder's time
+  const focusTrack = matchedSkills[0]
+    ? `${matchedSkills[0]} engineering`
+    : (candidate?.roles[0]?.toLowerCase() ?? 'engineering');
+  const article = indefiniteArticle(focusTrack);
+
+  const day9Body = `${greeting}
+
+Closing the loop so I do not crowd your inbox — I will assume timing or headcount for ${roleShort} is not aligned right now. Wishing the ${job.company} team a strong quarter, and if ${article} ${focusTrack} need opens up later, feel free to reply anytime.
+
+Best,
+${signoff}`;
+
+  return [
+    {
+      day: 0,
+      label: 'Day 0 — Proof-First Opening',
+      subject: opening.subject,
+      body: opening.body,
+    },
+    {
+      day: 4,
+      label: 'Day 4 — Concrete Technical Follow-Up',
+      subject: `Re: ${opening.subject}`,
+      body: day4Body,
+    },
+    {
+      day: 9,
+      label: 'Day 9 — Polite Close-the-Loop',
+      subject: `Re: ${opening.subject}`,
+      body: day9Body,
+    },
+  ];
+}
+

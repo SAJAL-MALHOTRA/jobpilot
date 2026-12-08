@@ -122,22 +122,23 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label={`${job.company} — ${job.title}`}
-        className="relative z-10 w-full max-w-2xl bg-[#FDFBF7] border-l border-[#141413]/15 h-full flex flex-col shadow-2xl animate-sheet-in"
+        className="relative z-10 w-full max-w-2xl bg-[#F9F7F2] border-l-2 border-[#111110] h-full flex flex-col shadow-2xl animate-sheet-in"
       >
         {/* Top Sheet Bar */}
-        <div className="px-6 py-4 border-b border-[#E2DDD3] flex items-center justify-between gap-4 bg-[#F7F5F0]">
-          <div className="flex items-center gap-2 text-[11px] font-mono-data uppercase tracking-wider text-[#57534E]">
+        <div className="px-6 py-3.5 border-b border-[#111110] flex items-center justify-between gap-4 bg-[#111110] text-[#F9F7F2]">
+          <div className="flex items-center gap-2 text-[10px] font-mono-data uppercase tracking-[0.14em] text-[#9E988D]">
+            <span className="w-1.5 h-1.5 bg-[#D9381E] inline-block" />
             <span>{job.source}</span>
             {job.ycBacked && (
               <>
-                <span>·</span>
-                <span className="text-[#9A3412] font-semibold">YC-Backed</span>
+                <span>//</span>
+                <span className="text-[#D9381E] font-semibold">YC-BACKED</span>
               </>
             )}
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-md text-[#57534E] hover:text-[#141413] hover:bg-[#E8E3D8] transition-colors"
+            className="p-1.5 text-[#9E988D] hover:text-[#F9F7F2] hover:bg-[#262522] transition-colors"
             aria-label="Close detail sheet"
           >
             <X className="w-4 h-4" />

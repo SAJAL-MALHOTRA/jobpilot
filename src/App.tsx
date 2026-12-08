@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, lazy, Suspense } from 'react';
 import type {
   ActiveScreen,
   CandidateResume,
@@ -14,16 +14,36 @@ import { subscribeToDigest, submitStartupClaim } from './lib/platformClient';
 import { RealityCheckView } from './components/RealityCheckView';
 import { LiveFeedView } from './components/LiveFeedView';
 import { SavedJobsView } from './components/SavedJobsView';
-import { MarketIndexView } from './components/MarketIndexView';
-import { FounderPortalView, type StartupClaimInput } from './components/FounderPortalView';
+import type { StartupClaimInput } from './components/FounderPortalView';
 import type { DigestSubscription } from './components/DigestCard';
 import { JobDetailSheet } from './components/JobDetailSheet';
 import { PrivacyModal } from './components/PrivacyModal';
 import { Lock } from 'lucide-react';
 
+// Code-split heavy Pro studios & secondary screens so initial load stays <105 KB gzipped
+const ResumeTailorView = lazy(() =>
+  import('./components/ResumeTailorView').then((m) => ({ default: m.ResumeTailorView })),
+);
+const InterviewPrepView = lazy(() =>
+  import('./components/InterviewPrepView').then((m) => ({ default: m.InterviewPrepView })),
+);
+const CompNegotiatorView = lazy(() =>
+  import('./components/CompNegotiatorView').then((m) => ({ default: m.CompNegotiatorView })),
+);
+const MarketIndexView = lazy(() =>
+  import('./components/MarketIndexView').then((m) => ({ default: m.MarketIndexView })),
+);
+const FounderPortalView = lazy(() =>
+  import('./components/FounderPortalView').then((m) => ({ default: m.FounderPortalView })),
+);
+const PricingModal = lazy(() =>
+  import('./components/PricingModal').then((m) => ({ default: m.PricingModal })),
+);
+
 const LS_RESUME = 'jobpilot_v3_resume';
 const LS_SAVED = 'jobpilot_v3_saved';
 const LS_LAST_VISIT = 'jobpilot_v3_last_visit';
+const LS_PRO_PREVIEW = 'jobpilot_v3_pro_preview';
 
 function readJson<T>(key: string, fallback: T): T {
   try {
@@ -46,12 +66,15 @@ export function App() {
   const [savedEntries, setSavedEntries] = useState<SavedJobEntry[]>(() =>
     readJson<SavedJobEntry[]>(LS_SAVED, []),
   );
+  const [isPro, setIsPro] = useState<boolean>(() => readJson<boolean>(LS_PRO_PREVIEW, false));
 
   // Track last visit timestamp once on initial load for "new since last visit"
   const [previousVisitIso] = useState<string | null>(() => localStorage.getItem(LS_LAST_VISIT));
 
   const [inspected, setInspected] = useState<{ jobId: string; initialView: 'post' | 'pitch' } | null>(null);
+  const [studioJobId, setStudioJobId] = useState<string | null>(null);
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
+  const [isPricingOpen, setIsPricingOpen] = useState(false);
   const [feedPresetQuery, setFeedPresetQuery] = useState<{ q: string; nonce: number }>({ q: '', nonce: 0 });
 
   // Capture ?ref=card referral visits once on initial load
@@ -59,7 +82,7 @@ export function App() {
     captureReferralParam();
   }, []);
 
-  // Fetch real daily startup jobs JSON
+  // Fetch real multi-source startup jobs JSON
   useEffect(() => {
     let cancelled = false;
     fetch('./jobs.json')
@@ -78,7 +101,7 @@ export function App() {
     };
   }, []);
 
-  // Persist candidate & saved list locally
+  // Persist local state
   useEffect(() => {
     try {
       if (candidate) localStorage.setItem(LS_RESUME, JSON.stringify(candidate));
@@ -96,7 +119,14 @@ export function App() {
     }
   }, [savedEntries]);
 
-  // Update last-visit stamp once feed loads
+  useEffect(() => {
+    try {
+      localStorage.setItem(LS_PRO_PREVIEW, JSON.stringify(isPro));
+    } catch {
+      // ignore
+    }
+  }, [isPro]);
+
   useEffect(() => {
     if (feed?.fetchedAt) {
       try {
@@ -109,7 +139,6 @@ export function App() {
 
   const jobs = useMemo(() => feed?.jobs ?? [], [feed]);
 
-  // Count how many posts are newer than user's previous session
   const newSinceLastVisit = useMemo(() => {
     if (!previousVisitIso || jobs.length === 0) return 0;
     const prevMs = new Date(previousVisitIso).getTime();
@@ -117,13 +146,11 @@ export function App() {
     return jobs.filter((j) => new Date(j.postedAt).getTime() > prevMs).length;
   }, [jobs, previousVisitIso]);
 
-  // Reality Check report & live job match results
   const report = useMemo(() => {
     if (!candidate || jobs.length === 0) return null;
     return generateRealityCheck(candidate, jobs);
   }, [candidate, jobs]);
 
-  // Unified JobMatchResult list (scored when resume exists; neutral preview when not)
   const allMatches = useMemo<JobMatchResult[]>(() => {
     if (report) return report.matches;
     return jobs.map((job) => {
@@ -199,13 +226,16 @@ export function App() {
   const handleClearLocalData = () => {
     setCandidate(null);
     setSavedEntries([]);
+    setIsPro(false);
     try {
       localStorage.removeItem(LS_RESUME);
       localStorage.removeItem(LS_SAVED);
       localStorage.removeItem(LS_LAST_VISIT);
+      localStorage.removeItem(LS_PRO_PREVIEW);
       localStorage.removeItem('jobpilot_v3_digest');
       localStorage.removeItem('jobpilot_v3_digest_subscription');
       localStorage.removeItem('jobpilot_v3_claims');
+      localStorage.removeItem('jobpilot_v3_prep_state');
     } catch {
       // ignore
     }
@@ -214,6 +244,16 @@ export function App() {
   const handleJumpToFeedWithQuery = (q: string) => {
     setFeedPresetQuery((prev) => ({ q, nonce: prev.nonce + 1 }));
     setScreen('FEED');
+  };
+
+  const handleOpenTailorForJob = (jobId: string) => {
+    setStudioJobId(jobId);
+    setScreen('TAILOR');
+  };
+
+  const handleOpenPrepForJob = (jobId: string) => {
+    setStudioJobId(jobId);
+    setScreen('PREP');
   };
 
   const handleSubscribeDigest = async (
@@ -254,136 +294,161 @@ export function App() {
 
   const inspectedMatch = inspected ? (matchById.get(inspected.jobId) ?? null) : null;
 
+  const navItems: { id: ActiveScreen; num: string; label: string; badge?: string; pro?: boolean }[] = [
+    { id: 'CHECK', num: '01', label: 'Reality Check' },
+    { id: 'FEED', num: '02', label: 'Live Desk', badge: jobs.length > 0 ? String(jobs.length) : undefined },
+    { id: 'TAILOR', num: '03', label: 'ATS Tailor', pro: true },
+    { id: 'PREP', num: '04', label: 'Interview Prep', pro: true },
+    { id: 'OFFERS', num: '05', label: 'Offer Lab', pro: true },
+    { id: 'SAVED', num: '06', label: 'Shortlist', badge: savedEntries.length > 0 ? String(savedEntries.length) : undefined },
+  ];
+
   return (
-    <div className="min-h-screen flex flex-col bg-[#F7F5F0] text-[#141413]">
-      {/* Minimal Editorial Masthead Navigation (3 screens only) */}
-      <header className="sticky top-0 z-40 bg-[#F7F5F0]/95 backdrop-blur-xs border-b border-[#E2DDD3]">
-        <div className="max-w-5xl mx-auto px-5 sm:px-8 h-14 flex items-center justify-between gap-4">
-          {/* Brand */}
-          <button
-            type="button"
-            onClick={() => setScreen('CHECK')}
-            className="flex items-baseline gap-2 group"
-          >
-            <span className="font-editorial text-2xl text-[#141413] tracking-tight">JobPilot</span>
-            <span className="hidden sm:inline text-[10px] font-mono-data uppercase tracking-widest text-[#78716C]">
-              Honest Edition
+    <div className="min-h-screen flex flex-col bg-[#EFECE4] text-[#111110]">
+      {/* TIER 1: OBSIDIAN LIVE TELEMETRY TICKER */}
+      <div className="bg-[#111110] text-[#F9F7F2] border-b border-[#2A2825] no-print">
+        <div className="max-w-7xl mx-auto px-4 sm:px-8 h-9 flex items-center justify-between gap-4 text-[10px] font-mono-data uppercase tracking-[0.14em]">
+          <div className="flex items-center gap-2.5 min-w-0 truncate text-[#B8B2A6]">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#D9381E] shrink-0" />
+            <span className="truncate">
+              LIVE INDEX: {jobs.length || '—'} ROLES
+              {feed?.stats
+                ? ` · ${feed.stats.atsBoardsActive} ATS BOARDS · ${feed.stats.indiaCount} INDIA · ${feed.stats.remoteCount} REMOTE`
+                : ''}
+              <span className="hidden md:inline"> · LOCAL WEB WORKER ACTIVE</span>
             </span>
-          </button>
+          </div>
 
-          {/* Primary Navigation */}
-          <nav aria-label="Main navigation" className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto">
-            <button
-              type="button"
-              onClick={() => setScreen('CHECK')}
-              className={`px-2.5 sm:px-3 py-1.5 rounded text-xs font-semibold transition-colors whitespace-nowrap ${
-                screen === 'CHECK'
-                  ? 'bg-[#141413] text-[#F7F5F0]'
-                  : 'text-[#57534E] hover:text-[#141413] hover:bg-[#EFECE5]'
-              }`}
-            >
-              Reality Check
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setScreen('FEED')}
-              className={`px-2.5 sm:px-3 py-1.5 rounded text-xs font-semibold transition-colors inline-flex items-center gap-1.5 whitespace-nowrap ${
-                screen === 'FEED'
-                  ? 'bg-[#141413] text-[#F7F5F0]'
-                  : 'text-[#57534E] hover:text-[#141413] hover:bg-[#EFECE5]'
-              }`}
-            >
-              <span>Feed</span>
-              {jobs.length > 0 && (
-                <span
-                  className={`font-mono-data text-[10px] ${
-                    screen === 'FEED' ? 'text-[#D6D0C4]' : 'text-[#78716C]'
-                  }`}
-                >
-                  {jobs.length}
-                </span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setScreen('SAVED')}
-              className={`px-2.5 sm:px-3 py-1.5 rounded text-xs font-semibold transition-colors inline-flex items-center gap-1.5 whitespace-nowrap ${
-                screen === 'SAVED'
-                  ? 'bg-[#141413] text-[#F7F5F0]'
-                  : 'text-[#57534E] hover:text-[#141413] hover:bg-[#EFECE5]'
-              }`}
-            >
-              <span>Saved</span>
-              {savedEntries.length > 0 && (
-                <span
-                  className={`font-mono-data text-[10px] px-1.5 py-0.2 rounded-full ${
-                    screen === 'SAVED'
-                      ? 'bg-[#0F5132] text-white'
-                      : 'bg-[#E8F3EC] text-[#0F5132]'
-                  }`}
-                >
-                  {savedEntries.length}
-                </span>
-              )}
-            </button>
-
-            <span className="hidden md:inline-block w-px h-4 bg-[#D6D0C4] mx-1" aria-hidden="true" />
-
+          <div className="flex items-center gap-3.5 shrink-0">
             <button
               type="button"
               onClick={() => setScreen('INDEX')}
-              className={`hidden sm:inline-block px-2.5 py-1.5 rounded text-xs font-medium transition-colors whitespace-nowrap ${
-                screen === 'INDEX'
-                  ? 'bg-[#141413] text-[#F7F5F0]'
-                  : 'text-[#57534E] hover:text-[#141413] hover:bg-[#EFECE5]'
+              className={`hidden sm:inline hover:text-[#F9F7F2] transition-colors ${
+                screen === 'INDEX' ? 'text-[#D9381E] font-semibold' : 'text-[#9E988D]'
               }`}
             >
               Hiring Index
             </button>
-
             <button
               type="button"
               onClick={() => setScreen('FOUNDERS')}
-              className={`hidden md:inline-block px-2.5 py-1.5 rounded text-xs font-medium transition-colors whitespace-nowrap ${
-                screen === 'FOUNDERS'
-                  ? 'bg-[#141413] text-[#F7F5F0]'
-                  : 'text-[#57534E] hover:text-[#141413] hover:bg-[#EFECE5]'
+              className={`hidden md:inline hover:text-[#F9F7F2] transition-colors ${
+                screen === 'FOUNDERS' ? 'text-[#D9381E] font-semibold' : 'text-[#9E988D]'
               }`}
             >
               For Founders
             </button>
-          </nav>
+            <button
+              type="button"
+              onClick={() => setIsPrivacyOpen(true)}
+              className="hidden sm:inline-flex items-center gap-1 text-[#9E988D] hover:text-[#F9F7F2] transition-colors"
+            >
+              <Lock className="w-2.5 h-2.5 text-[#27AE7A]" />
+              <span>Privacy</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsPricingOpen(true)}
+              className={`px-2 py-0.5 font-semibold transition-colors ${
+                isPro
+                  ? 'bg-[#0D6847] text-[#F9F7F2]'
+                  : 'bg-[#D9381E] hover:bg-[#F9F7F2] hover:text-[#111110] text-[#F9F7F2]'
+              }`}
+            >
+              {isPro ? 'PRO ACTIVE' : 'PRO · ₹499/MO'}
+            </button>
+          </div>
+        </div>
+      </div>
 
-          {/* Privacy Trigger */}
-          <button
-            type="button"
-            onClick={() => setIsPrivacyOpen(true)}
-            className="text-xs text-[#57534E] hover:text-[#141413] inline-flex items-center gap-1.5 transition-colors"
-            title="Privacy & Data Sources"
+      {/* TIER 2: SWISS ARCHITECTURAL INSTRUMENT MASTHEAD */}
+      <header className="sticky top-0 z-40 bg-[#F9F7F2]/95 backdrop-blur-xs border-b-2 border-[#111110] no-print">
+        <div className="max-w-7xl mx-auto px-4 sm:px-8 flex flex-col sm:flex-row sm:items-center justify-between gap-2 py-2.5 sm:py-0 sm:h-14">
+          {/* Brand Mark */}
+          <div className="flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() => setScreen('CHECK')}
+              className="flex items-center gap-2.5 group"
+            >
+              <span className="w-6 h-6 bg-[#111110] text-[#F9F7F2] font-editorial font-semibold text-sm flex items-center justify-center relative">
+                J
+                <span className="w-1.5 h-1.5 bg-[#D9381E] absolute -top-0.5 -right-0.5" />
+              </span>
+              <span className="font-editorial text-2xl font-semibold text-[#111110] tracking-tight">
+                JobPilot
+              </span>
+            </button>
+          </div>
+
+          {/* 6 Numbered Instrument Tabs */}
+          <nav
+            aria-label="Workspace navigation"
+            className="flex items-center gap-0.5 sm:gap-1 overflow-x-auto pb-0.5 sm:pb-0"
           >
-            <Lock className="w-3.5 h-3.5 text-[#0F5132]" />
-            <span className="hidden sm:inline font-medium">Privacy</span>
-          </button>
+            {navItems.map((item) => {
+              const active = screen === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setScreen(item.id)}
+                  className={`px-2.5 py-1.5 text-[11px] font-mono-data uppercase tracking-wider font-semibold inline-flex items-center gap-1.5 whitespace-nowrap border transition-colors ${
+                    active
+                      ? 'bg-[#111110] text-[#F9F7F2] border-[#111110]'
+                      : 'bg-transparent text-[#4A4741] border-transparent hover:border-[#111110] hover:text-[#111110]'
+                  }`}
+                >
+                  <span className={active ? 'text-[#D9381E]' : 'text-[#767168]'}>{item.num}</span>
+                  <span>{item.label}</span>
+                  {item.pro && !isPro && (
+                    <span
+                      className={`text-[9px] px-1 py-0.2 ${
+                        active ? 'bg-[#D9381E] text-white' : 'bg-[#FDECE8] text-[#D9381E]'
+                      }`}
+                    >
+                      PRO
+                    </span>
+                  )}
+                  {item.badge && (
+                    <span
+                      className={`text-[9.5px] px-1 ${
+                        active ? 'bg-[#262522] text-[#F9F7F2]' : 'bg-[#EFECE4] text-[#111110]'
+                      }`}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
         </div>
       </header>
 
-      {/* Main Content */}
+      {/* MAIN WORKSPACE */}
       <main className="flex-1">
         {feedError ? (
           <div className="max-w-xl mx-auto px-6 py-20 text-center space-y-3">
-            <h1 className="font-editorial text-3xl text-[#141413]">Feed temporarily unavailable</h1>
-            <p className="text-xs text-[#57534E]">{feedError}</p>
+            <h1 className="font-editorial text-3xl text-[#111110]">Feed temporarily unavailable</h1>
+            <p className="text-xs text-[#4A4741]">{feedError}</p>
           </div>
         ) : !feed ? (
           <div className="max-w-3xl mx-auto px-6 py-24 text-center">
-            <p className="font-mono-data text-xs uppercase tracking-widest text-[#78716C]">
-              Loading live HN startup feed…
+            <p className="font-mono-data text-xs uppercase tracking-[0.16em] text-[#767168]">
+              CALIBRATING LIVE STARTUP INDEX…
             </p>
           </div>
         ) : (
-          <>
+          <Suspense
+            fallback={
+              <div className="max-w-3xl mx-auto px-6 py-24 text-center">
+                <p className="font-mono-data text-xs uppercase tracking-[0.16em] text-[#767168]">
+                  LOADING INSTRUMENT MODULE…
+                </p>
+              </div>
+            }
+          >
             {screen === 'CHECK' && (
               <RealityCheckView
                 candidate={candidate}
@@ -399,6 +464,9 @@ export function App() {
                   trackEvent('job_opened', { sourceType: m.job.sourceType ?? 'hn', from: 'check' });
                   setInspected({ jobId: m.job.id, initialView: 'post' });
                 }}
+                onOpenTailorForJob={handleOpenTailorForJob}
+                onOpenPrepForJob={handleOpenPrepForJob}
+                onOpenOfferLab={() => setScreen('OFFERS')}
               />
             )}
 
@@ -412,13 +480,50 @@ export function App() {
                 newSinceLastVisit={newSinceLastVisit}
                 savedIds={savedIds}
                 initialQuery={feedPresetQuery.q}
+                isPro={isPro}
                 onToggleSave={handleToggleSave}
+                onMarkPitched={handleMarkPitched}
                 onInspectMatch={(m, initialView = 'post') => {
                   trackEvent('job_opened', { sourceType: m.job.sourceType ?? 'hn', from: 'feed' });
                   setInspected({ jobId: m.job.id, initialView });
                 }}
+                onOpenTailorForJob={handleOpenTailorForJob}
+                onOpenPrepForJob={handleOpenPrepForJob}
                 onGoToCheck={() => setScreen('CHECK')}
+                onOpenPricing={() => setIsPricingOpen(true)}
                 onSubscribeDigest={handleSubscribeDigest}
+              />
+            )}
+
+            {screen === 'TAILOR' && (
+              <ResumeTailorView
+                candidate={candidate}
+                jobs={jobs}
+                selectedJobId={studioJobId ?? report?.matches[0]?.job.id ?? jobs[0]?.id ?? null}
+                isPro={isPro}
+                onSelectJobId={setStudioJobId}
+                onGoToCheck={() => setScreen('CHECK')}
+                onOpenPricing={() => setIsPricingOpen(true)}
+              />
+            )}
+
+            {screen === 'PREP' && (
+              <InterviewPrepView
+                candidate={candidate}
+                jobs={jobs}
+                selectedJobId={studioJobId ?? report?.matches[0]?.job.id ?? jobs[0]?.id ?? null}
+                isPro={isPro}
+                onSelectJobId={setStudioJobId}
+                onOpenPricing={() => setIsPricingOpen(true)}
+              />
+            )}
+
+            {screen === 'OFFERS' && (
+              <CompNegotiatorView
+                jobs={jobs}
+                candidateName={candidate?.name}
+                isPro={isPro}
+                onOpenPricing={() => setIsPricingOpen(true)}
               />
             )}
 
@@ -432,6 +537,8 @@ export function App() {
                 onInspectMatch={(m, initialView = 'post') =>
                   setInspected({ jobId: m.job.id, initialView })
                 }
+                onOpenTailorForJob={handleOpenTailorForJob}
+                onOpenPrepForJob={handleOpenPrepForJob}
                 onGoToFeed={() => setScreen('FEED')}
               />
             )}
@@ -453,31 +560,39 @@ export function App() {
                 onSubmitClaim={handleSubmitStartupClaim}
               />
             )}
-          </>
+          </Suspense>
         )}
       </main>
 
-      {/* Quiet Editorial Footer */}
-      <footer className="border-t border-[#E2DDD3] mt-12">
-        <div className="max-w-5xl mx-auto px-5 sm:px-8 py-6 flex flex-wrap items-center justify-between gap-3 text-xs text-[#78716C]">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-editorial text-base text-[#141413]">JobPilot</span>
-            <span>·</span>
-            <span>Real jobs from 30 startup ATS boards &amp; HN Who’s Hiring · Parsed 100% in browser</span>
+      {/* SWISS ARCHITECTURAL FOOTER */}
+      <footer className="border-t-2 border-[#111110] bg-[#F9F7F2] mt-12 no-print">
+        <div className="max-w-7xl mx-auto px-4 sm:px-8 py-6 flex flex-wrap items-center justify-between gap-4 text-xs text-[#4A4741]">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="font-editorial text-lg font-semibold text-[#111110]">JobPilot</span>
+            <span className="font-mono-data text-[10px] uppercase tracking-wider text-[#767168]">
+              // {jobs.length || 999} LIVE STARTUP ROLES · 100% LOCAL PDF PARSING
+            </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-4">
+          <div className="flex flex-wrap items-center gap-4 text-[11px] font-mono-data uppercase tracking-wider">
+            <button
+              type="button"
+              onClick={() => setIsPricingOpen(true)}
+              className="text-[#D9381E] font-semibold hover:underline"
+            >
+              Pricing &amp; Pro
+            </button>
             <button
               type="button"
               onClick={() => setScreen('INDEX')}
-              className="text-[#57534E] hover:text-[#141413] underline underline-offset-4 decoration-[#D6D0C4]"
+              className="text-[#4A4741] hover:text-[#111110]"
             >
               Hiring Index
             </button>
             <button
               type="button"
               onClick={() => setScreen('FOUNDERS')}
-              className="text-[#57534E] hover:text-[#141413] underline underline-offset-4 decoration-[#D6D0C4]"
+              className="text-[#4A4741] hover:text-[#111110]"
             >
               For Founders
             </button>
@@ -485,22 +600,22 @@ export function App() {
               href="https://github.com/SAJAL-MALHOTRA/jobpilot/tree/master/extension"
               target="_blank"
               rel="noopener noreferrer"
-              className="text-[#57534E] hover:text-[#141413] underline underline-offset-4 decoration-[#D6D0C4]"
+              className="text-[#4A4741] hover:text-[#111110]"
             >
-              Chrome Extension
+              Chrome Ext
             </a>
             <button
               type="button"
               onClick={() => setIsPrivacyOpen(true)}
-              className="text-[#57534E] hover:text-[#141413] underline underline-offset-4 decoration-[#D6D0C4]"
+              className="text-[#4A4741] hover:text-[#111110]"
             >
-              Privacy &amp; sources
+              Privacy
             </button>
           </div>
         </div>
       </footer>
 
-      {/* Reading Sheet & Pitch Composer */}
+      {/* Reading Sheet (Mobile / Quick Preview from Check & Shortlist) */}
       {inspectedMatch && (
         <JobDetailSheet
           key={`${inspectedMatch.job.id}-${inspected?.initialView ?? 'post'}-${candidate?.skills.length ?? 0}`}
@@ -522,6 +637,18 @@ export function App() {
         fetchedAt={feed?.fetchedAt ?? ''}
         onClearLocalData={handleClearLocalData}
       />
+
+      {/* Free vs Pro Pricing & Checkout Modal */}
+      {isPricingOpen && (
+        <Suspense fallback={null}>
+          <PricingModal
+            isOpen={isPricingOpen}
+            isPro={isPro}
+            onClose={() => setIsPricingOpen(false)}
+            onToggleProPreview={(enabled) => setIsPro(enabled)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

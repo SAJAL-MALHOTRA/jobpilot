@@ -7,6 +7,8 @@ import {
   Send,
   Download,
   ArrowRight,
+  SlidersHorizontal,
+  BookOpen,
 } from 'lucide-react';
 
 interface SavedJobsViewProps {
@@ -16,6 +18,8 @@ interface SavedJobsViewProps {
   onUpdateNotes: (jobId: string, notes: string) => void;
   onRemoveSaved: (jobId: string) => void;
   onInspectMatch: (match: JobMatchResult, initialView?: 'post' | 'pitch') => void;
+  onOpenTailorForJob: (jobId: string) => void;
+  onOpenPrepForJob: (jobId: string) => void;
   onGoToFeed: () => void;
 }
 
@@ -24,10 +28,10 @@ function getTodayIsoDate(): string {
 }
 
 const STATUS_OPTIONS: { value: SavedStatus; label: string }[] = [
-  { value: 'saved', label: 'Saved' },
-  { value: 'pitched', label: 'Pitched' },
-  { value: 'interviewing', label: 'Interviewing' },
-  { value: 'passed', label: 'Passed' },
+  { value: 'saved', label: 'SAVED' },
+  { value: 'pitched', label: 'PITCHED' },
+  { value: 'interviewing', label: 'INTERVIEWING' },
+  { value: 'passed', label: 'PASSED' },
 ];
 
 export const SavedJobsView: React.FC<SavedJobsViewProps> = ({
@@ -37,6 +41,8 @@ export const SavedJobsView: React.FC<SavedJobsViewProps> = ({
   onUpdateNotes,
   onRemoveSaved,
   onInspectMatch,
+  onOpenTailorForJob,
+  onOpenPrepForJob,
   onGoToFeed,
 }) => {
   const activeRows = savedEntries
@@ -64,7 +70,7 @@ export const SavedJobsView: React.FC<SavedJobsViewProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `jobpilot-saved-${getTodayIsoDate()}.csv`;
+    a.download = `jobpilot-shortlist-${getTodayIsoDate()}.csv`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -75,22 +81,29 @@ export const SavedJobsView: React.FC<SavedJobsViewProps> = ({
   const interviewingCount = activeRows.filter((r) => r.entry.status === 'interviewing').length;
 
   return (
-    <div className="max-w-5xl mx-auto px-5 sm:px-8 py-8 sm:py-10 space-y-6 animate-paper-reveal">
-      <div className="flex flex-wrap items-end justify-between gap-4 pb-4 border-b border-[#141413]">
-        <div className="space-y-1">
-          <div className="text-[11px] font-mono-data uppercase tracking-wider text-[#57534E]">
-            {activeRows.length} saved · {pitchedCount} pitched · {interviewingCount} interviewing
+    <div className="max-w-7xl mx-auto px-4 sm:px-8 py-6 sm:py-8 space-y-6 animate-paper-reveal">
+      {/* Obsidian Top Header Band */}
+      <div className="bg-[#111110] text-[#F9F7F2] border border-[#111110] p-5 sm:p-6 flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-1.5">
+          <div className="flex items-center gap-2 text-[10px] font-mono-data uppercase tracking-[0.16em] text-[#9E988D]">
+            <span className="w-1.5 h-1.5 bg-[#D9381E] inline-block" />
+            <span>06 // APPLICATION SHORTLIST &amp; PIPELINE DESK</span>
           </div>
-          <h1 className="font-editorial text-4xl sm:text-5xl text-[#141413] leading-tight">
-            Your shortlist
+          <h1 className="font-editorial text-3xl sm:text-4xl font-medium leading-tight">
+            Focused shortlist
           </h1>
+          <div className="flex flex-wrap items-center gap-4 text-[11px] font-mono-data text-[#B8B2A6] pt-1">
+            <span>SAVED: <strong className="text-[#F9F7F2]">{activeRows.length}</strong></span>
+            <span>PITCHED: <strong className="text-[#F9F7F2]">{pitchedCount}</strong></span>
+            <span>INTERVIEWING: <strong className="text-[#27AE7A]">{interviewingCount}</strong></span>
+          </div>
         </div>
 
         {activeRows.length > 0 && (
           <button
             type="button"
             onClick={handleExportCsv}
-            className="px-3.5 py-2 rounded border border-[#D6D0C4] bg-white hover:border-[#141413] text-xs font-medium text-[#141413] inline-flex items-center gap-1.5 transition-colors"
+            className="px-3.5 py-2 border border-[#F9F7F2]/30 hover:border-[#F9F7F2] text-[#F9F7F2] text-[11px] font-mono-data uppercase tracking-wider font-semibold inline-flex items-center gap-1.5 transition-colors"
           >
             <Download className="w-3.5 h-3.5" />
             <span>Export CSV</span>
@@ -99,64 +112,71 @@ export const SavedJobsView: React.FC<SavedJobsViewProps> = ({
       </div>
 
       {activeRows.length === 0 ? (
-        <div className="py-16 text-center space-y-4 rounded border border-dashed border-[#C9C2B5] bg-[#FDFBF7] px-6">
-          <Bookmark className="w-6 h-6 mx-auto text-[#78716C]" />
-          <div className="space-y-1">
-            <h2 className="font-editorial text-3xl text-[#141413]">Nothing shortlisted yet.</h2>
-            <p className="text-xs text-[#57534E] max-w-md mx-auto leading-relaxed">
-              Save the 5–10 startups that genuinely fit your stack instead of spraying 200 blind applications. Your
-              shortlist stays saved privately in this browser.
+        <div className="py-16 text-center space-y-4 border border-[#111110] drafting-plate px-6">
+          <Bookmark className="w-6 h-6 mx-auto text-[#111110]" />
+          <div className="space-y-1.5">
+            <h2 className="font-editorial text-3xl font-medium text-[#111110]">Nothing shortlisted yet.</h2>
+            <p className="text-xs text-[#4A4741] max-w-md mx-auto leading-relaxed">
+              Shortlist the 5–10 startups that genuinely match your stack instead of spraying 200 blind applications.
+              From here you can jump straight into ATS Tailoring, Gap Interview Prep, and 3-touch follow-ups.
             </p>
           </div>
           <button
             type="button"
             onClick={onGoToFeed}
-            className="px-4 py-2 rounded bg-[#141413] text-[#F7F5F0] hover:bg-[#292524] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+            className="px-4 py-2.5 bg-[#D9381E] hover:bg-[#111110] text-[#F9F7F2] text-xs font-mono-data uppercase tracking-wider font-semibold inline-flex items-center gap-1.5 transition-colors"
           >
-            <span>Browse today’s live feed</span>
+            <span>Open Live Desk</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
       ) : (
-        <div className="divide-y divide-[#E2DDD3] border-b border-[#E2DDD3]">
+        <div className="border border-[#111110] bg-[#F9F7F2] divide-y divide-[#111110]">
           {activeRows.map(({ entry, match }) => {
             const { job } = match;
             return (
-              <div key={job.id} className="py-5 space-y-3">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div key={job.id} className="p-5 space-y-3">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                   <div className="min-w-0">
                     <button
                       type="button"
                       onClick={() => onInspectMatch(match, 'post')}
                       className="text-left group"
                     >
-                      <span className="text-[15px] font-bold text-[#141413] group-hover:text-[#0F5132] transition-colors">
+                      <span className="text-[15px] font-bold text-[#111110] group-hover:text-[#D9381E] transition-colors">
                         {job.company}
                       </span>
-                      <span className="text-[#C9C2B5] mx-2">/</span>
-                      <span className="text-sm text-[#44403C]">{job.title}</span>
+                      <span className="text-[#CFC9BC] mx-2">//</span>
+                      <span className="text-sm text-[#4A4741]">{job.title}</span>
                     </button>
-                    <div className="text-xs text-[#57534E] mt-0.5 flex flex-wrap items-center gap-2">
+                    <div className="text-xs text-[#767168] mt-1 flex flex-wrap items-center gap-2 font-mono-data">
                       {job.location && <span>{job.location}</span>}
-                      {job.salary && <span className="font-mono-data font-semibold text-[#141413]">· {job.salary}</span>}
+                      {job.salary && (
+                        <span className="font-semibold text-[#111110] bg-[#EFECE4] px-1.5 py-0.5 border border-[#CFC9BC]">
+                          {job.salary}
+                        </span>
+                      )}
+                      {entry.status === 'pitched' && (
+                        <span className="text-[#D9381E] font-semibold">· DAY-4 FOLLOW-UP READY</span>
+                      )}
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                     <select
                       value={entry.status}
                       onChange={(e) => onUpdateStatus(job.id, e.target.value as SavedStatus)}
                       aria-label={`Status for ${job.company}`}
-                      className={`px-2.5 py-1.5 rounded border text-xs font-medium outline-none cursor-pointer ${
+                      className={`px-2.5 py-1.5 border text-[11px] font-mono-data uppercase font-semibold outline-none cursor-pointer ${
                         entry.status === 'interviewing'
-                          ? 'bg-[#E8F3EC] border-[#0F5132]/30 text-[#0F5132]'
+                          ? 'bg-[#E2F1EA] border-[#0D6847] text-[#0D6847]'
                           : entry.status === 'pitched'
-                            ? 'bg-[#FDFBF7] border-[#141413] text-[#141413]'
-                            : 'bg-white border-[#D6D0C4] text-[#44403C]'
+                            ? 'bg-[#111110] border-[#111110] text-[#F9F7F2]'
+                            : 'bg-white border-[#111110] text-[#111110]'
                       }`}
                     >
                       {STATUS_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
+                        <option key={opt.value} value={opt.value} className="bg-white text-[#111110]">
                           {opt.label}
                         </option>
                       ))}
@@ -164,19 +184,39 @@ export const SavedJobsView: React.FC<SavedJobsViewProps> = ({
 
                     <button
                       type="button"
+                      onClick={() => onOpenTailorForJob(job.id)}
+                      className="px-2.5 py-1.5 border border-[#111110] bg-white hover:bg-[#111110] hover:text-[#F9F7F2] text-[11px] font-mono-data uppercase font-semibold inline-flex items-center gap-1 transition-colors"
+                      title="Tailor ATS resume for this role"
+                    >
+                      <SlidersHorizontal className="w-3 h-3" />
+                      <span>Tailor</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => onOpenPrepForJob(job.id)}
+                      className="px-2.5 py-1.5 border border-[#111110] bg-white hover:bg-[#111110] hover:text-[#F9F7F2] text-[11px] font-mono-data uppercase font-semibold inline-flex items-center gap-1 transition-colors"
+                      title="Open Gap Interview Prep Dossier"
+                    >
+                      <BookOpen className="w-3 h-3" />
+                      <span>Prep</span>
+                    </button>
+
+                    <button
+                      type="button"
                       onClick={() => onInspectMatch(match, 'pitch')}
-                      className="px-3 py-1.5 rounded bg-[#141413] text-[#F7F5F0] hover:bg-[#292524] text-xs font-medium inline-flex items-center gap-1 transition-colors"
+                      className="px-2.5 py-1.5 bg-[#D9381E] hover:bg-[#111110] text-[#F9F7F2] text-[11px] font-mono-data uppercase font-semibold inline-flex items-center gap-1 transition-colors"
                     >
                       <Send className="w-3 h-3" />
-                      <span>Pitch</span>
+                      <span>3-Touch Pitch</span>
                     </button>
 
                     <a
                       href={job.sourceUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="p-1.5 rounded border border-[#D6D0C4] bg-white text-[#57534E] hover:text-[#141413] hover:border-[#141413]"
-                      title="Open original HN post"
+                      className="p-1.5 border border-[#111110] bg-white text-[#4A4741] hover:text-[#111110] hover:bg-[#EFECE4]"
+                      title="Open original source"
                     >
                       <ExternalLink className="w-3.5 h-3.5" />
                     </a>
@@ -184,7 +224,7 @@ export const SavedJobsView: React.FC<SavedJobsViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onRemoveSaved(job.id)}
-                      className="p-1.5 rounded border border-[#D6D0C4] bg-white text-[#78716C] hover:text-[#9A3412] hover:border-[#9A3412]"
+                      className="p-1.5 border border-[#CFC9BC] bg-white text-[#767168] hover:text-[#D9381E] hover:border-[#D9381E]"
                       title="Remove from shortlist"
                       aria-label={`Remove ${job.company}`}
                     >
@@ -193,13 +233,12 @@ export const SavedJobsView: React.FC<SavedJobsViewProps> = ({
                   </div>
                 </div>
 
-                {/* Inline Personal Notes */}
                 <input
                   type="text"
                   value={entry.notes}
                   onChange={(e) => onUpdateNotes(job.id, e.target.value)}
-                  placeholder="Add a private note (e.g. emailed CTO Dec 8, follow up Friday)…"
-                  className="w-full px-3 py-2 rounded bg-[#FDFBF7] border border-[#E2DDD3] focus:border-[#141413] text-xs text-[#141413] placeholder-[#A8A29E] outline-none transition-colors"
+                  placeholder="Private log (e.g. sent Day-0 pitch Dec 8, Day-4 follow-up due Dec 12)…"
+                  className="w-full px-3 py-2 bg-white border border-[#CFC9BC] focus:border-[#111110] text-xs font-mono-data text-[#111110] placeholder-[#A8A29E] outline-none transition-colors"
                 />
               </div>
             );

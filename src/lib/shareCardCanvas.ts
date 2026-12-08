@@ -1,6 +1,6 @@
-// Draws a crisp, print-quality "Newspaper Clipping / Report Card" PNG
+// Draws a print-quality Swiss Field Instrument "Reality Check Dossier" PNG
 // straight onto an HTML5 <canvas> (1200x675, ideal for LinkedIn, X, and WhatsApp).
-// Zero external html2canvas bugs, instant export, 100% client-side.
+// Archival Stock (#EFECE4) + Obsidian Masthead (#111110) + Signal Vermilion (#D9381E).
 
 import type { CandidateResume, RealityCheckReport } from '../types';
 
@@ -44,7 +44,6 @@ export async function renderShareCardBlob(
   report: RealityCheckReport,
   candidate: CandidateResume,
 ): Promise<Blob> {
-  // Ensure web fonts (Instrument Serif, Inter, JetBrains Mono) are ready before drawing
   if (typeof document !== 'undefined' && document.fonts?.ready) {
     await document.fonts.ready;
   }
@@ -57,141 +56,144 @@ export async function renderShareCardBlob(
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas 2D context unavailable');
 
-  // 1. Warm editorial paper background
-  ctx.fillStyle = '#F7F5F0';
+  // 1. Archival drafting stock background
+  ctx.fillStyle = '#EFECE4';
   ctx.fillRect(0, 0, W, H);
 
-  // Subtle editorial outer frame
-  ctx.strokeStyle = '#D8D2C5';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(24, 24, W - 48, H - 48);
+  // Outer architectural ink border
+  ctx.strokeStyle = '#111110';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(20, 20, W - 40, H - 40);
 
-  const padX = 64;
-  const contentW = W - padX * 2;
+  // 2. Full-width Obsidian Instrument Header Band
+  ctx.fillStyle = '#111110';
+  ctx.fillRect(20, 20, W - 40, 62);
 
-  // 2. Newspaper masthead
-  ctx.fillStyle = '#57534E';
+  // Vermilion indicator dot
+  ctx.fillStyle = '#D9381E';
+  ctx.beginPath();
+  ctx.arc(54, 51, 5, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#F9F7F2';
   ctx.font = '600 13px "JetBrains Mono", monospace';
-  ctx.fillText(`JOBPILOT · RESUME REALITY CHECK`, padX, 68);
+  ctx.fillText('JOBPILOT // RESUME REALITY CHECK', 72, 56);
 
   const rightMeta = `${report.editionNumber} · ${report.totalJobsScanned} LIVE ROLES`;
   const rightMetaW = ctx.measureText(rightMeta).width;
-  ctx.fillText(rightMeta, W - padX - rightMetaW, 68);
+  ctx.fillStyle = '#B8B2A6';
+  ctx.fillText(rightMeta, W - 52 - rightMetaW, 56);
 
-  // Double ink rule
-  ctx.fillStyle = '#141413';
-  ctx.fillRect(padX, 82, contentW, 2.5);
-  ctx.fillRect(padX, 88, contentW, 1);
+  const padX = 56;
+  const contentW = W - padX * 2;
 
   // 3. Role kicker
-  ctx.fillStyle = '#0F5132';
-  ctx.font = '600 14px "JetBrains Mono", monospace';
+  ctx.fillStyle = '#D9381E';
+  ctx.font = '600 13px "JetBrains Mono", monospace';
   const kicker = `${(candidate.roles[0] ?? 'Software Engineer').toUpperCase()}${
-    candidate.yearsOfExperience !== null ? ` · ${candidate.yearsOfExperience} YRS EXP` : ''
-  } · ${candidate.skills.length} SKILLS DETECTED`;
-  ctx.fillText(kicker, padX, 128);
+    candidate.yearsOfExperience !== null ? ` // ${candidate.yearsOfExperience} YRS EXP` : ''
+  } // ${candidate.skills.length} SKILLS PARSED`;
+  ctx.fillText(kicker, padX, 126);
 
-  // 4. Big Instrument Serif Verdict Headline
-  ctx.fillStyle = '#141413';
-  ctx.font = '400 58px "Instrument Serif", Georgia, serif';
-  const afterHeadlineY = wrapText(ctx, report.verdictHeadline, padX, 192, contentW, 64, 2);
+  // 4. Big Fraunces Optical Serif Verdict Headline
+  ctx.fillStyle = '#111110';
+  ctx.font = '600 54px "Fraunces", Georgia, serif';
+  const afterHeadlineY = wrapText(ctx, report.verdictHeadline, padX, 188, contentW, 60, 2);
 
   // 5. Subline
-  ctx.fillStyle = '#44403C';
-  ctx.font = '400 20px "Inter", sans-serif';
-  wrapText(ctx, report.verdictSubline, padX, afterHeadlineY + 8, contentW, 30, 2);
+  ctx.fillStyle = '#4A4741';
+  ctx.font = '400 19px "Plus Jakarta Sans", sans-serif';
+  wrapText(ctx, report.verdictSubline, padX, afterHeadlineY + 8, contentW, 28, 2);
 
-  // Mid divider
-  const midY = 342;
-  ctx.fillStyle = '#DCD6C9';
-  ctx.fillRect(padX, midY, contentW, 1);
+  // Strong Swiss Rule
+  const midY = 340;
+  ctx.fillStyle = '#111110';
+  ctx.fillRect(padX, midY, contentW, 1.5);
 
   // 6. Left column: 3 crisp numbers; Right column: Top 3 Missing Skills bars
   const leftW = 470;
-  const rightX = padX + leftW + 56;
-  const rightW = contentW - leftW - 56;
+  const rightX = padX + leftW + 52;
+  const rightW = contentW - leftW - 52;
 
-  // Vertical hairline separator
-  ctx.fillStyle = '#DCD6C9';
-  ctx.fillRect(padX + leftW + 28, midY + 18, 1, 214);
+  // Vertical rule
+  ctx.fillStyle = '#CFC9BC';
+  ctx.fillRect(padX + leftW + 24, midY + 14, 1, 224);
 
-  // Left: Section heading
-  ctx.fillStyle = '#78716C';
-  ctx.font = '600 12px "JetBrains Mono", monospace';
-  ctx.fillText('LIVE MARKET STANDING', padX, midY + 34);
+  // Left heading
+  ctx.fillStyle = '#767168';
+  ctx.font = '600 11px "JetBrains Mono", monospace';
+  ctx.fillText('01 // LIVE MARKET STANDING', padX, midY + 34);
 
   const stats = [
-    { num: String(report.strongFitCount), label: 'Strong fits', accent: '#0F5132' },
-    { num: String(report.goodFitCount), label: 'Good fits', accent: '#141413' },
-    { num: String(report.directEmailFitCount), label: 'Direct emails', accent: '#141413' },
+    { num: String(report.strongFitCount), label: 'Strong fits', accent: '#0D6847' },
+    { num: String(report.goodFitCount), label: 'Good fits', accent: '#111110' },
+    { num: String(report.directEmailFitCount), label: 'Direct emails', accent: '#111110' },
   ];
 
   const colW = leftW / 3;
   stats.forEach((st, idx) => {
     const sx = padX + idx * colW;
     ctx.fillStyle = st.accent;
-    ctx.font = '400 54px "Instrument Serif", Georgia, serif';
+    ctx.font = '600 52px "Fraunces", Georgia, serif';
     ctx.fillText(st.num, sx, midY + 102);
 
-    ctx.fillStyle = '#57534E';
-    ctx.font = '500 14px "Inter", sans-serif';
+    ctx.fillStyle = '#4A4741';
+    ctx.font = '500 13px "Plus Jakarta Sans", sans-serif';
     ctx.fillText(st.label, sx, midY + 128);
   });
 
-  // Top matched stack chips (text line)
-  ctx.fillStyle = '#78716C';
-  ctx.font = '600 12px "JetBrains Mono", monospace';
-  ctx.fillText('STRONGEST SIGNALS', padX, midY + 178);
+  ctx.fillStyle = '#767168';
+  ctx.font = '600 11px "JetBrains Mono", monospace';
+  ctx.fillText('02 // STRONGEST DETECTED STACK', padX, midY + 178);
 
-  ctx.fillStyle = '#141413';
-  ctx.font = '500 16px "Inter", sans-serif';
+  ctx.fillStyle = '#111110';
+  ctx.font = '600 15px "Plus Jakarta Sans", sans-serif';
   const stackPreview = candidate.skills.slice(0, 7).join(' · ') || 'No stack tools parsed';
   wrapText(ctx, stackPreview, padX, midY + 206, leftW, 24, 2);
 
   // Right: Top 3 Missing Skills
-  ctx.fillStyle = '#9A3412';
-  ctx.font = '600 12px "JetBrains Mono", monospace';
-  ctx.fillText('TOP MISSING SKILLS (BY LIVE DEMAND)', rightX, midY + 34);
+  ctx.fillStyle = '#D9381E';
+  ctx.font = '600 11px "JetBrains Mono", monospace';
+  ctx.fillText('03 // TOP MISSING SKILLS BY LIVE DEMAND', rightX, midY + 34);
 
   if (report.topMissingSkills.length === 0) {
-    ctx.fillStyle = '#0F5132';
-    ctx.font = '500 18px "Inter", sans-serif';
-    ctx.fillText('No glaring skill gaps across matching posts.', rightX, midY + 90);
+    ctx.fillStyle = '#0D6847';
+    ctx.font = '500 18px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText('No glaring skill gaps across matching roles.', rightX, midY + 90);
   } else {
     report.topMissingSkills.forEach((gap, idx) => {
       const gy = midY + 74 + idx * 60;
-      ctx.fillStyle = '#141413';
-      ctx.font = '600 18px "Inter", sans-serif';
-      ctx.fillText(gap.skill, rightX, gy);
+      ctx.fillStyle = '#111110';
+      ctx.font = '600 17px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText(`0${idx + 1} ${gap.skill}`, rightX, gy);
 
-      const pctText = `${gap.demandPct}% of matching posts (${gap.demandCount})`;
-      ctx.fillStyle = '#57534E';
-      ctx.font = '500 13px "JetBrains Mono", monospace';
+      const pctText = `${gap.demandPct}% (${gap.demandCount} roles)`;
+      ctx.fillStyle = '#4A4741';
+      ctx.font = '500 12px "JetBrains Mono", monospace';
       const pw = ctx.measureText(pctText).width;
       ctx.fillText(pctText, rightX + rightW - pw, gy);
 
-      // Clean editorial bar
       const barY = gy + 12;
-      ctx.fillStyle = '#E8E3D8';
+      ctx.fillStyle = '#DDD7CA';
       ctx.fillRect(rightX, barY, rightW, 8);
-      ctx.fillStyle = idx === 0 ? '#9A3412' : '#57534E';
+      ctx.fillStyle = idx === 0 ? '#D9381E' : '#111110';
       const fillW = Math.max(12, Math.round((Math.min(100, gap.demandPct) / 100) * rightW));
       ctx.fillRect(rightX, barY, fillW, 8);
     });
   }
 
   // 7. Bottom Footer Rule
-  const footY = H - 74;
-  ctx.fillStyle = '#141413';
+  const footY = H - 72;
+  ctx.fillStyle = '#111110';
   ctx.fillRect(padX, footY, contentW, 1.5);
 
-  ctx.fillStyle = '#57534E';
-  ctx.font = '500 13px "JetBrains Mono", monospace';
-  ctx.fillText('PARSED 100% IN BROWSER · RESUME NEVER UPLOADED TO A SERVER', padX, footY + 28);
+  ctx.fillStyle = '#4A4741';
+  ctx.font = '500 12px "JetBrains Mono", monospace';
+  ctx.fillText('PARSED 100% LOCALLY IN BROWSER · ZERO UPLOAD', padX, footY + 28);
 
   const brandUrl = 'sajal-malhotra.github.io/jobpilot';
-  ctx.fillStyle = '#141413';
-  ctx.font = '600 13px "JetBrains Mono", monospace';
+  ctx.fillStyle = '#111110';
+  ctx.font = '600 12px "JetBrains Mono", monospace';
   const bw = ctx.measureText(brandUrl).width;
   ctx.fillText(brandUrl, W - padX - bw, footY + 28);
 

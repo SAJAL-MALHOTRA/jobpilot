@@ -120,4 +120,12 @@ export interface SavedJobEntry {
   notes: string;
 }
 
-export type ActiveScreen = 'CHECK' | 'FEED' | 'SAVED' | 'INDEX' | 'FOUNDERS';
+export type ActiveScreen =
+  | 'CHECK'
+  | 'FEED'
+  | 'TAILOR'
+  | 'PREP'
+  | 'OFFERS'
+  | 'SAVED'
+  | 'INDEX'
+  | 'FOUNDERS';
