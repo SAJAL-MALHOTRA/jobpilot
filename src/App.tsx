@@ -10,9 +10,13 @@ import type {
 import { generateRealityCheck } from './lib/realityCheck';
 import { extractSkillsFromText } from './lib/resumeDetector';
 import { captureReferralParam, trackEvent } from './lib/analytics';
+import { subscribeToDigest, submitStartupClaim } from './lib/platformClient';
 import { RealityCheckView } from './components/RealityCheckView';
 import { LiveFeedView } from './components/LiveFeedView';
 import { SavedJobsView } from './components/SavedJobsView';
+import { MarketIndexView } from './components/MarketIndexView';
+import { FounderPortalView, type StartupClaimInput } from './components/FounderPortalView';
+import type { DigestSubscription } from './components/DigestCard';
 import { JobDetailSheet } from './components/JobDetailSheet';
 import { PrivacyModal } from './components/PrivacyModal';
 import { Lock } from 'lucide-react';
@@ -48,6 +52,7 @@ export function App() {
 
   const [inspected, setInspected] = useState<{ jobId: string; initialView: 'post' | 'pitch' } | null>(null);
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
+  const [feedPresetQuery, setFeedPresetQuery] = useState<{ q: string; nonce: number }>({ q: '', nonce: 0 });
 
   // Capture ?ref=card referral visits once on initial load
   useEffect(() => {
@@ -198,9 +203,53 @@ export function App() {
       localStorage.removeItem(LS_RESUME);
       localStorage.removeItem(LS_SAVED);
       localStorage.removeItem(LS_LAST_VISIT);
+      localStorage.removeItem('jobpilot_v3_digest');
+      localStorage.removeItem('jobpilot_v3_digest_subscription');
+      localStorage.removeItem('jobpilot_v3_claims');
     } catch {
       // ignore
     }
+  };
+
+  const handleJumpToFeedWithQuery = (q: string) => {
+    setFeedPresetQuery((prev) => ({ q, nonce: prev.nonce + 1 }));
+    setScreen('FEED');
+  };
+
+  const handleSubscribeDigest = async (
+    sub: DigestSubscription,
+  ): Promise<{ ok: boolean; mode: 'api' | 'local'; message?: string }> => {
+    const res = await subscribeToDigest({
+      email: sub.email,
+      region: sub.region,
+      frequency: sub.frequency,
+      skills: sub.skills,
+      roles: candidate?.roles ?? [],
+    });
+    return {
+      ok: res.ok,
+      mode: res.mode === 'remote' ? 'api' : 'local',
+      message: res.error,
+    };
+  };
+
+  const handleSubmitStartupClaim = async (
+    claim: StartupClaimInput,
+  ): Promise<{ ok: boolean; mode: 'api' | 'local'; error?: string }> => {
+    const res = await submitStartupClaim({
+      companyName: claim.companyName,
+      founderEmail: claim.workEmail,
+      websiteUrl: claim.website,
+      atsProvider: claim.atsProvider === 'direct' ? 'none' : claim.atsProvider,
+      atsSlug: claim.atsSlug,
+      roleSalary: claim.salaryBand,
+      roleTitle: claim.mustHaveSkills.length > 0 ? `Must-have: ${claim.mustHaveSkills.join(', ')}` : undefined,
+    });
+    return {
+      ok: res.ok,
+      mode: res.mode === 'remote' ? 'api' : 'local',
+      error: res.error,
+    };
   };
 
   const inspectedMatch = inspected ? (matchById.get(inspected.jobId) ?? null) : null;
@@ -222,12 +271,12 @@ export function App() {
             </span>
           </button>
 
-          {/* 3 Primary Tabs */}
-          <nav aria-label="Main navigation" className="flex items-center gap-1 sm:gap-2">
+          {/* Primary Navigation */}
+          <nav aria-label="Main navigation" className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto">
             <button
               type="button"
               onClick={() => setScreen('CHECK')}
-              className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors ${
+              className={`px-2.5 sm:px-3 py-1.5 rounded text-xs font-semibold transition-colors whitespace-nowrap ${
                 screen === 'CHECK'
                   ? 'bg-[#141413] text-[#F7F5F0]'
                   : 'text-[#57534E] hover:text-[#141413] hover:bg-[#EFECE5]'
@@ -239,7 +288,7 @@ export function App() {
             <button
               type="button"
               onClick={() => setScreen('FEED')}
-              className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors inline-flex items-center gap-1.5 ${
+              className={`px-2.5 sm:px-3 py-1.5 rounded text-xs font-semibold transition-colors inline-flex items-center gap-1.5 whitespace-nowrap ${
                 screen === 'FEED'
                   ? 'bg-[#141413] text-[#F7F5F0]'
                   : 'text-[#57534E] hover:text-[#141413] hover:bg-[#EFECE5]'
@@ -260,7 +309,7 @@ export function App() {
             <button
               type="button"
               onClick={() => setScreen('SAVED')}
-              className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors inline-flex items-center gap-1.5 ${
+              className={`px-2.5 sm:px-3 py-1.5 rounded text-xs font-semibold transition-colors inline-flex items-center gap-1.5 whitespace-nowrap ${
                 screen === 'SAVED'
                   ? 'bg-[#141413] text-[#F7F5F0]'
                   : 'text-[#57534E] hover:text-[#141413] hover:bg-[#EFECE5]'
@@ -278,6 +327,32 @@ export function App() {
                   {savedEntries.length}
                 </span>
               )}
+            </button>
+
+            <span className="hidden md:inline-block w-px h-4 bg-[#D6D0C4] mx-1" aria-hidden="true" />
+
+            <button
+              type="button"
+              onClick={() => setScreen('INDEX')}
+              className={`hidden sm:inline-block px-2.5 py-1.5 rounded text-xs font-medium transition-colors whitespace-nowrap ${
+                screen === 'INDEX'
+                  ? 'bg-[#141413] text-[#F7F5F0]'
+                  : 'text-[#57534E] hover:text-[#141413] hover:bg-[#EFECE5]'
+              }`}
+            >
+              Hiring Index
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setScreen('FOUNDERS')}
+              className={`hidden md:inline-block px-2.5 py-1.5 rounded text-xs font-medium transition-colors whitespace-nowrap ${
+                screen === 'FOUNDERS'
+                  ? 'bg-[#141413] text-[#F7F5F0]'
+                  : 'text-[#57534E] hover:text-[#141413] hover:bg-[#EFECE5]'
+              }`}
+            >
+              For Founders
             </button>
           </nav>
 
@@ -329,18 +404,21 @@ export function App() {
 
             {screen === 'FEED' && (
               <LiveFeedView
+                key={feedPresetQuery.nonce}
                 matches={allMatches}
                 candidate={candidate}
                 feedStats={feed.stats}
                 fetchedAt={feed.fetchedAt}
                 newSinceLastVisit={newSinceLastVisit}
                 savedIds={savedIds}
+                initialQuery={feedPresetQuery.q}
                 onToggleSave={handleToggleSave}
                 onInspectMatch={(m, initialView = 'post') => {
                   trackEvent('job_opened', { sourceType: m.job.sourceType ?? 'hn', from: 'feed' });
                   setInspected({ jobId: m.job.id, initialView });
                 }}
                 onGoToCheck={() => setScreen('CHECK')}
+                onSubscribeDigest={handleSubscribeDigest}
               />
             )}
 
@@ -357,6 +435,24 @@ export function App() {
                 onGoToFeed={() => setScreen('FEED')}
               />
             )}
+
+            {screen === 'INDEX' && (
+              <MarketIndexView
+                jobs={jobs}
+                feedStats={feed.stats}
+                fetchedAt={feed.fetchedAt}
+                candidateSkills={candidate?.skills ?? []}
+                onFilterBySkill={handleJumpToFeedWithQuery}
+                onFilterByCompany={handleJumpToFeedWithQuery}
+              />
+            )}
+
+            {screen === 'FOUNDERS' && (
+              <FounderPortalView
+                jobs={jobs}
+                onSubmitClaim={handleSubmitStartupClaim}
+              />
+            )}
           </>
         )}
       </main>
@@ -370,13 +466,37 @@ export function App() {
             <span>Real jobs from 30 startup ATS boards &amp; HN Who’s Hiring · Parsed 100% in browser</span>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setIsPrivacyOpen(true)}
-            className="text-[#57534E] hover:text-[#141413] underline underline-offset-4 decoration-[#D6D0C4]"
-          >
-            Privacy &amp; data sources
-          </button>
+          <div className="flex flex-wrap items-center gap-4">
+            <button
+              type="button"
+              onClick={() => setScreen('INDEX')}
+              className="text-[#57534E] hover:text-[#141413] underline underline-offset-4 decoration-[#D6D0C4]"
+            >
+              Hiring Index
+            </button>
+            <button
+              type="button"
+              onClick={() => setScreen('FOUNDERS')}
+              className="text-[#57534E] hover:text-[#141413] underline underline-offset-4 decoration-[#D6D0C4]"
+            >
+              For Founders
+            </button>
+            <a
+              href="https://github.com/SAJAL-MALHOTRA/jobpilot/tree/master/extension"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[#57534E] hover:text-[#141413] underline underline-offset-4 decoration-[#D6D0C4]"
+            >
+              Chrome Extension
+            </a>
+            <button
+              type="button"
+              onClick={() => setIsPrivacyOpen(true)}
+              className="text-[#57534E] hover:text-[#141413] underline underline-offset-4 decoration-[#D6D0C4]"
+            >
+              Privacy &amp; sources
+            </button>
+          </div>
         </div>
       </footer>
 

@@ -15,6 +15,10 @@ export interface RealJob {
   sourceType?: 'hn' | 'ats';
   postedAt: string;
   skills?: string[];
+  requiredSkills?: string[];
+  niceToHaveSkills?: string[];
+  minYoe?: number | null;
+  maxYoe?: number | null;
   text: string;
 }
 
@@ -116,4 +120,4 @@ export interface SavedJobEntry {
   notes: string;
 }
 
-export type ActiveScreen = 'CHECK' | 'FEED' | 'SAVED';
+export type ActiveScreen = 'CHECK' | 'FEED' | 'SAVED' | 'INDEX' | 'FOUNDERS';

@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import type { CandidateResume, FeedStats, JobMatchResult, RealJob } from '../types';
+import { DigestCard, type DigestSubscription } from './DigestCard';
 import {
   Search,
   Bookmark,
@@ -18,9 +19,11 @@ interface LiveFeedViewProps {
   fetchedAt: string;
   newSinceLastVisit: number;
   savedIds: Set<string>;
+  initialQuery?: string;
   onToggleSave: (jobId: string) => void;
   onInspectMatch: (match: JobMatchResult, initialView?: 'post' | 'pitch') => void;
   onGoToCheck: () => void;
+  onSubscribeDigest?: (sub: DigestSubscription) => Promise<{ ok: boolean; mode: 'api' | 'local'; message?: string }>;
 }
 
 type RegionFilter = 'ALL' | 'INDIA' | 'INDIA_GLOBAL' | 'REMOTE';
@@ -54,11 +57,13 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
   fetchedAt,
   newSinceLastVisit,
   savedIds,
+  initialQuery = '',
   onToggleSave,
   onInspectMatch,
   onGoToCheck,
+  onSubscribeDigest,
 }) => {
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialQuery);
   const [region, setRegion] = useState<RegionFilter>('ALL');
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>('ALL');
   const [directEmailOnly, setDirectEmailOnly] = useState(false);
@@ -462,6 +467,15 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
           </button>
         </div>
       )}
+
+      {/* Daily Match Digest Opt-in (Phase 5 Retention Loop) */}
+      <div className="pt-4">
+        <DigestCard
+          candidate={candidate}
+          topMatches={filtered.slice(0, 5)}
+          onSubscribe={onSubscribeDigest}
+        />
+      </div>
     </div>
   );
 };

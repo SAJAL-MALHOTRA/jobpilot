@@ -1,0 +1,22 @@
+{
+  "rewrites": [
+    {
+      "source": "/r/:slug",
+      "destination": "/api/r/:slug"
+    },
+    {
+      "source": "/api/:path*",
+      "destination": "/api/:path*"
+    },
+    {
+      "source": "/((?!api/|r/|assets/|jobs\\.json|favicon\\.ico|robots\\.txt).*)",
+      "destination": "/index.html"
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/digest/send",
+      "schedule": "0 4 * * *"
+    }
+  ]
+}

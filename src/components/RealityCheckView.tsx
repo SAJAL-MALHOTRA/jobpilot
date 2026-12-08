@@ -5,6 +5,8 @@ import { ALL_CANONICAL_SKILLS, buildCandidateResume } from '../lib/resumeDetecto
 import { SAMPLE_RESUMES } from '../lib/realityCheck';
 import { downloadShareCard, renderShareCardBlob } from '../lib/shareCardCanvas';
 import { trackEvent } from '../lib/analytics';
+import { createShareLink } from '../lib/platformClient';
+import { BulletRewriteModal } from './BulletRewriteModal';
 import {
   Upload,
   Lock,
@@ -19,6 +21,8 @@ import {
   RotateCcw,
   FileText,
   Share2,
+  Link2,
+  PenLine,
 } from 'lucide-react';
 
 interface RealityCheckViewProps {
@@ -56,6 +60,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
   const [verdictVote, setVerdictVote] = useState<'spot_on' | 'off' | null>(null);
   const [verdictNote, setVerdictNote] = useState('');
   const [feedbackSaved, setFeedbackSaved] = useState(false);
+  const [isBulletLabOpen, setIsBulletLabOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const formattedUpdated = fetchedAt
@@ -153,6 +158,19 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
     trackEvent('card_exported', { format: 'caption_copy' });
     setShareFeedback('Post caption copied to clipboard');
     setTimeout(() => setShareFeedback(null), 2600);
+  };
+
+  const handleCopyShareLink = async () => {
+    if (!report || !candidate) return;
+    const res = await createShareLink(report, candidate);
+    await navigator.clipboard.writeText(res.url);
+    trackEvent('card_exported', { format: `share_link_${res.mode}` });
+    setShareFeedback(
+      res.mode === 'remote'
+        ? 'Short OG share link copied to clipboard'
+        : 'Anonymized share link copied to clipboard',
+    );
+    setTimeout(() => setShareFeedback(null), 2800);
   };
 
   const availableSuggestions = candidate
@@ -540,9 +558,16 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
 
           {/* 3. Resume Signal Audit */}
           <div className="space-y-4">
-            <div className="flex items-baseline justify-between border-b border-[#141413] pb-2">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[#141413] pb-2">
               <h2 className="font-editorial text-2xl text-[#141413]">4-point resume signal audit</h2>
-              <span className="text-[11px] font-mono-data text-[#78716C]">FOUNDER 15-SEC SKIM</span>
+              <button
+                type="button"
+                onClick={() => setIsBulletLabOpen(true)}
+                className="text-xs font-semibold text-[#0F5132] hover:underline inline-flex items-center gap-1"
+              >
+                <PenLine className="w-3.5 h-3.5" />
+                <span>Fix weak bullets (X-Y-Z Lab)</span>
+              </button>
             </div>
 
             <div className="divide-y divide-[#E2DDD3]">
@@ -697,6 +722,16 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                 )}
                 <span>Copy post</span>
               </button>
+
+              <button
+                type="button"
+                onClick={handleCopyShareLink}
+                className="px-3 py-2 rounded border border-[#D6D0C4] bg-white hover:border-[#141413] text-[#141413] text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
+                title="Copy anonymized share link"
+              >
+                <Link2 className="w-3.5 h-3.5" />
+                <span>Link</span>
+              </button>
             </div>
 
             {shareFeedback && (
@@ -826,6 +861,14 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
           </div>
         )}
       </section>
+
+      {/* Fact-Locked X-Y-Z Bullet Rewrite Workbench (Phase 4) */}
+      <BulletRewriteModal
+        isOpen={isBulletLabOpen}
+        onClose={() => setIsBulletLabOpen(false)}
+        candidate={candidate}
+        topMissingSkill={report.topMissingSkills[0]?.skill}
+      />
     </div>
   );
 };

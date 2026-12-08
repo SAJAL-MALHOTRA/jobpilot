@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "JobPilot — Honest Fit Companion",
+  "version": "1.0.0",
+  "description": "See your exact stack match and missing skills on Greenhouse, Lever, and Ashby job pages. Local-only, zero auto-apply spam.",
+  "permissions": ["storage"],
+  "action": {
+    "default_title": "JobPilot — Honest Fit Companion",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://boards.greenhouse.io/*",
+        "https://job-boards.greenhouse.io/*",
+        "https://jobs.lever.co/*",
+        "https://jobs.ashbyhq.com/*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

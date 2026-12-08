@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>JobPilot — Honest Fit Companion</title>
+    <style>
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        width: 320px;
+        margin: 0;
+        padding: 0;
+        background: #F7F5F0;
+        color: #141413;
+        font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        font-size: 13px;
+        line-height: 1.45;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 12px 14px;
+        background: #FDFBF7;
+        border-bottom: 1px solid #E2DDD3;
+      }
+
+      .brand-wrap {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .brand {
+        font-family: Georgia, "Times New Roman", serif;
+        font-style: italic;
+        font-size: 18px;
+        font-weight: 600;
+        color: #141413;
+        line-height: 1.1;
+      }
+
+      .tagline {
+        font-size: 11px;
+        color: #57534E;
+      }
+
+      .count-badge {
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 11px;
+        font-weight: 600;
+        padding: 3px 8px;
+        border-radius: 999px;
+        background: #E8F3EC;
+        color: #0F5132;
+        border: 1px solid #C7E3D1;
+        white-space: nowrap;
+      }
+
+      .count-badge.is-empty {
+        background: #FEF3EC;
+        color: #9A3412;
+        border-color: #F6D5BE;
+      }
+
+      .main {
+        padding: 12px 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .card {
+        background: #FFFFFF;
+        border: 1px solid #E2DDD3;
+        border-radius: 8px;
+        padding: 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .label-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .section-label {
+        font-size: 11px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: #57534E;
+      }
+
+      .status-text {
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 10.5px;
+        color: #0F5132;
+        min-height: 14px;
+      }
+
+      .paste-input {
+        width: 100%;
+        min-height: 58px;
+        resize: vertical;
+        border: 1px solid #E2DDD3;
+        border-radius: 6px;
+        background: #FDFBF7;
+        color: #141413;
+        font-family: inherit;
+        font-size: 12px;
+        padding: 7px 8px;
+        outline: none;
+      }
+
+      .paste-input:focus,
+      .search-input:focus {
+        border-color: #141413;
+        background: #FFFFFF;
+      }
+
+      .paste-actions {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .btn-secondary {
+        appearance: none;
+        border: 1px solid #141413;
+        background: #141413;
+        color: #F7F5F0;
+        border-radius: 6px;
+        padding: 5px 10px;
+        font-size: 12px;
+        font-weight: 500;
+        cursor: pointer;
+      }
+
+      .btn-secondary:hover {
+        opacity: 0.88;
+      }
+
+      .btn-link {
+        appearance: none;
+        border: none;
+        background: transparent;
+        color: #78716C;
+        font-size: 11.5px;
+        cursor: pointer;
+        padding: 2px 4px;
+        text-decoration: underline;
+      }
+
+      .btn-link:hover {
+        color: #9A3412;
+      }
+
+      .search-input {
+        width: 100%;
+        border: 1px solid #E2DDD3;
+        border-radius: 6px;
+        background: #FDFBF7;
+        color: #141413;
+        font-family: inherit;
+        font-size: 12px;
+        padding: 6px 8px;
+        outline: none;
+      }
+
+      .skills-grid {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
+        max-height: 196px;
+        overflow-y: auto;
+        padding-right: 2px;
+      }
+
+      .skill-chip {
+        appearance: none;
+        border: 1px solid #E2DDD3;
+        background: #FDFBF7;
+        color: #57534E;
+        border-radius: 6px;
+        padding: 4px 8px;
+        font-size: 11.5px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+      }
+
+      .skill-chip:hover {
+        border-color: #B8B0A2;
+        color: #141413;
+      }
+
+      .skill-chip.is-active {
+        background: #E8F3EC;
+        color: #0F5132;
+        border-color: #B5D9C2;
+      }
+
+      .footer {
+        padding: 10px 14px 12px;
+        background: #FDFBF7;
+        border-top: 1px solid #E2DDD3;
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+      }
+
+      .primary-link {
+        display: block;
+        width: 100%;
+        text-align: center;
+        text-decoration: none;
+        background: #141413;
+        color: #F7F5F0;
+        border-radius: 7px;
+        padding: 8px 12px;
+        font-size: 12.5px;
+        font-weight: 500;
+      }
+
+      .primary-link:hover {
+        opacity: 0.9;
+      }
+
+      .privacy-note {
+        font-size: 10.5px;
+        color: #78716C;
+        text-align: center;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="header">
+      <div class="brand-wrap">
+        <span class="brand">JobPilot</span>
+        <span class="tagline">Honest Fit Companion</span>
+      </div>
+      <span id="active-count" class="count-badge is-empty">0 active</span>
+    </header>
+
+    <main class="main">
+      <section class="card">
+        <div class="label-row">
+          <label for="paste-input" class="section-label">Paste stack or resume</label>
+          <span id="save-status" class="status-text" aria-live="polite"></span>
+        </div>
+        <textarea
+          id="paste-input"
+          class="paste-input"
+          placeholder="e.g. TypeScript, React, Node.js, PostgreSQL, Docker — or paste your resume skills section"
+        ></textarea>
+        <div class="paste-actions">
+          <button id="extract-btn" type="button" class="btn-secondary">Extract &amp; Save</button>
+          <button id="clear-btn" type="button" class="btn-link">Clear all</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="label-row">
+          <label for="search-input" class="section-label">Toggle canonical skills</label>
+        </div>
+        <input
+          id="search-input"
+          type="text"
+          class="search-input"
+          placeholder="Filter skills (e.g. Python, Kubernetes)..."
+          autocomplete="off"
+        />
+        <div id="skills-grid" class="skills-grid" role="group" aria-label="Canonical engineering skills"></div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <a
+        href="https://sajal-malhotra.github.io/jobpilot/"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="primary-link"
+      >
+        Open JobPilot Reality Check
+      </a>
+      <div class="privacy-note">Stored locally in Chrome sync · Zero auto-apply</div>
+    </footer>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

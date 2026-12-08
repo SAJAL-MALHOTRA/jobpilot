@@ -6,9 +6,11 @@
   "scripts": {
     "dev": "vite",
     "fetch-jobs": "node scripts/fetch-jobs.mjs",
-    "prebuild": "node scripts/fetch-jobs.mjs",
+    "enrich-jobs": "node scripts/enrich-jobs.mjs",
+    "prebuild": "node scripts/fetch-jobs.mjs && node scripts/enrich-jobs.mjs",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
+    "verify": "node scripts/verify-platform.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
