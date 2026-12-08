@@ -26,6 +26,7 @@ import type { StartupClaimInput } from './components/FounderPortalView';
 import type { DigestSubscription } from './components/DigestCard';
 import { JobDetailSheet } from './components/JobDetailSheet';
 import { PrivacyModal } from './components/PrivacyModal';
+import { BrandMark } from './components/BrandMark';
 import {
   ChevronDown,
   SlidersHorizontal,
@@ -391,9 +392,7 @@ export function App() {
             onClick={() => navigateTo('CHECK')}
             className="flex items-center gap-2.5 group shrink-0"
           >
-            <span className="w-8 h-8 rounded-xl bg-blue-600 text-white font-editorial font-bold text-sm flex items-center justify-center shadow-xs shadow-blue-600/25 transition-transform duration-200 group-hover:scale-105">
-              J
-            </span>
+            <BrandMark size={24} className="text-blue-700 shrink-0" />
             <span className="font-editorial text-lg font-bold text-slate-900 tracking-tight">
               JobPilot
             </span>
@@ -847,6 +846,7 @@ export function App() {
       <footer className="border-t border-slate-100 mt-16 no-print">
         <div className="max-w-6xl mx-auto px-5 sm:px-8 py-8 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-400">
           <div className="flex items-center gap-2">
+            <BrandMark size={16} className="text-blue-700 shrink-0" />
             <span className="font-editorial font-bold text-slate-900">JobPilot</span>
             <span>·</span>
             <span>Real startup roles · Resume parsed locally in browser</span>

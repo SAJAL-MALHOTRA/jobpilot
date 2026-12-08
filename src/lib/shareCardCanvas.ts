@@ -81,43 +81,48 @@ export async function renderShareCardBlob(
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas 2D context unavailable');
 
-  // 1. Soft atmospheric light-blue to pure white canvas
-  const bg = ctx.createLinearGradient(0, 0, 0, H);
-  bg.addColorStop(0, '#EFF6FF');
-  bg.addColorStop(0.35, '#F8FAFC');
-  bg.addColorStop(1, '#FFFFFF');
-  ctx.fillStyle = bg;
+  // 1. Flat warm off-white spec-sheet canvas (no gradients)
+  ctx.fillStyle = '#F6F5F1';
   ctx.fillRect(0, 0, W, H);
 
-  // Outer crisp white floating card
+  // Outer crisp white paper card with hairline border
   ctx.fillStyle = '#FFFFFF';
-  fillRoundedRect(ctx, 32, 32, W - 64, H - 64, 24);
-  ctx.strokeStyle = '#E2E8F0';
-  ctx.lineWidth = 2;
-  strokeRoundedRect(ctx, 32, 32, W - 64, H - 64, 24);
+  fillRoundedRect(ctx, 32, 32, W - 64, H - 64, 12);
+  ctx.strokeStyle = '#E4E4E7';
+  ctx.lineWidth = 1.5;
+  strokeRoundedRect(ctx, 32, 32, W - 64, H - 64, 12);
 
   const padX = 76;
   const contentW = W - padX * 2;
 
-  // 2. Top Brand Row
-  ctx.fillStyle = '#2563EB';
-  fillRoundedRect(ctx, padX, 68, 32, 32, 8);
-  ctx.fillStyle = '#FFFFFF';
-  ctx.font = '700 18px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText('J', padX + 11, 90);
-
-  ctx.fillStyle = '#0F172A';
-  ctx.font = '700 18px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText('JobPilot', padX + 44, 90);
-
-  // Right blue pill
-  const pillText = `${report.totalJobsScanned} live startup jobs`;
-  ctx.font = '600 13px "Inter", sans-serif';
-  const pillW = ctx.measureText(pillText).width + 28;
-  ctx.fillStyle = '#EFF6FF';
-  fillRoundedRect(ctx, W - padX - pillW, 69, pillW, 30, 15);
+  // 2. Top Brand Row — Vector Wing J mark (flat cobalt)
+  ctx.save();
+  ctx.translate(padX, 66);
+  ctx.scale(1.06, 1.06);
   ctx.fillStyle = '#1D4ED8';
-  ctx.fillText(pillText, W - padX - pillW + 14, 89);
+  ctx.fill(
+    new Path2D(
+      'M19 4H25.5V20C25.5 25.25 21.25 29 15.5 29C10.9 29 7.5 26.6 6.2 22.6L11.8 20.5C12.4 22.5 13.7 23.6 15.6 23.6C17.9 23.6 19 22.2 19 19.9V4Z',
+    ),
+  );
+  ctx.fill(new Path2D('M5.5 16.5L16.5 5.5V13.8H11.8L5.5 16.5Z'));
+  ctx.restore();
+
+  ctx.fillStyle = '#111111';
+  ctx.font = '700 20px "Plus Jakarta Sans", sans-serif';
+  ctx.fillText('JobPilot', padX + 42, 91);
+
+  // Right mono data badge
+  const pillText = `${report.totalJobsScanned.toLocaleString()} STARTUP ROLES`;
+  ctx.font = '600 12px "JetBrains Mono", monospace';
+  const pillW = ctx.measureText(pillText).width + 26;
+  ctx.fillStyle = '#F6F5F1';
+  fillRoundedRect(ctx, W - padX - pillW, 70, pillW, 28, 6);
+  ctx.strokeStyle = '#E4E4E7';
+  ctx.lineWidth = 1;
+  strokeRoundedRect(ctx, W - padX - pillW, 70, pillW, 28, 6);
+  ctx.fillStyle = '#1D4ED8';
+  ctx.fillText(pillText, W - padX - pillW + 13, 88);
 
   // 3. Role kicker
   ctx.fillStyle = '#2563EB';
