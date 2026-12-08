@@ -11,19 +11,24 @@ export interface PricingModalProps {
 type BillingCurrency = 'INR' | 'USD';
 
 const FREE_FEATURES: string[] = [
-  '100% local PDF Reality Check — your resume never leaves this browser',
+  '100% local PDF Reality Check — never leaves your browser',
   'Shareable Match Card PNG export for LinkedIn or X',
-  '~1,000 live startup jobs (HN Who’s Hiring + official ATS boards)',
-  'Startup Hiring Index with live skill demand insights',
-  'Chrome Extension for one-click job board triage',
+  'Full live startup feed (HN Direct + verified ATS boards)',
+  'Hiring Trends Index & Chrome Extension triage',
 ];
 
-const PRO_FEATURES: string[] = [
-  'Role-specific ATS Resume Tailor with single-column PDF export',
-  'Interview Prep guides focused on your exact skill gaps',
-  'Offer & Equity Calculator (INR LPA + USD FX + Bear/Base/Bull)',
+const SPRINT_FEATURES: string[] = [
+  'Fact-locked ATS Resume Tailor + clean PDF export',
+  'Interview Prep guides built for your exact skill gaps',
+  'Offer & ESOP Calculator (INR LPA ↔ USD + Bear/Base/Bull)',
   '3-touch founder outreach sequences (Day 0 / Day 4 / Day 9)',
-  'Instant alerts when strong-fit roles hit the live feed',
+];
+
+const HUNT_FEATURES: string[] = [
+  'Everything in Interview Sprint for a full 90-day search',
+  'Unlimited tailored resume exports & prep sheets',
+  'Priority alerts when strong-fit startup roles go live',
+  'No recurring subscription — expires automatically',
 ];
 
 export const PricingModal: React.FC<PricingModalProps> = ({
@@ -45,34 +50,37 @@ export const PricingModal: React.FC<PricingModalProps> = ({
 
   if (!isOpen) return null;
 
-  const stripeCheckoutUrl = (
-    (import.meta.env.VITE_STRIPE_CHECKOUT_URL as string | undefined) ?? ''
-  ).trim();
-  const razorpayPaymentLink = (
-    (import.meta.env.VITE_RAZORPAY_PAYMENT_LINK as string | undefined) ?? ''
-  ).trim();
+  const env = import.meta.env as Record<string, string | undefined>;
+  const stripeFallback = (env.VITE_STRIPE_CHECKOUT_URL ?? '').trim();
+  const razorpayFallback = (env.VITE_RAZORPAY_PAYMENT_LINK ?? '').trim();
 
-  const activeCheckoutUrl =
+  const sprintUrl =
     currency === 'INR'
-      ? razorpayPaymentLink || stripeCheckoutUrl
-      : stripeCheckoutUrl || razorpayPaymentLink;
+      ? (env.VITE_RAZORPAY_SPRINT_LINK ?? '').trim() || razorpayFallback || (env.VITE_STRIPE_SPRINT_URL ?? '').trim() || stripeFallback
+      : (env.VITE_STRIPE_SPRINT_URL ?? '').trim() || stripeFallback || (env.VITE_RAZORPAY_SPRINT_LINK ?? '').trim() || razorpayFallback;
 
-  const activeCheckoutProvider =
+  const huntUrl =
     currency === 'INR'
-      ? razorpayPaymentLink
-        ? 'Razorpay'
-        : stripeCheckoutUrl
+      ? (env.VITE_RAZORPAY_HUNT_LINK ?? '').trim() || razorpayFallback || (env.VITE_STRIPE_HUNT_URL ?? '').trim() || stripeFallback
+      : (env.VITE_STRIPE_HUNT_URL ?? '').trim() || stripeFallback || (env.VITE_RAZORPAY_HUNT_LINK ?? '').trim() || razorpayFallback;
+
+  const providerLabel =
+    currency === 'INR'
+      ? razorpayFallback || env.VITE_RAZORPAY_HUNT_LINK || env.VITE_RAZORPAY_SPRINT_LINK
+        ? 'Razorpay UPI'
+        : stripeFallback || env.VITE_STRIPE_HUNT_URL || env.VITE_STRIPE_SPRINT_URL
           ? 'Stripe'
           : null
-      : stripeCheckoutUrl
+      : stripeFallback || env.VITE_STRIPE_HUNT_URL || env.VITE_STRIPE_SPRINT_URL
         ? 'Stripe'
-        : razorpayPaymentLink
+        : razorpayFallback || env.VITE_RAZORPAY_HUNT_LINK || env.VITE_RAZORPAY_SPRINT_LINK
           ? 'Razorpay'
           : null;
 
-  const proPriceLabel = currency === 'INR' ? '₹499' : '$12';
-  const freePriceLabel = currency === 'INR' ? '₹0' : '$0';
-  const hasCheckoutLink = Boolean(activeCheckoutUrl && activeCheckoutProvider);
+  const freePrice = currency === 'INR' ? '₹0' : '$0';
+  const sprintPrice = currency === 'INR' ? '₹199' : '$15';
+  const huntPrice = currency === 'INR' ? '₹499' : '$39';
+  const hasCheckout = Boolean(providerLabel && (sprintUrl || huntUrl));
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
@@ -86,14 +94,14 @@ export const PricingModal: React.FC<PricingModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby="pricing-modal-title"
-        className="relative z-10 w-full max-w-4xl bg-white border border-slate-200/80 rounded-2xl shadow-2xl my-auto animate-paper-reveal overflow-hidden"
+        className="relative z-10 w-full max-w-5xl bg-white border border-slate-200/80 rounded-2xl shadow-2xl my-auto animate-paper-reveal overflow-hidden"
       >
         {/* Header */}
         <div className="px-6 sm:px-8 py-6 bg-white border-b border-slate-200/80 flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 text-xs font-medium">
-                Plans &amp; access
+                One-time Job Hunt Passes · No auto-renewal
               </span>
               {isPro && (
                 <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200/70 text-emerald-700 text-xs font-medium">
@@ -105,11 +113,11 @@ export const PricingModal: React.FC<PricingModalProps> = ({
               id="pricing-modal-title"
               className="font-editorial text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight"
             >
-              Simple pricing
+              Pay once for your job hunt
             </h2>
-            <p className="text-sm text-slate-600 max-w-xl leading-relaxed">
-              The Reality Check and live startup job feed stay free forever. Upgrade to Pro only
-              when you want resume tailoring, interview prep guides, and offer calculators.
+            <p className="text-sm text-slate-600 max-w-2xl leading-relaxed">
+              The Reality Check and live startup job feed stay free forever. Job searches last a few
+              weeks — so Pro is a flat, non-renewing pass with zero recurring charges or auto-debit.
             </p>
           </div>
 
@@ -155,126 +163,198 @@ export const PricingModal: React.FC<PricingModalProps> = ({
           </div>
         </div>
 
-        {/* Comparison Grid */}
-        <div className="p-6 sm:p-8 bg-slate-50/70 grid grid-cols-1 md:grid-cols-2 gap-6">
-          {/* Free Tier */}
-          <div className="bg-white border border-slate-200/80 rounded-2xl shadow-xs p-6 flex flex-col justify-between">
-            <div>
-              <div className="flex items-start justify-between gap-3 pb-5 border-b border-slate-200/80">
-                <div>
-                  <div className="text-xs font-medium text-slate-500">Starter</div>
-                  <h3 className="font-editorial text-xl font-bold text-slate-900 mt-0.5">
-                    Free Forever
-                  </h3>
-                </div>
-                <div className="text-right">
-                  <div className="font-mono-data text-3xl font-bold text-slate-900">
-                    {freePriceLabel}
+        {/* 3-Tier Pass Grid */}
+        <div className="p-6 sm:p-8 bg-slate-50/70 space-y-5">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            {/* Tier 1: Free Forever */}
+            <div className="bg-white border border-slate-200/80 rounded-2xl shadow-xs p-6 flex flex-col justify-between">
+              <div>
+                <div className="flex items-start justify-between gap-2 pb-4 border-b border-slate-200/80">
+                  <div>
+                    <div className="text-xs font-medium text-slate-500">Starter</div>
+                    <h3 className="font-editorial text-lg font-bold text-slate-900 mt-0.5">
+                      Free Forever
+                    </h3>
                   </div>
-                  <div className="text-xs text-slate-500 mt-0.5">No account needed</div>
+                  <div className="text-right">
+                    <div className="font-mono-data text-2xl font-bold text-slate-900">
+                      {freePrice}
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-0.5">No account needed</div>
+                  </div>
                 </div>
+
+                <ul className="mt-4 space-y-2.5">
+                  {FREE_FEATURES.map((item) => (
+                    <li key={item} className="flex items-start gap-2.5 text-sm text-slate-600">
+                      <span className="mt-0.5 inline-flex items-center justify-center w-4 h-4 rounded-full bg-emerald-50 text-emerald-600 shrink-0">
+                        <Check className="w-2.5 h-2.5" />
+                      </span>
+                      <span className="leading-snug">{item}</span>
+                    </li>
+                  ))}
+                </ul>
               </div>
 
-              <ul className="mt-5 space-y-3">
-                {FREE_FEATURES.map((item) => (
-                  <li key={item} className="flex items-start gap-2.5 text-sm text-slate-600">
-                    <span className="mt-0.5 inline-flex items-center justify-center w-5 h-5 rounded-full bg-emerald-50 text-emerald-600 shrink-0">
-                      <Check className="w-3 h-3" />
-                    </span>
-                    <span className="leading-snug">{item}</span>
-                  </li>
-                ))}
-              </ul>
+              <div className="mt-6 pt-4 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="w-full py-2.5 px-4 bg-white border border-slate-200 hover:bg-slate-50 text-sm font-medium text-slate-700 rounded-full transition-colors cursor-pointer"
+                >
+                  Continue on Free
+                </button>
+              </div>
             </div>
 
-            <div className="mt-6 pt-5 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={onClose}
-                className="w-full py-2.5 px-4 bg-white border border-slate-200 hover:bg-slate-50 text-sm font-medium text-slate-700 rounded-full transition-colors cursor-pointer"
-              >
-                Continue on Free Tier
-              </button>
+            {/* Tier 2: 14-Day Interview Sprint */}
+            <div className="bg-white border border-slate-200/80 rounded-2xl shadow-xs p-6 flex flex-col justify-between">
+              <div>
+                <div className="flex items-start justify-between gap-2 pb-4 border-b border-slate-200/80">
+                  <div>
+                    <div className="text-xs font-medium text-slate-500">Quick sprint</div>
+                    <h3 className="font-editorial text-lg font-bold text-slate-900 mt-0.5">
+                      14-Day Sprint
+                    </h3>
+                  </div>
+                  <div className="text-right">
+                    <div className="font-mono-data text-2xl font-bold text-slate-900">
+                      {sprintPrice}
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-0.5">One-time · 14 days</div>
+                  </div>
+                </div>
+
+                <ul className="mt-4 space-y-2.5">
+                  {SPRINT_FEATURES.map((item) => (
+                    <li key={item} className="flex items-start gap-2.5 text-sm text-slate-700">
+                      <span className="mt-0.5 inline-flex items-center justify-center w-4 h-4 rounded-full bg-blue-50 text-blue-600 shrink-0">
+                        <Check className="w-2.5 h-2.5" />
+                      </span>
+                      <span className="leading-snug">{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="mt-6 pt-4 border-t border-slate-100">
+                {hasCheckout && sprintUrl && providerLabel ? (
+                  <a
+                    href={sprintUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full py-2.5 px-4 bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium rounded-full transition-colors inline-flex items-center justify-center gap-2"
+                  >
+                    <span>
+                      Get 14-Day Pass · {sprintPrice}
+                    </span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onToggleProPreview(true);
+                      onClose();
+                    }}
+                    className="w-full py-2.5 px-4 bg-white border border-slate-300 hover:bg-slate-50 text-sm font-medium text-slate-800 rounded-full transition-colors cursor-pointer"
+                  >
+                    Try Pro Preview Free
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Tier 3: 90-Day Full Job Hunt Pass (Hero) */}
+            <div className="bg-white border-2 border-blue-600 rounded-2xl shadow-sm p-6 flex flex-col justify-between relative">
+              <div>
+                <div className="flex items-start justify-between gap-2 pb-4 border-b border-slate-200/80">
+                  <div>
+                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[11px] font-medium">
+                      Best value
+                    </span>
+                    <h3 className="font-editorial text-lg font-bold text-slate-900 mt-1">
+                      90-Day Hunt Pass
+                    </h3>
+                  </div>
+                  <div className="text-right">
+                    <div className="font-mono-data text-2xl font-bold text-slate-900">
+                      {huntPrice}
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-0.5">
+                      {currency === 'INR' ? 'One-time · UPI / Cards' : 'One-time · Stripe'}
+                    </div>
+                  </div>
+                </div>
+
+                <ul className="mt-4 space-y-2.5">
+                  {HUNT_FEATURES.map((item) => (
+                    <li key={item} className="flex items-start gap-2.5 text-sm text-slate-700">
+                      <span className="mt-0.5 inline-flex items-center justify-center w-4 h-4 rounded-full bg-blue-50 text-blue-600 shrink-0">
+                        <Check className="w-2.5 h-2.5" />
+                      </span>
+                      <span className="leading-snug">{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="mt-6 pt-4 border-t border-slate-100">
+                {hasCheckout && huntUrl && providerLabel ? (
+                  <a
+                    href={huntUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full py-2.5 px-5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-full shadow-xs transition-colors inline-flex items-center justify-center gap-2"
+                  >
+                    <span>
+                      Get 90-Day Pass · {huntPrice}
+                    </span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onToggleProPreview(!isPro);
+                      onClose();
+                    }}
+                    className={`w-full py-2.5 px-5 text-sm font-medium rounded-full transition-colors inline-flex items-center justify-center gap-2 cursor-pointer ${
+                      isPro
+                        ? 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                        : 'bg-blue-600 hover:bg-blue-700 text-white shadow-xs'
+                    }`}
+                  >
+                    <ShieldCheck className="w-4 h-4" />
+                    <span>
+                      {isPro ? 'Disable Pro Preview' : 'Enable Pro Preview Free'}
+                    </span>
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 
-          {/* JobPilot Pro */}
-          <div className="bg-white border-2 border-blue-600 rounded-2xl shadow-sm p-6 flex flex-col justify-between relative">
-            <div>
-              <div className="flex items-start justify-between gap-3 pb-5 border-b border-slate-200/80">
-                <div>
-                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 text-xs font-medium">
-                    Full toolkit
-                  </span>
-                  <h3 className="font-editorial text-xl font-bold text-slate-900 mt-1.5">
-                    JobPilot Pro
-                  </h3>
-                </div>
-                <div className="text-right">
-                  <div className="font-mono-data text-3xl font-bold text-slate-900">
-                    {proPriceLabel}
-                    <span className="text-sm font-sans font-normal text-slate-500">/mo</span>
-                  </div>
-                  <div className="text-xs text-slate-500 mt-0.5">
-                    {currency === 'INR' ? 'UPI / Cards · Cancel anytime' : 'Stripe · Cancel anytime'}
-                  </div>
-                </div>
-              </div>
-
-              <ul className="mt-5 space-y-3">
-                {PRO_FEATURES.map((item) => (
-                  <li key={item} className="flex items-start gap-2.5 text-sm text-slate-700">
-                    <span className="mt-0.5 inline-flex items-center justify-center w-5 h-5 rounded-full bg-blue-50 text-blue-600 shrink-0">
-                      <Check className="w-3 h-3" />
-                    </span>
-                    <span className="leading-snug">{item}</span>
-                  </li>
-                ))}
-              </ul>
+          {/* Honest Self-Serve Preview Bar */}
+          <div className="bg-white border border-slate-200/80 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 text-xs text-slate-600">
+              <ShieldCheck className="w-4 h-4 text-blue-600 shrink-0" />
+              <span>
+                {hasCheckout
+                  ? 'Want to inspect every Pro studio before buying a pass? Toggle free local evaluation anytime.'
+                  : 'Checkout links are optional in this static build — toggle Pro Preview to evaluate every studio with no credit card.'}
+              </span>
             </div>
-
-            <div className="mt-6 pt-5 border-t border-slate-100 space-y-2.5">
-              {hasCheckoutLink && activeCheckoutProvider ? (
-                <a
-                  href={activeCheckoutUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full py-2.5 px-5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-full shadow-xs transition-colors inline-flex items-center justify-center gap-2"
-                >
-                  <span>
-                    Upgrade via {activeCheckoutProvider} — {proPriceLabel}/mo
-                  </span>
-                  <ExternalLink className="w-4 h-4" />
-                </a>
-              ) : (
-                <div className="px-3.5 py-2.5 bg-slate-50 border border-slate-200/80 rounded-xl text-xs text-slate-600 leading-relaxed">
-                  Self-serve billing links are optional in this build — try every Pro tool right
-                  now with no credit card below.
-                </div>
-              )}
-
-              <button
-                type="button"
-                onClick={() => {
-                  onToggleProPreview(!isPro);
-                  onClose();
-                }}
-                className={`w-full py-2.5 px-5 text-sm font-medium rounded-full transition-colors inline-flex items-center justify-center gap-2 cursor-pointer ${
-                  isPro
-                    ? 'bg-slate-100 hover:bg-slate-200 text-slate-700'
-                    : hasCheckoutLink
-                      ? 'bg-white border border-slate-200 hover:bg-slate-50 text-slate-700'
-                      : 'bg-blue-600 hover:bg-blue-700 text-white shadow-xs'
-                }`}
-              >
-                <ShieldCheck className="w-4 h-4" />
-                <span>
-                  {isPro
-                    ? 'Disable Pro Preview'
-                    : 'Enable Pro Preview (Free Evaluation)'}
-                </span>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                onToggleProPreview(!isPro);
+                onClose();
+              }}
+              className="px-3.5 py-1.5 text-xs font-medium rounded-full border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 transition-colors cursor-pointer shrink-0"
+            >
+              {isPro ? 'Switch back to Free' : 'Enable Pro Preview'}
+            </button>
           </div>
         </div>
 
@@ -283,12 +363,14 @@ export const PricingModal: React.FC<PricingModalProps> = ({
           <div className="inline-flex items-center gap-2">
             <Lock className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
             <span>
-              Local-first privacy: even on Pro, PDF parsing, resume tailoring, and offer math run
-              strictly in your browser.
+              Local-first privacy: even with a Pro pass, PDF parsing, resume tailoring, and offer
+              math stay inside your browser.
             </span>
           </div>
           <span className="font-mono-data text-slate-500">
-            {currency === 'INR' ? '₹499/mo ≈ $6 PPP India pricing' : '$12/mo global standard'}
+            {currency === 'INR'
+              ? 'One-time UPI · Zero RBI e-mandate auto-debit'
+              : 'One-time Stripe · Zero recurring renewals'}
           </span>
         </div>
       </div>

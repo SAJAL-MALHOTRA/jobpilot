@@ -12,6 +12,7 @@ import { writeFile, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { extractSkills } from './skills.mjs';
+import { extractYoe, splitSkillsDeterministic } from './enrich-jobs.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(DIR, '..', 'public', 'jobs.json');
@@ -49,24 +50,27 @@ function decode(s) {
 }
 
 function htmlToText(html) {
+  // Greenhouse API returns HTML-escaped markup (&lt;p&gt;...&lt;/p&gt;), so decode first
+  const unescaped = decode(String(html || ''));
   return decode(
-    String(html || '')
-      .replace(/<(?:\/p|\/div|\/li|\/h[1-6])>/gi, '\n')
+    unescaped
+      .replace(/<(?:\/p|\/div|\/li|\/h[1-6]|\/tr)>/gi, '\n')
       .replace(/<br\s*\/?>/gi, '\n')
       .replace(/<a [^>]*href="([^"]+)"[^>]*>.*?<\/a>/gi, (_, href) => ` ${decode(href)} `)
-      .replace(/<[^>]+>/g, ''),
+      .replace(/<[^>]+>/g, ' '),
   )
     .replace(/[ \t]+/g, ' ')
+    .replace(/\n[ \t]+/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
 
-// Keep strictly engineering, AI/ML, data, infra, security, and product design roles
+// Keep strictly engineering, AI/ML, data, infra, security engineering, and product design roles
 const TECH_ROLE_RE =
-  /\b(engineer|developer|swe|sde|architect|sre|devops|platform|infrastructure|backend|back-end|frontend|front-end|full[\s-]?stack|mobile|ios|android|machine learning|\bml\b|\bai\b|data scientist|data engineer|analytics engineer|security|cryptography|systems|compiler|research scientist|research engineer|design engineer|product designer|founding|staff|principal|tech lead|engineering manager|intern)\b/i;
+  /\b(engineer|developer|swe|sde|architect|sre|devops|devsecops|appsec|infosec|platform|infrastructure|backend|back-end|frontend|front-end|full[\s-]?stack|mobile|ios|android|machine learning|\bml\b|applied ai|ai\s+(?:engineer|researcher|scientist|architect|systems|infra|infrastructure|platform|product|agent|developer)|data scientist|data engineer|analytics engineer|security engineer|product security|cloud security|cryptography|systems|compiler|research scientist|research engineer|applied scientist|design engineer|product designer|founding|member of technical staff|tech lead|engineering manager|software.*intern|engineering intern|swe intern|sde intern|ml intern|data.*intern|research.*intern)\b/i;
 
 const EXCLUDE_ROLE_RE =
-  /\b(account executive|sales development|\bsdr\b|\bbdr\b|recruiter|recruiting|talent acquisition|paralegal|counsel|legal|attorney|payroll|accountant|accounting|controller|office manager|executive assistant|receptionist|customer support|customer success|brand marketing|field marketing|event marketing|social media|hr business partner|people operations|workplace|facilities|real estate)\b/i;
+  /\b(account executive|account development|sales development|inside sales|sales lead|sales engineer|solutions engineer|customer solutions|field engineer|pre-?sales|\bsdr\b|\bbdr\b|gtm|revenue operations|revops|recruiter|recruiting|talent acquisition|paralegal|counsel|legal|attorney|policy|payroll|accountant|accounting|controller|office manager|executive assistant|receptionist|customer support|customer success|contact cent(?:re|er)|marketing|hr business partner|people operations|workplace|facilities|real estate|collections?|investigation|cluster head|graphic designer|content\s*-?\s*intern|animation art|proofreading|localization|writer|partnerships|business development|enablement|procurement|supply chain|warehouse|operations manager|community manager)\b/i;
 
 const INDIA_RE =
   /\b(india|bangalore|bengaluru|pune|mumbai|hyderabad|delhi|gurugram|gurgaon|noida|chennai|kolkata|ahmedabad|ist\b)\b/i;
@@ -97,11 +101,47 @@ function computeRegionFlags(location, text, remote, boardHq = '') {
   return { indiaOnSite, indiaFriendly };
 }
 
+const STIPEND_CTX_RE = /\b(stipend|allowance|wellness|learning|education|reimbursement|perk|credit|home office|commuter|monthly|\/mo\b|\/month|per month|sign-?on|signing|relocation|bonus)\b/i;
+
 function extractSalaryFromText(text) {
-  const m = text.match(
-    /(?:\$|USD\s*\$?|€|£|₹)\s?\d{2,3}(?:,\d{3}|\.\d+)?\s?[kK]?\s*(?:-|–|to)\s*(?:\$|USD\s*\$?|€|£|₹)?\s?\d{2,3}(?:,\d{3}|\.\d+)?\s?[kK]?(?:\s*(?:LPA|USD|EUR|GBP|\/yr|\/year|\/hr))?/,
-  );
-  return m ? m[0].trim().slice(0, 50) : '';
+  const flat = String(text || '');
+
+  // 1. Indian INR / LPA ranges (e.g. "₹18 - 30 LPA", "INR 20-35 LPA", "18 to 30 Lakhs", "₹20L - ₹35L")
+  const inrRe =
+    /(?:(?:₹|INR\s*)\s?\d{1,3}(?:\.\d+)?\s*(?:L|LPA|Lakhs?)?\s*(?:-|–|—|to)\s*(?:₹|INR\s*)?\s?\d{1,3}(?:\.\d+)?\s*(?:L|LPA|Lakhs?)\b|\b\d{1,3}(?:\.\d+)?\s*(?:-|–|—|to)\s*\d{1,3}(?:\.\d+)?\s*(?:LPA|Lakhs?)\b)/gi;
+  for (const m of flat.matchAll(inrRe)) {
+    const raw = m[0].trim();
+    const nums = raw.match(/\d+(?:\.\d+)?/g)?.map(Number) ?? [];
+    if (nums.length >= 2 && nums[0] >= 4 && nums[1] <= 300 && nums[0] <= nums[1]) {
+      return raw.slice(0, 50);
+    }
+  }
+
+  // 2. USD / EUR / GBP / CAD / SGD annual or hourly ranges (excluding wellness/learning stipends)
+  const fxRe =
+    /(?:\$|USD\s*\$?|€|£|CA\$|SGD\s*\$?)\s?\d{2,3}(?:,\d{3}|\.\d+)?\s?[kK]?\s*(?:-|–|—|to)\s*(?:\$|USD\s*\$?|€|£|CA\$|SGD\s*\$?)?\s?\d{2,3}(?:,\d{3}|\.\d+)?\s?[kK]?(?:\s*(?:USD|EUR|GBP|CAD|SGD|\/yr|\/year|\/hr))?/g;
+  for (const m of flat.matchAll(fxRe)) {
+    const raw = m[0].trim();
+    const idx = m.index ?? 0;
+    const around = flat.slice(Math.max(0, idx - 40), idx + raw.length + 55);
+    if (STIPEND_CTX_RE.test(around)) continue;
+
+    // Require annual-scale magnitude (>= 30k or >= 30,000) unless explicitly hourly (/hr)
+    const isHourly = /\/hr\b/i.test(raw);
+    const hasKOrComma = /[kK]|,\d{3}/.test(raw);
+    if (!isHourly && !hasKOrComma) continue;
+
+    return raw.slice(0, 50);
+  }
+
+  return '';
+}
+
+function enrichFromFullText(title, fullPlain) {
+  const skills = extractSkills(`${title} ${fullPlain}`);
+  const { minYoe, maxYoe } = extractYoe(title, fullPlain);
+  const { requiredSkills, niceToHaveSkills } = splitSkillsDeterministic({ title, skills }, fullPlain);
+  return { skills, requiredSkills, niceToHaveSkills, minYoe, maxYoe };
 }
 
 // ---------------------------------------------------------------------------
@@ -120,6 +160,10 @@ function cleanUrl(u) {
   return u.replace(/[.,;:!?]+$/, '');
 }
 
+function ensureHttps(u) {
+  return String(u || '').trim().replace(/^http:\/\//i, 'https://');
+}
+
 function parseHnHeader(firstLine) {
   const parts = firstLine
     .split(/\s*\|\s*/)
@@ -134,7 +178,7 @@ function parseHnHeader(firstLine) {
   const title = rest.find((p) => ROLE_WORD.test(p) && !/^https?:\/\//.test(p)) || '';
   const location =
     rest.find((p) => p !== title && LOCATION_WORD.test(p) && !/^https?:\/\//.test(p) && !SALARY_WORD.test(p)) || '';
-  const salary = rest.find((p) => SALARY_WORD.test(p) && !/^https?:\/\//.test(p)) || '';
+  const salary = rest.find((p) => p.length <= 45 && SALARY_WORD.test(p) && !/^https?:\/\//.test(p)) || '';
   return {
     company,
     title: title.slice(0, 140),
@@ -188,6 +232,7 @@ async function fetchHnJobs() {
       const ycBacked = /\b(y combinator|yc\s*[wsf]\d{2}|yc-backed|yc company)\b/i.test(text);
       const { indiaOnSite, indiaFriendly } = computeRegionFlags(header.location, text, remote);
       const title = header.title || titleFromBody(text) || 'Engineering roles';
+      const enriched = enrichFromFullText(title, text);
 
       all.push({
         id: `hn-${c.id}`,
@@ -205,7 +250,7 @@ async function fetchHnJobs() {
         source: `HN Who's Hiring · ${month}`,
         sourceType: 'hn',
         postedAt: c.created_at,
-        skills: extractSkills(`${title} ${text}`),
+        ...enriched,
         text: text.slice(0, 2200),
       });
     }
@@ -250,8 +295,9 @@ async function fetchGreenhouseBoard(board) {
     if (!title || !isTechTitle(title)) continue;
     const location = String(j.location?.name || board.hq || '').trim();
     const plain = htmlToText(j.content || '');
-    const remote = isRemote(`${location} ${title} ${plain.slice(0, 300)}`);
+    const remote = isRemote(`${location} ${title} ${plain.slice(0, 400)}`);
     const { indiaOnSite, indiaFriendly } = computeRegionFlags(location, plain, remote, board.hq);
+    const enriched = enrichFromFullText(title, plain);
 
     parsed.push({
       id: `gh-${board.slug}-${j.id}`,
@@ -264,12 +310,12 @@ async function fetchGreenhouseBoard(board) {
       indiaFriendly,
       ycBacked: Boolean(board.yc),
       contactEmail: '',
-      link: j.absolute_url || '',
-      sourceUrl: j.absolute_url || `https://boards.greenhouse.io/${board.slug}`,
+      link: ensureHttps(j.absolute_url || ''),
+      sourceUrl: ensureHttps(j.absolute_url || `https://boards.greenhouse.io/${board.slug}`),
       source: 'Greenhouse ATS',
       sourceType: 'ats',
       postedAt: j.updated_at || j.first_published || new Date().toISOString(),
-      skills: extractSkills(`${title} ${plain}`),
+      ...enriched,
       text: plain.slice(0, 950),
     });
   }
@@ -287,28 +333,44 @@ async function fetchLeverBoard(board) {
     const listsText = (j.lists || [])
       .map((l) => `${l.text || ''}\n${htmlToText(l.content || '')}`)
       .join('\n\n');
-    const plain = `${htmlToText(j.descriptionPlain || j.description || '')}\n\n${listsText}`.trim();
+    const additionalText = htmlToText(j.additionalPlain || j.additional || '');
+    const plain = [htmlToText(j.descriptionPlain || j.description || ''), listsText, additionalText]
+      .filter(Boolean)
+      .join('\n\n')
+      .trim();
     const remote = isRemote(`${location} ${j.workplaceType || ''} ${title}`);
     const { indiaOnSite, indiaFriendly } = computeRegionFlags(location, plain, remote, board.hq);
     const postedAt = j.createdAt ? new Date(j.createdAt).toISOString() : new Date().toISOString();
+    const enriched = enrichFromFullText(title, plain);
+
+    let salary = '';
+    if (j.salaryRange?.min && j.salaryRange?.max) {
+      const cur = j.salaryRange.currency || 'USD';
+      const sym = cur === 'INR' ? '₹' : cur === 'EUR' ? '€' : cur === 'GBP' ? '£' : '$';
+      const minStr = Number(j.salaryRange.min).toLocaleString('en-US');
+      const maxStr = Number(j.salaryRange.max).toLocaleString('en-US');
+      salary = `${sym}${minStr} – ${sym}${maxStr}${cur !== 'USD' ? ` ${cur}` : ''}`.slice(0, 50);
+    } else {
+      salary = extractSalaryFromText(plain);
+    }
 
     parsed.push({
       id: `lv-${board.slug}-${j.id}`,
       company: board.name,
       title: title.slice(0, 140),
       location: `${location}${commitment}`.slice(0, 110),
-      salary: extractSalaryFromText(plain),
+      salary,
       remote,
       indiaOnSite,
       indiaFriendly,
       ycBacked: Boolean(board.yc),
       contactEmail: '',
-      link: j.hostedUrl || j.applyUrl || '',
-      sourceUrl: j.hostedUrl || `https://jobs.lever.co/${board.slug}`,
+      link: ensureHttps(j.hostedUrl || j.applyUrl || ''),
+      sourceUrl: ensureHttps(j.hostedUrl || `https://jobs.lever.co/${board.slug}`),
       source: 'Lever ATS',
       sourceType: 'ats',
       postedAt,
-      skills: extractSkills(`${title} ${plain}`),
+      ...enriched,
       text: plain.slice(0, 950),
     });
   }
@@ -326,6 +388,7 @@ async function fetchAshbyBoard(board) {
     const plain = String(j.descriptionPlain || htmlToText(j.descriptionHtml || '')).trim();
     const remote = Boolean(j.isRemote) || isRemote(`${location} ${j.workplaceType || ''} ${title}`);
     const { indiaOnSite, indiaFriendly } = computeRegionFlags(location, plain, remote, board.hq);
+    const enriched = enrichFromFullText(title, plain);
 
     let salary = '';
     if (j.compensation?.compensationTierSummary) {
@@ -345,12 +408,12 @@ async function fetchAshbyBoard(board) {
       indiaFriendly,
       ycBacked: Boolean(board.yc),
       contactEmail: '',
-      link: j.jobUrl || j.applyUrl || '',
-      sourceUrl: j.jobUrl || `https://jobs.ashbyhq.com/${board.slug}`,
+      link: ensureHttps(j.jobUrl || j.applyUrl || ''),
+      sourceUrl: ensureHttps(j.jobUrl || `https://jobs.ashbyhq.com/${board.slug}`),
       source: 'Ashby ATS',
       sourceType: 'ats',
       postedAt: j.publishedAt || new Date().toISOString(),
-      skills: extractSkills(`${title} ${plain}`),
+      ...enriched,
       text: plain.slice(0, 950),
     });
   }
@@ -372,7 +435,7 @@ async function fetchAtsBoard(board) {
 async function main() {
   const boards = JSON.parse(await readFile(BOARDS_PATH, 'utf8'));
 
-  // Run HN + all public ATS boards concurrently in small batches
+  // Run HN + all public ATS boards concurrently in polite batches
   const [hnResult, atsBatches] = await Promise.all([
     fetchHnJobs().catch((err) => {
       console.warn(`  [skip] HN Who's Hiring: ${err.message}`);
@@ -380,7 +443,7 @@ async function main() {
     }),
     (async () => {
       const results = [];
-      const BATCH = 8;
+      const BATCH = 14;
       for (let i = 0; i < boards.length; i += BATCH) {
         const chunk = await Promise.all(boards.slice(i, i + BATCH).map(fetchAtsBoard));
         results.push(...chunk);

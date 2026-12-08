@@ -46,7 +46,16 @@ interface LiveFeedViewProps {
 
 type RegionFilter = 'ALL' | 'INDIA' | 'INDIA_GLOBAL' | 'REMOTE';
 type SourceFilter = 'ALL' | 'HN' | 'ATS';
+type ExperienceFilter = 'ALL' | 'EARLY' | 'MID' | 'SENIOR';
 type SortMode = 'BEST_FIT' | 'NEWEST';
+
+function formatYoeLabel(job: RealJob): string {
+  if (typeof job.minYoe !== 'number') return '';
+  if (typeof job.maxYoe === 'number' && job.maxYoe > job.minYoe) {
+    return `${job.minYoe}–${job.maxYoe} yrs`;
+  }
+  return `${job.minYoe}+ yrs`;
+}
 
 function formatRelativeDate(iso: string): string {
   const diffMs = Date.now() - new Date(iso).getTime();
@@ -124,6 +133,7 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
   const [query, setQuery] = useState(initialQuery);
   const [region, setRegion] = useState<RegionFilter>('ALL');
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>('ALL');
+  const [expFilter, setExpFilter] = useState<ExperienceFilter>('ALL');
   const [directEmailOnly, setDirectEmailOnly] = useState(false);
   const [ycOnly, setYcOnly] = useState(false);
   const [sortMode, setSortMode] = useState<SortMode>(candidate ? 'BEST_FIT' : 'NEWEST');
@@ -147,6 +157,9 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
       if (region === 'REMOTE' && !job.remote) return false;
       if (sourceFilter === 'HN' && job.sourceType === 'ats') return false;
       if (sourceFilter === 'ATS' && job.sourceType !== 'ats') return false;
+      if (expFilter === 'EARLY' && !(typeof job.minYoe === 'number' && job.minYoe <= 2)) return false;
+      if (expFilter === 'MID' && !(typeof job.minYoe === 'number' && job.minYoe >= 2 && job.minYoe <= 5)) return false;
+      if (expFilter === 'SENIOR' && !(typeof job.minYoe === 'number' && job.minYoe >= 5)) return false;
       if (directEmailOnly && !job.contactEmail) return false;
       if (ycOnly && !job.ycBacked) return false;
 
@@ -163,11 +176,16 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
     return [...list].sort(
       (a, b) => b.score - a.score || b.job.postedAt.localeCompare(a.job.postedAt),
     );
-  }, [matches, query, region, sourceFilter, directEmailOnly, ycOnly, sortMode, candidate]);
+  }, [matches, query, region, sourceFilter, expFilter, directEmailOnly, ycOnly, sortMode, candidate]);
 
   const visible = filtered.slice(0, visibleCount);
   const hasFilters = Boolean(
-    query.trim() || region !== 'ALL' || sourceFilter !== 'ALL' || directEmailOnly || ycOnly,
+    query.trim() ||
+      region !== 'ALL' ||
+      sourceFilter !== 'ALL' ||
+      expFilter !== 'ALL' ||
+      directEmailOnly ||
+      ycOnly,
   );
 
   const activeMatch = useMemo(() => {
@@ -320,6 +338,21 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
               <option value="ATS">Startup ATS boards ({feedStats?.atsCount ?? '—'})</option>
             </select>
 
+            <select
+              value={expFilter}
+              onChange={(e) => {
+                setExpFilter(e.target.value as ExperienceFilter);
+                setVisibleCount(50);
+              }}
+              aria-label="Filter by experience"
+              className="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-700 outline-none cursor-pointer"
+            >
+              <option value="ALL">Any experience</option>
+              <option value="EARLY">0–2 yrs</option>
+              <option value="MID">2–5 yrs</option>
+              <option value="SENIOR">5+ yrs</option>
+            </select>
+
             <label className="inline-flex items-center gap-1.5 cursor-pointer select-none hover:text-slate-900">
               <input
                 type="checkbox"
@@ -353,6 +386,7 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                   setQuery('');
                   setRegion('ALL');
                   setSourceFilter('ALL');
+                  setExpFilter('ALL');
                   setDirectEmailOnly(false);
                   setYcOnly(false);
                 }}
@@ -456,6 +490,11 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                     {job.salary && (
                       <span className="font-semibold text-slate-900">{job.salary}</span>
                     )}
+                    {formatYoeLabel(job) && (
+                      <span className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-medium">
+                        {formatYoeLabel(job)}
+                      </span>
+                    )}
                     {job.location && (
                       <span className="inline-flex items-center gap-1 truncate max-w-[220px]">
                         <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
@@ -556,6 +595,11 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                       )}
                       {activeMatch.job.salary && (
                         <span className="font-semibold text-slate-900">{activeMatch.job.salary}</span>
+                      )}
+                      {formatYoeLabel(activeMatch.job) && (
+                        <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-medium">
+                          {formatYoeLabel(activeMatch.job)} exp
+                        </span>
                       )}
                       <span className="inline-flex items-center gap-1 text-slate-400">
                         <Calendar className="w-3.5 h-3.5" />

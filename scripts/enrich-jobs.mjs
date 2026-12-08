@@ -62,16 +62,16 @@ function clampYoe(val) {
   return rounded;
 }
 
-// Ignore company-age phrases like "for more than 10 years" or "over 15 years in business"
+// Ignore company-age and historical phrases like "for more than 10 years" or "over the last 5 years"
 const COMPANY_AGE_RE =
-  /(?:for\s+(?:more\s+than|over)\s+\d+\s+years|founded\s+\d+\s+years|\d+\+?\s+years?\s+(?:in\s+business|of\s+history|strong|old|as\s+a\s+company))/gi;
+  /(?:for\s+(?:more\s+than|over)\s+\d+\s+years|founded\s+\d+\s+years|\d+\+?\s+years?\s+(?:in\s+business|of\s+history|strong|old|as\s+a\s+company)|(?:over|in|for|within)\s+the\s+(?:last|past|next)\s+\d+\+?\s+years?)/gi;
 
 export function extractYoe(title, plainText) {
   const combined = `${title || ''}\n${plainText || ''}`.replace(COMPANY_AGE_RE, ' ');
 
-  // 1. Explicit range: "3-5 years of experience", "2 to 4 YOE", "4–7+ yrs"
+  // 1. Explicit range: "3-5 years of experience", "2 to 4 YOE", "4–7+ yrs building production..."
   const rangePatterns = [
-    /\b(\d{1,2})\s*(?:-|–|—|to)\s*(\d{1,2})\+?\s*(?:years?|yrs?)\b(?:\s+of)?(?:\s+[a-z/+.-]+){0,4}\s+(?:experience|exp\b|building|working|developing|shipping|engineering|in\b)/i,
+    /\b(\d{1,2})\+?\s*(?:-|–|—|to)\s*(\d{1,2})\+?\s*(?:years?'?|yrs?)\b(?:\s+of)?(?:\s+[a-z/+.-]+){0,6}\s+(?:experience|exp\b|building|working|developing|shipping|engineering|designing|leading|managing|writing|operating|architecting|production|professional|software|industry|relevant|hands-on|in\b)/i,
     /\b(\d{1,2})\s*(?:-|–|—|to)\s*(\d{1,2})\+?\s*yoe\b/i,
     /\b(?:experience|yoe)\s*[:(]?\s*~?(\d{1,2})\s*(?:-|–|—|to)\s*(\d{1,2})\+?\s*(?:years?|yrs?)?\b/i,
   ];
@@ -87,12 +87,12 @@ export function extractYoe(title, plainText) {
     }
   }
 
-  // 2. Minimum or approximate single number: "5+ years of experience", "~3 YOE", "at least 4 years"
+  // 2. Minimum or approximate single number: "5+ years of experience", "4+ years building...", "at least 3 years"
   const minPatterns = [
-    /(?:~|at\s+least\s+|minimum\s+(?:of\s+)?)(\d{1,2})\+?\s*(?:years?|yrs?)\b(?:\s+of)?(?:\s+[a-z/+.-]+){0,4}\s+(?:experience|exp\b|building|working|developing|shipping|engineering|professional)/i,
-    /\b(\d{1,2})\+\s*(?:years?|yrs?)\b(?:\s+of)?(?:\s+[a-z/+.-]+){0,4}\s+(?:experience|exp\b|building|working|developing|shipping|engineering|professional)/i,
+    /(?:~|at\s+least\s+|minimum\s+(?:of\s+)?)(\d{1,2})\+?\s*(?:years?'?|yrs?)\b(?:\s+of)?(?:\s+[a-z/+.-]+){0,6}\s+(?:experience|exp\b|building|working|developing|shipping|engineering|designing|leading|managing|writing|operating|architecting|production|professional|software|industry|relevant|hands-on|in\b)/i,
+    /\b(\d{1,2})\+\s*(?:years?'?|yrs?)\b(?:\s+of)?(?:\s+[a-z/+.-]+){0,6}\s+(?:experience|exp\b|building|working|developing|shipping|engineering|designing|leading|managing|writing|operating|architecting|production|professional|software|industry|relevant|hands-on|in\b)/i,
     /(?:~|min(?:imum)?\.?\s*)?(\d{1,2})\+?\s*yoe\b/i,
-    /\b(\d{1,2})\s*(?:years?|yrs?)\s+of\s+(?:relevant\s+|hands-on\s+|professional\s+|industry\s+|software\s+|engineering\s+|production\s+)?experience\b/i,
+    /\b(\d{1,2})\+?\s*(?:years?'?|yrs?)\s+(?:of\s+)?(?:relevant\s+|hands-on\s+|professional\s+|industry\s+|software\s+|engineering\s+|production\s+|commercial\s+|full-time\s+|direct\s+|proven\s+|demonstrated\s+)?experience\b/i,
   ];
 
   for (const re of minPatterns) {
@@ -282,22 +282,23 @@ async function main() {
     const job = payload.jobs[i];
     const plainText = stripHtml(job.text || '');
 
-    const { minYoe, maxYoe } = extractYoe(job.title, plainText);
-    const { requiredSkills, niceToHaveSkills } = splitSkillsDeterministic(job, plainText);
+    const hasExistingYoe = typeof job.minYoe === 'number';
+    const parsedYoe = hasExistingYoe ? { minYoe: job.minYoe, maxYoe: job.maxYoe ?? null } : extractYoe(job.title, plainText);
 
-    const nextMinYoe = job.minYoe ?? minYoe;
-    const nextMaxYoe = job.maxYoe ?? maxYoe;
+    const hasExistingSkillSplit =
+      (Array.isArray(job.requiredSkills) && job.requiredSkills.length > 0) ||
+      (Array.isArray(job.niceToHaveSkills) && job.niceToHaveSkills.length > 0);
+    const parsedSplit = hasExistingSkillSplit
+      ? {
+          requiredSkills: Array.isArray(job.requiredSkills) ? job.requiredSkills : [],
+          niceToHaveSkills: Array.isArray(job.niceToHaveSkills) ? job.niceToHaveSkills : [],
+        }
+      : splitSkillsDeterministic(job, plainText);
 
-    job.minYoe = nextMinYoe;
-    job.maxYoe = nextMaxYoe;
-    job.requiredSkills =
-      Array.isArray(job.requiredSkills) && job.requiredSkills.length > 0 && job.enrichedBy === 'gemini'
-        ? job.requiredSkills
-        : requiredSkills;
-    job.niceToHaveSkills =
-      Array.isArray(job.niceToHaveSkills) && job.enrichedBy === 'gemini'
-        ? job.niceToHaveSkills
-        : niceToHaveSkills;
+    job.minYoe = parsedYoe.minYoe;
+    job.maxYoe = parsedYoe.maxYoe;
+    job.requiredSkills = parsedSplit.requiredSkills;
+    job.niceToHaveSkills = parsedSplit.niceToHaveSkills;
 
     if (job.minYoe !== null) yoeDetectedCount += 1;
     if (job.niceToHaveSkills.length > 0) niceToHaveSplitCount += 1;
