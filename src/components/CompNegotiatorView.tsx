@@ -561,7 +561,7 @@ export const CompNegotiatorView: React.FC<CompNegotiatorViewProps> = ({
           </div>
 
           {/* Display controls */}
-          <div className="flex flex-col sm:items-end gap-3 shrink-0">
+          <div className="flex flex-col sm:items-end gap-3 min-w-0 max-w-full">
             <div className="flex flex-wrap items-center gap-2.5">
               <span className="text-xs font-medium text-slate-500">Display unit</span>
               <div
@@ -619,7 +619,7 @@ export const CompNegotiatorView: React.FC<CompNegotiatorViewProps> = ({
                 <span>Reset</span>
               </button>
             </div>
-            <span className="text-[11px] text-slate-500">
+            <span className="text-[11px] text-slate-500 leading-relaxed max-w-full break-words sm:text-right">
               Default ₹{DEFAULT_FX_RATE}/USD is a static manual reference (Dec 2024) — edit to current FX; not a live feed.
             </span>
           </div>

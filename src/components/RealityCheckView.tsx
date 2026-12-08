@@ -401,11 +401,11 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
               </div>
             </div>
 
-            {/* Secondary Entry Row: Samples + Paste + Browse Jobs */}
-            <div className="flex flex-wrap items-center justify-between gap-2.5 text-xs">
+            {/* Secondary Entry Utility Strip: Samples + Paste + Browse Jobs */}
+            <div className="space-y-2 text-xs">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="font-mono-data text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  Samples:
+                  Try a sample:
                 </span>
                 {SAMPLE_RESUMES.map((sample, idx) => (
                   <button
@@ -417,20 +417,22 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                     {sample.label}
                   </button>
                 ))}
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setShowPasteBox((v) => !v)}
-                  className="!py-1 !px-2 !min-h-[28px]"
-                >
-                  {showPasteBox ? 'Hide paste box' : 'Paste text'}
-                </Button>
               </div>
 
-              <Button variant="secondary" size="sm" onClick={onGoToFeed}>
-                <span>Browse {formattedJobs} jobs</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Button>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setShowPasteBox((v) => !v)}
+                >
+                  {showPasteBox ? 'Hide paste box' : 'Or paste resume text'}
+                </Button>
+
+                <Button variant="secondary" size="sm" onClick={onGoToFeed}>
+                  <span>Browse {formattedJobs} jobs</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Button>
+              </div>
             </div>
 
             {parseError && (
@@ -923,10 +925,10 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
             editionNumber={report.editionNumber}
             formulaNote={`Formula: 40% feed reach (${reachScore}) + 30% CV checks (${proofScore}) + 20% stack depth (${stackScore}) + 10% direct-email fits (${accessScore}), scaled to n=${relevantPool.toLocaleString()} relevant roles.`}
             axes={[
-              { code: '', label: 'Feed reach (40%)', value: reachScore, readout: `${report.strongFitCount}S · ${report.goodFitCount}G` },
-              { code: '', label: 'CV checks (30%)', value: proofScore, readout: `${passedSignals}/4` },
-              { code: '', label: 'Stack depth (20%)', value: stackScore, readout: `${candidate.skills.length}/10` },
-              { code: '', label: 'Direct emails (10%)', value: accessScore, readout: `${report.directEmailFitCount}/${directEmailPool}` },
+              { code: '', label: 'Reach (40%)', value: reachScore, readout: `${report.strongFitCount}S · ${report.goodFitCount}G` },
+              { code: '', label: 'Checks (30%)', value: proofScore, readout: `${passedSignals}/4` },
+              { code: '', label: 'Stack (20%)', value: stackScore, readout: `${candidate.skills.length}/10` },
+              { code: '', label: 'Emails (10%)', value: accessScore, readout: `${report.directEmailFitCount}/${directEmailPool}` },
             ]}
           />
         </div>

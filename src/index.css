@@ -180,8 +180,10 @@
 
 /* ============================================================================
    STANDARDIZED DESIGN SYSTEM PRIMITIVES (.jp-*)
+   Placed in @layer components so Tailwind responsive utilities (md:hidden, etc.) win cleanly.
    ============================================================================ */
 
+@layer components {
 .jp-card,
 .card-clean {
   background-color: var(--bg-surface);
@@ -357,6 +359,7 @@
   border: 1px solid var(--border-default);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-overlay);
+}
 }
 
 /* ============================================================================
