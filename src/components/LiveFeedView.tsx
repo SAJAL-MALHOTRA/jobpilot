@@ -1,11 +1,12 @@
-// Clean White & Electric Blue (Apple / Stripe / Careerlift) Split-Pane Job Browser.
-// Left Pane: Airy scannable job list with J/K keyboard support.
-// Right Pane (Desktop): Persistent clean detail view with Apply, Tailor CV, Prep Interview, and Outreach Sequence.
+// Editorial Split-Pane Live Startup Job Board.
+// Compact, scannable left list with consistent field alignment + unmistakable cobalt selection.
+// Right pane (desktop) leads with Apply & Save and carries the signature MatchBreakdown.
 
 import React, { useState, useMemo, useEffect } from 'react';
 import type { CandidateResume, FeedStats, JobMatchResult, RealJob } from '../types';
 import { buildOutreachSequence } from '../lib/pitchBuilder';
 import { DigestCard, type DigestSubscription } from './DigestCard';
+import { MatchBreakdown } from './MatchBreakdown';
 import {
   Search,
   Bookmark,
@@ -34,6 +35,7 @@ interface LiveFeedViewProps {
   isPro: boolean;
   onToggleSave: (jobId: string) => void;
   onMarkPitched: (jobId: string) => void;
+  onAddSkill?: (skill: string) => void;
   onInspectMatch: (match: JobMatchResult, initialView?: 'post' | 'pitch') => void;
   onOpenTailorForJob: (jobId: string) => void;
   onOpenPrepForJob: (jobId: string) => void;
@@ -62,8 +64,8 @@ function formatRelativeDate(iso: string): string {
   if (Number.isNaN(diffMs)) return '';
   const days = Math.floor(diffMs / 86_400_000);
   if (days <= 0) return 'Today';
-  if (days === 1) return '1d ago';
-  if (days < 30) return `${days}d ago`;
+  if (days === 1) return '1d';
+  if (days < 30) return `${days}d`;
   const d = new Date(iso);
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
@@ -81,7 +83,7 @@ function renderTextWithLinks(text: string): React.ReactNode {
   return paragraphs.map((para, pIdx) => {
     const parts = para.split(urlSplit);
     return (
-      <p key={pIdx} className="text-sm leading-relaxed text-slate-600 whitespace-pre-line">
+      <p key={pIdx} className="text-[14px] leading-[1.68] text-[var(--ink-secondary)] whitespace-pre-line">
         {parts.map((part, idx) => {
           if (/^https?:\/\//.test(part)) {
             const clean = part.replace(/[.,;:!?]+$/, '');
@@ -92,7 +94,7 @@ function renderTextWithLinks(text: string): React.ReactNode {
                   href={clean}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-blue-600 hover:text-blue-700 underline underline-offset-2 decoration-blue-600/30 hover:decoration-blue-600 break-all"
+                  className="text-[var(--cobalt-ink)] underline underline-offset-2 decoration-[var(--cobalt-border)] hover:decoration-[var(--cobalt-ink)] break-all"
                 >
                   {clean}
                 </a>
@@ -112,6 +114,23 @@ function getSourceTag(job: RealJob): string {
   return 'HN Direct';
 }
 
+const REGION_LABELS: Record<Exclude<RegionFilter, 'ALL'>, string> = {
+  INDIA: 'India on-site',
+  INDIA_GLOBAL: 'India & Global',
+  REMOTE: 'Remote',
+};
+
+const SOURCE_LABELS: Record<Exclude<SourceFilter, 'ALL'>, string> = {
+  HN: 'HN Direct',
+  ATS: 'ATS boards',
+};
+
+const EXP_LABELS: Record<Exclude<ExperienceFilter, 'ALL'>, string> = {
+  EARLY: '0–2 yrs',
+  MID: '2–5 yrs',
+  SENIOR: '5+ yrs',
+};
+
 export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
   matches,
   candidate,
@@ -123,6 +142,7 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
   isPro,
   onToggleSave,
   onMarkPitched,
+  onAddSkill,
   onInspectMatch,
   onOpenTailorForJob,
   onOpenPrepForJob,
@@ -145,7 +165,7 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const formattedFetch = fetchedAt
-    ? new Date(fetchedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+    ? new Date(fetchedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
     : '';
 
   const filtered = useMemo(() => {
@@ -179,14 +199,79 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
   }, [matches, query, region, sourceFilter, expFilter, directEmailOnly, ycOnly, sortMode, candidate]);
 
   const visible = filtered.slice(0, visibleCount);
-  const hasFilters = Boolean(
-    query.trim() ||
-      region !== 'ALL' ||
-      sourceFilter !== 'ALL' ||
-      expFilter !== 'ALL' ||
-      directEmailOnly ||
-      ycOnly,
-  );
+
+  const clearAllFilters = () => {
+    setQuery('');
+    setRegion('ALL');
+    setSourceFilter('ALL');
+    setExpFilter('ALL');
+    setDirectEmailOnly(false);
+    setYcOnly(false);
+    setVisibleCount(50);
+  };
+
+  // Build individually removable active filter chips
+  const activeFilterChips: { id: string; label: string; onRemove: () => void }[] = [];
+  if (query.trim()) {
+    activeFilterChips.push({
+      id: 'query',
+      label: `Search: "${query.trim()}"`,
+      onRemove: () => {
+        setQuery('');
+        setVisibleCount(50);
+      },
+    });
+  }
+  if (region !== 'ALL') {
+    activeFilterChips.push({
+      id: 'region',
+      label: REGION_LABELS[region],
+      onRemove: () => {
+        setRegion('ALL');
+        setVisibleCount(50);
+      },
+    });
+  }
+  if (sourceFilter !== 'ALL') {
+    activeFilterChips.push({
+      id: 'source',
+      label: SOURCE_LABELS[sourceFilter],
+      onRemove: () => {
+        setSourceFilter('ALL');
+        setVisibleCount(50);
+      },
+    });
+  }
+  if (expFilter !== 'ALL') {
+    activeFilterChips.push({
+      id: 'exp',
+      label: `Exp: ${EXP_LABELS[expFilter]}`,
+      onRemove: () => {
+        setExpFilter('ALL');
+        setVisibleCount(50);
+      },
+    });
+  }
+  if (directEmailOnly) {
+    activeFilterChips.push({
+      id: 'email',
+      label: 'Direct email',
+      onRemove: () => {
+        setDirectEmailOnly(false);
+        setVisibleCount(50);
+      },
+    });
+  }
+  if (ycOnly) {
+    activeFilterChips.push({
+      id: 'yc',
+      label: 'YC-backed',
+      onRemove: () => {
+        setYcOnly(false);
+        setVisibleCount(50);
+      },
+    });
+  }
 
   const activeMatch = useMemo(() => {
     if (visible.length === 0) return null;
@@ -202,7 +287,7 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
     [activeMatch, candidate],
   );
 
-  // J / K keyboard navigation
+  // J / K keyboard navigation across the desktop list
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
@@ -233,45 +318,42 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-5 sm:px-8 py-8 space-y-6 animate-paper-reveal">
-      {/* Clean Page Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
+    <div className="max-w-[1200px] mx-auto px-5 sm:px-8 py-6 sm:py-8 space-y-5 animate-paper-reveal">
+      {/* Compact Spec-Sheet Page Header */}
+      <div className="flex flex-wrap items-end justify-between gap-4 pb-4 border-b border-[var(--rule-hairline)]">
         <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-            <span>
-              {matches.length} live roles · {feedStats?.atsBoardsActive ?? 30} startup boards &amp; HN
-            </span>
-            {formattedFetch && <span>· Updated {formattedFetch}</span>}
-          </div>
-          <h1 className="font-editorial text-3xl sm:text-4xl font-bold text-slate-900">
-            Find your next role
+          <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-[var(--ink-primary)]">
+            Startup jobs
           </h1>
+          <p className="font-mono-data text-xs text-[var(--ink-muted)]">
+            {matches.length.toLocaleString()} live openings · {feedStats?.atsBoardsActive ?? 160} ATS boards &amp; HN
+            {formattedFetch ? ` · Synced ${formattedFetch}` : ''}
+            {newSinceLastVisit > 0 ? ` · ${newSinceLastVisit} new` : ''}
+          </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
-          {newSinceLastVisit > 0 && (
-            <span className="px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold">
-              {newSinceLastVisit} new since last visit
-            </span>
-          )}
+        <div className="flex items-center gap-2">
           {!candidate && (
             <button
               type="button"
               onClick={onGoToCheck}
-              className="px-4 py-2 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs transition-colors"
+              className="min-h-[38px] px-3.5 py-2 rounded-md bg-[var(--cobalt)] hover:bg-[var(--cobalt-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
             >
-              <Upload className="w-3.5 h-3.5" />
-              <span>Upload CV to rank</span>
+              <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Load resume for fit scores</span>
             </button>
           )}
         </div>
       </div>
 
-      {/* Airy Search & Filter Controls */}
+      {/* Compact Filter Bar */}
       <div className="space-y-3">
-        <div className="flex flex-col lg:flex-row lg:items-center gap-3">
+        <div className="flex flex-col lg:flex-row lg:items-center gap-2.5">
           <div className="relative flex-1">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search
+              className="w-4 h-4 text-[var(--ink-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
+            />
             <input
               type="text"
               value={query}
@@ -279,22 +361,30 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                 setQuery(e.target.value);
                 setVisibleCount(50);
               }}
-              placeholder="Search companies, roles, skills, or cities…"
-              className="w-full pl-10 pr-9 py-2.5 rounded-xl bg-white border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 text-sm text-slate-900 placeholder-slate-400 outline-none transition-all"
+              placeholder="Search company, title, skill, or city…"
+              aria-label="Search startup jobs"
+              className="w-full min-h-[40px] pl-9 pr-9 py-2 rounded-md bg-[var(--bg-surface)] border border-[var(--rule-strong)] focus:border-[var(--cobalt)] text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] outline-none transition-colors"
             />
             {query && (
               <button
                 type="button"
-                onClick={() => setQuery('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
-                aria-label="Clear search"
+                onClick={() => {
+                  setQuery('');
+                  setVisibleCount(50);
+                }}
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+                aria-label="Clear search query"
               >
-                <X className="w-4 h-4" />
+                <X className="w-3.5 h-3.5" />
               </button>
             )}
           </div>
 
-          <div className="inline-flex flex-wrap items-center p-1 rounded-xl bg-slate-100/80 text-xs self-start lg:self-auto">
+          <div
+            className="inline-flex flex-wrap items-center p-0.5 rounded-md bg-[var(--bg-subtle)] border border-[var(--rule-hairline)] text-xs self-start lg:self-auto"
+            role="group"
+            aria-label="Filter by region"
+          >
             {(
               [
                 { id: 'ALL', label: 'All' },
@@ -310,10 +400,11 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                   setRegion(opt.id);
                   setVisibleCount(50);
                 }}
-                className={`px-3 py-1.5 rounded-lg font-medium transition-all ${
+                aria-pressed={region === opt.id}
+                className={`min-h-[34px] px-3 py-1 rounded text-xs transition-colors font-mono-data ${
                   region === opt.id
-                    ? 'bg-white text-slate-900 shadow-xs font-semibold'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] font-semibold'
+                    : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] font-medium'
                 }`}
               >
                 {opt.label}
@@ -322,8 +413,8 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
-          <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-[var(--ink-secondary)]">
+          <div className="flex flex-wrap items-center gap-2.5">
             <select
               value={sourceFilter}
               onChange={(e) => {
@@ -331,11 +422,17 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                 setVisibleCount(50);
               }}
               aria-label="Filter by source"
-              className="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-700 outline-none cursor-pointer"
+              className="min-h-[36px] bg-[var(--bg-surface)] border border-[var(--rule-strong)] rounded-md px-2.5 py-1.5 text-xs font-medium text-[var(--ink-primary)] outline-none cursor-pointer"
             >
-              <option value="ALL">All sources ({matches.length})</option>
-              <option value="HN">HN Direct ({feedStats?.hnCount ?? '—'})</option>
-              <option value="ATS">Startup ATS boards ({feedStats?.atsCount ?? '—'})</option>
+              <option value="ALL" className="bg-[var(--bg-surface)] text-[var(--ink-primary)]">
+                All sources ({matches.length.toLocaleString()})
+              </option>
+              <option value="HN" className="bg-[var(--bg-surface)] text-[var(--ink-primary)]">
+                HN Direct ({feedStats?.hnCount ?? '—'})
+              </option>
+              <option value="ATS" className="bg-[var(--bg-surface)] text-[var(--ink-primary)]">
+                ATS boards ({feedStats?.atsCount ?? '—'})
+              </option>
             </select>
 
             <select
@@ -345,15 +442,15 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                 setVisibleCount(50);
               }}
               aria-label="Filter by experience"
-              className="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-700 outline-none cursor-pointer"
+              className="min-h-[36px] bg-[var(--bg-surface)] border border-[var(--rule-strong)] rounded-md px-2.5 py-1.5 text-xs font-medium text-[var(--ink-primary)] outline-none cursor-pointer"
             >
-              <option value="ALL">Any experience</option>
-              <option value="EARLY">0–2 yrs</option>
-              <option value="MID">2–5 yrs</option>
-              <option value="SENIOR">5+ yrs</option>
+              <option value="ALL" className="bg-[var(--bg-surface)] text-[var(--ink-primary)]">Any experience</option>
+              <option value="EARLY" className="bg-[var(--bg-surface)] text-[var(--ink-primary)]">0–2 yrs</option>
+              <option value="MID" className="bg-[var(--bg-surface)] text-[var(--ink-primary)]">2–5 yrs</option>
+              <option value="SENIOR" className="bg-[var(--bg-surface)] text-[var(--ink-primary)]">5+ yrs</option>
             </select>
 
-            <label className="inline-flex items-center gap-1.5 cursor-pointer select-none hover:text-slate-900">
+            <label className="min-h-[36px] px-2 inline-flex items-center gap-1.5 cursor-pointer select-none hover:text-[var(--ink-primary)]">
               <input
                 type="checkbox"
                 checked={directEmailOnly}
@@ -361,12 +458,12 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                   setDirectEmailOnly(e.target.checked);
                   setVisibleCount(50);
                 }}
-                className="accent-blue-600 rounded"
+                className="accent-[var(--cobalt)] rounded"
               />
               <span>Direct email</span>
             </label>
 
-            <label className="inline-flex items-center gap-1.5 cursor-pointer select-none hover:text-slate-900">
+            <label className="min-h-[36px] px-2 inline-flex items-center gap-1.5 cursor-pointer select-none hover:text-[var(--ink-primary)]">
               <input
                 type="checkbox"
                 checked={ycOnly}
@@ -374,165 +471,207 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                   setYcOnly(e.target.checked);
                   setVisibleCount(50);
                 }}
-                className="accent-blue-600 rounded"
+                className="accent-[var(--cobalt)] rounded"
               />
               <span>YC-backed</span>
             </label>
-
-            {hasFilters && (
-              <button
-                type="button"
-                onClick={() => {
-                  setQuery('');
-                  setRegion('ALL');
-                  setSourceFilter('ALL');
-                  setExpFilter('ALL');
-                  setDirectEmailOnly(false);
-                  setYcOnly(false);
-                }}
-                className="text-blue-600 hover:text-blue-700 font-medium"
-              >
-                Reset
-              </button>
-            )}
           </div>
 
           <div className="flex items-center gap-3">
-            <span className="text-slate-400 tabular-nums">
-              {visible.length} of {filtered.length} roles
+            <span className="font-mono-data text-[var(--ink-muted)]">
+              Showing {visible.length.toLocaleString()} of {filtered.length.toLocaleString()}
             </span>
             {candidate && (
               <select
                 value={sortMode}
                 onChange={(e) => setSortMode(e.target.value as SortMode)}
                 aria-label="Sort roles"
-                className="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-700 outline-none cursor-pointer"
+                className="min-h-[36px] bg-[var(--bg-surface)] border border-[var(--rule-strong)] rounded-md px-2.5 py-1.5 text-xs font-medium text-[var(--ink-primary)] outline-none cursor-pointer"
               >
-                <option value="BEST_FIT">Sort: Best match</option>
-                <option value="NEWEST">Sort: Newest</option>
+                <option value="BEST_FIT" className="bg-[var(--bg-surface)] text-[var(--ink-primary)]">
+                  Sort: Best fit
+                </option>
+                <option value="NEWEST" className="bg-[var(--bg-surface)] text-[var(--ink-primary)]">
+                  Sort: Newest
+                </option>
               </select>
             )}
           </div>
         </div>
+
+        {/* Visible, individually removable Active Filters bar */}
+        {activeFilterChips.length > 0 && (
+          <div
+            className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[var(--rule-hairline)]"
+            aria-label="Active filters"
+          >
+            <span className="font-mono-data text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)] mr-1">
+              Active filters:
+            </span>
+            {activeFilterChips.map((chip) => (
+              <button
+                key={chip.id}
+                type="button"
+                onClick={chip.onRemove}
+                aria-label={`Remove filter ${chip.label}`}
+                className="min-h-[30px] pl-2.5 pr-2 py-1 rounded bg-[var(--cobalt-soft)] border border-[var(--cobalt-border)] text-[var(--cobalt-ink)] hover:border-[var(--cobalt)] font-mono-data text-[11px] font-medium inline-flex items-center gap-1.5 transition-colors"
+              >
+                <span>{chip.label}</span>
+                <X className="w-3 h-3 shrink-0" aria-hidden="true" />
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={clearAllFilters}
+              className="min-h-[30px] px-2.5 py-1 text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] underline underline-offset-2"
+            >
+              Clear all
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* CLEAN SPLIT-PANE JOB DESK */}
+      {/* SPLIT-PANE JOB WORKBENCH OR ZERO-RESULTS RECOVERY */}
       {filtered.length === 0 ? (
-        <div className="py-16 text-center rounded-3xl border border-slate-200/80 bg-slate-50/50 space-y-2">
-          <p className="font-editorial text-xl font-bold text-slate-900">No jobs match your filters</p>
-          <p className="text-sm text-slate-500">Try clearing a filter or broadening your search.</p>
+        <div className="card-clean py-14 px-6 text-center space-y-4">
+          <div className="space-y-1.5 max-w-md mx-auto">
+            <div className="font-mono-data text-[11px] uppercase tracking-[0.06em] text-[var(--ink-muted)]">
+              0 matching listings
+            </div>
+            <h2 className="font-editorial text-xl font-bold text-[var(--ink-primary)]">
+              No openings match these filters
+            </h2>
+            <p className="text-sm text-[var(--ink-secondary)] leading-relaxed">
+              Remove one of the active filters below or reset to browse all{' '}
+              <span className="font-mono-data font-medium text-[var(--ink-primary)]">
+                {matches.length.toLocaleString()}
+              </span>{' '}
+              live startup roles.
+            </p>
+          </div>
+
+          {activeFilterChips.length > 0 && (
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              {activeFilterChips.map((chip) => (
+                <button
+                  key={chip.id}
+                  type="button"
+                  onClick={chip.onRemove}
+                  className="min-h-[34px] px-3 py-1.5 rounded-md border border-[var(--rule-strong)] bg-[var(--bg-recessed)] hover:border-[var(--cobalt)] hover:text-[var(--cobalt-ink)] font-mono-data text-xs font-medium text-[var(--ink-primary)] inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <span>Remove {chip.label}</span>
+                  <X className="w-3 h-3" aria-hidden="true" />
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="pt-2 flex flex-wrap items-center justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={clearAllFilters}
+              className="min-h-[42px] px-4 py-2 rounded-md bg-[var(--cobalt)] hover:bg-[var(--cobalt-hover)] text-white text-xs font-semibold transition-colors"
+            >
+              Clear all filters
+            </button>
+            {!candidate && (
+              <button
+                type="button"
+                onClick={onGoToCheck}
+                className="min-h-[42px] px-4 py-2 rounded-md border border-[var(--rule-strong)] bg-[var(--bg-surface)] hover:border-[var(--ink-primary)] text-[var(--ink-primary)] text-xs font-semibold transition-colors"
+              >
+                Choose resume to rank roles
+              </button>
+            )}
+          </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 rounded-2xl border border-slate-200/90 bg-white shadow-[0_2px_8px_rgba(15,23,42,0.03)] overflow-hidden">
-          {/* LEFT LIST (5 cols) */}
-          <div className="lg:col-span-5 lg:border-r border-slate-200/80 lg:max-h-[76vh] lg:overflow-y-auto divide-y divide-slate-100">
+        <div className="card-clean grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
+          {/* LEFT COMPACT LIST (5 cols) — consistent positions for company, source, fit, title, location */}
+          <div
+            className="lg:col-span-5 lg:border-r border-[var(--rule-hairline)] lg:max-h-[76vh] lg:overflow-y-auto divide-y divide-[var(--rule-hairline)]"
+            role="list"
+            aria-label="Job listings"
+          >
             {visible.map((m) => {
-              const { job, score, tier, matchedSkills, missingSkills } = m;
+              const { job, score, tier, tierLabel } = m;
               const isSelected = activeMatch?.job.id === job.id;
               const isSaved = savedIds.has(job.id);
+              const yoeLabel = formatYoeLabel(job);
 
               return (
                 <article
                   key={job.id}
+                  role="listitem"
+                  aria-current={isSelected ? 'true' : undefined}
                   onClick={() => {
                     setSelectedJobId(job.id);
                     if (window.innerWidth < 1024) {
                       onInspectMatch(m, 'post');
                     }
                   }}
-                  className={`p-4 sm:p-5 cursor-pointer transition-colors ${
+                  className={`px-4 py-3.5 cursor-pointer transition-colors border-l-[3px] ${
                     isSelected
-                      ? 'bg-blue-50/60 border-l-[3px] border-l-blue-600'
-                      : 'hover:bg-slate-50/80 border-l-[3px] border-l-transparent'
+                      ? 'bg-[var(--cobalt-soft)] border-l-[var(--cobalt)]'
+                      : 'bg-[var(--bg-surface)] hover:bg-[var(--bg-recessed)] border-l-transparent'
                   }`}
                 >
-                  <div className="flex items-start justify-between gap-2.5">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-xs font-semibold text-slate-500 truncate">{job.company}</span>
-                        {job.ycBacked && (
-                          <span className="px-1.5 py-0.2 rounded-full bg-amber-50 text-amber-700 text-[10px] font-semibold">
-                            YC
-                          </span>
-                        )}
-                        {job.contactEmail && (
-                          <span className="px-1.5 py-0.2 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-semibold">
-                            Direct email
-                          </span>
-                        )}
-                      </div>
-                      <h3 className="text-sm font-bold text-slate-900 leading-snug mt-0.5 line-clamp-2">
-                        {job.title}
-                      </h3>
+                  {/* Row 1 (Consistent slot): Company + Source (left) | Fit (only if resume loaded) + Age (right) */}
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="font-semibold text-[var(--ink-primary)] truncate">{job.company}</span>
+                      <span className="text-[var(--rule-strong)] shrink-0" aria-hidden="true">·</span>
+                      <span className="font-mono-data text-[11px] text-[var(--ink-muted)] shrink-0">
+                        {getSourceTag(job)}
+                      </span>
                     </div>
 
-                    <div className="shrink-0 flex flex-col items-end gap-1">
+                    <div className="flex items-center gap-2 shrink-0">
                       {candidate && (
                         <span
-                          className={`px-2 py-0.5 rounded-full text-[11px] font-semibold tabular-nums ${
+                          className={`font-mono-data px-1.5 py-0.5 rounded text-[11px] font-semibold border leading-none ${
                             tier === 'strong'
-                              ? 'bg-emerald-50 text-emerald-700'
+                              ? 'bg-[var(--ok-bg)] text-[var(--ok-ink)] border-[var(--ok-border)]'
                               : tier === 'good'
-                                ? 'bg-blue-50 text-blue-700'
-                                : 'bg-slate-100 text-slate-500'
+                                ? 'bg-[var(--cobalt-soft)] text-[var(--cobalt-ink)] border-[var(--cobalt-border)]'
+                                : 'bg-[var(--bg-subtle)] text-[var(--ink-secondary)] border-[var(--rule-strong)]'
                           }`}
+                          title={`${tierLabel} (${score}%)`}
                         >
-                          {score}%
+                          {tierLabel.replace(' fit', '')} · {score}%
                         </span>
                       )}
-                      <span className="text-[11px] text-slate-400">
+                      <span className="font-mono-data text-[11px] text-[var(--ink-muted)]">
                         {formatRelativeDate(job.postedAt)}
                       </span>
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 mt-2 text-xs text-slate-500">
-                    {job.salary && (
-                      <span className="font-semibold text-slate-900">{job.salary}</span>
-                    )}
-                    {formatYoeLabel(job) && (
-                      <span className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-medium">
-                        {formatYoeLabel(job)}
-                      </span>
-                    )}
-                    {job.location && (
-                      <span className="inline-flex items-center gap-1 truncate max-w-[220px]">
-                        <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
-                        <span className="truncate">{job.location}</span>
-                      </span>
-                    )}
-                  </div>
+                  {/* Row 2 (Consistent slot): Title */}
+                  <h3
+                    className={`text-[14.5px] leading-snug mt-1 line-clamp-2 text-[var(--ink-primary)] ${
+                      isSelected ? 'font-bold' : 'font-semibold'
+                    }`}
+                  >
+                    {job.title}
+                  </h3>
 
-                  <div className="flex items-center justify-between gap-2 mt-3">
-                    <div className="flex flex-wrap items-center gap-1 min-w-0">
-                      {candidate ? (
-                        <>
-                          {matchedSkills.slice(0, 3).map((sk) => (
-                            <span
-                              key={sk}
-                              className="px-2 py-0.5 rounded-md text-[11px] bg-emerald-50 text-emerald-700 font-medium"
-                            >
-                              {sk}
-                            </span>
-                          ))}
-                          {missingSkills.slice(0, 2).map((sk) => (
-                            <span
-                              key={sk}
-                              className="px-2 py-0.5 rounded-md text-[11px] text-slate-400 bg-slate-100/80"
-                            >
-                              {sk}
-                            </span>
-                          ))}
-                        </>
-                      ) : (
-                        m.jobSkills.slice(0, 4).map((sk) => (
-                          <span
-                            key={sk}
-                            className="px-2 py-0.5 rounded-md text-[11px] bg-slate-100 text-slate-600"
-                          >
-                            {sk}
-                          </span>
-                        ))
+                  {/* Row 3 (Consistent slot): Location + Salary/YOE (left) | Save button (right) */}
+                  <div className="flex items-center justify-between gap-2 mt-2">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--ink-secondary)] min-w-0">
+                      <span className="inline-flex items-center gap-1 truncate max-w-[200px]">
+                        <MapPin className="w-3 h-3 text-[var(--ink-muted)] shrink-0" aria-hidden="true" />
+                        <span className="truncate">{job.location || (job.remote ? 'Remote' : 'Location unlisted')}</span>
+                      </span>
+                      {job.salary && (
+                        <span className="font-mono-data font-medium text-[var(--ink-primary)] shrink-0">
+                          {job.salary}
+                        </span>
+                      )}
+                      {yoeLabel && (
+                        <span className="font-mono-data text-[11px] text-[var(--ink-muted)] shrink-0">
+                          {yoeLabel}
+                        </span>
                       )}
                     </div>
 
@@ -542,12 +681,15 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                         e.stopPropagation();
                         onToggleSave(job.id);
                       }}
-                      className={`p-1 rounded-lg shrink-0 transition-colors ${
-                        isSaved ? 'text-blue-600' : 'text-slate-300 hover:text-slate-600'
+                      className={`w-8 h-8 rounded flex items-center justify-center shrink-0 transition-colors ${
+                        isSaved
+                          ? 'text-[var(--cobalt-ink)] bg-[var(--cobalt-soft)]'
+                          : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]'
                       }`}
-                      aria-label={isSaved ? 'Remove from saved' : 'Save job'}
+                      aria-label={isSaved ? `Remove ${job.company} from saved` : `Save ${job.company}`}
+                      aria-pressed={isSaved}
                     >
-                      <Bookmark className={`w-4 h-4 ${isSaved ? 'fill-current' : ''}`} />
+                      <Bookmark className={`w-3.5 h-3.5 ${isSaved ? 'fill-current' : ''}`} />
                     </button>
                   </div>
                 </article>
@@ -555,13 +697,13 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
             })}
 
             {visibleCount < filtered.length && (
-              <div className="p-4 text-center">
+              <div className="p-3.5 bg-[var(--bg-recessed)]">
                 <button
                   type="button"
                   onClick={() => setVisibleCount((n) => n + 50)}
-                  className="w-full py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors"
+                  className="w-full min-h-[40px] py-2 rounded-md border border-[var(--rule-strong)] bg-[var(--bg-surface)] hover:border-[var(--ink-primary)] font-mono-data text-xs font-semibold text-[var(--ink-primary)] transition-colors"
                 >
-                  Show 50 more ({filtered.length - visibleCount} remaining)
+                  Load 50 more ({(filtered.length - visibleCount).toLocaleString()} remaining)
                 </button>
               </div>
             )}
@@ -569,161 +711,147 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
 
           {/* RIGHT DETAIL PANEL (7 cols, Desktop) */}
           {activeMatch && (
-            <aside className="hidden lg:flex lg:col-span-7 flex-col bg-white lg:max-h-[76vh] overflow-y-auto">
-              <div className="p-6 sm:p-7 border-b border-slate-100 space-y-4">
-                <div className="flex items-start justify-between gap-4">
-                  <div className="space-y-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                      <span className="font-semibold text-slate-900">{activeMatch.job.company}</span>
-                      <span>·</span>
-                      <span>{getSourceTag(activeMatch.job)}</span>
-                      {activeMatch.job.ycBacked && (
-                        <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[11px] font-semibold">
+            <aside
+              aria-label={`${activeMatch.job.company} — ${activeMatch.job.title}`}
+              className="hidden lg:flex lg:col-span-7 flex-col bg-[var(--bg-surface)] lg:max-h-[76vh] overflow-y-auto"
+            >
+              {/* Header + Priority Apply & Save Bar */}
+              <div className="p-6 border-b border-[var(--rule-hairline)] space-y-4">
+                <div className="space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--ink-muted)]">
+                    <span className="font-semibold text-[var(--ink-primary)]">{activeMatch.job.company}</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono-data text-[11px]">{getSourceTag(activeMatch.job)}</span>
+                    {activeMatch.job.ycBacked && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono-data text-[11px] font-medium text-[var(--ink-secondary)]">
                           YC-backed
                         </span>
-                      )}
-                    </div>
-                    <h2 className="font-editorial text-2xl font-bold text-slate-900 leading-snug">
-                      {activeMatch.job.title}
-                    </h2>
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 pt-1">
-                      {activeMatch.job.location && (
-                        <span className="inline-flex items-center gap-1">
-                          <MapPin className="w-3.5 h-3.5 text-slate-400" />
-                          {activeMatch.job.location}
-                        </span>
-                      )}
-                      {activeMatch.job.salary && (
-                        <span className="font-semibold text-slate-900">{activeMatch.job.salary}</span>
-                      )}
-                      {formatYoeLabel(activeMatch.job) && (
-                        <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-medium">
-                          {formatYoeLabel(activeMatch.job)} exp
-                        </span>
-                      )}
-                      <span className="inline-flex items-center gap-1 text-slate-400">
-                        <Calendar className="w-3.5 h-3.5" />
-                        Posted {formatFullDate(activeMatch.job.postedAt)}
-                      </span>
-                    </div>
+                      </>
+                    )}
+                    <span aria-hidden="true">·</span>
+                    <span className="inline-flex items-center gap-1 font-mono-data text-[11px]">
+                      <Calendar className="w-3 h-3" aria-hidden="true" />
+                      {formatFullDate(activeMatch.job.postedAt)}
+                    </span>
                   </div>
 
-                  {candidate && (
-                    <div
-                      className={`shrink-0 px-3.5 py-2 rounded-2xl text-center ${
-                        activeMatch.tier === 'strong'
-                          ? 'bg-emerald-50 text-emerald-700'
-                          : activeMatch.tier === 'good'
-                            ? 'bg-blue-50 text-blue-700'
-                            : 'bg-slate-100 text-slate-600'
-                      }`}
-                    >
-                      <div className="text-xl font-bold leading-none tabular-nums">
-                        {activeMatch.score}%
-                      </div>
-                      <div className="text-[11px] font-medium mt-0.5">{activeMatch.tierLabel}</div>
-                    </div>
-                  )}
+                  <h2 className="font-editorial text-2xl font-bold text-[var(--ink-primary)] leading-snug">
+                    {activeMatch.job.title}
+                  </h2>
+
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--ink-secondary)] pt-0.5">
+                    {activeMatch.job.location && (
+                      <span className="inline-flex items-center gap-1">
+                        <MapPin className="w-3.5 h-3.5 text-[var(--ink-muted)]" aria-hidden="true" />
+                        {activeMatch.job.location}
+                      </span>
+                    )}
+                    {activeMatch.job.salary && (
+                      <span className="font-mono-data font-semibold text-[var(--ink-primary)]">
+                        {activeMatch.job.salary}
+                      </span>
+                    )}
+                    {formatYoeLabel(activeMatch.job) && (
+                      <span className="font-mono-data text-[var(--ink-secondary)]">
+                        {formatYoeLabel(activeMatch.job)} experience
+                      </span>
+                    )}
+                  </div>
                 </div>
 
-                {/* Clean Action Row */}
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  {activeMatch.job.link && (
+                {/* Primary Actions: Apply & Save take clear priority */}
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                  <div className="flex flex-wrap items-center gap-2.5">
                     <a
-                      href={activeMatch.job.link}
+                      href={activeMatch.job.link || activeMatch.job.sourceUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="px-4 py-2 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs transition-colors"
+                      className="min-h-[42px] px-5 py-2 rounded-md bg-[var(--cobalt)] hover:bg-[var(--cobalt-hover)] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors"
                     >
-                      <span>Apply now</span>
-                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>{activeMatch.job.link ? 'Apply' : 'View posting'}</span>
+                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
                     </a>
-                  )}
 
-                  <button
-                    type="button"
-                    onClick={() => onOpenTailorForJob(activeMatch.job.id)}
-                    className="px-3.5 py-2 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
-                  >
-                    <SlidersHorizontal className="w-3.5 h-3.5 text-blue-600" />
-                    <span>Tailor CV</span>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => onToggleSave(activeMatch.job.id)}
+                      aria-pressed={savedIds.has(activeMatch.job.id)}
+                      className={`min-h-[42px] px-4 py-2 rounded-md border text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                        savedIds.has(activeMatch.job.id)
+                          ? 'bg-[var(--cobalt-soft)] border-[var(--cobalt)] text-[var(--cobalt-ink)]'
+                          : 'bg-[var(--bg-surface)] border-[var(--rule-strong)] text-[var(--ink-primary)] hover:border-[var(--ink-primary)]'
+                      }`}
+                    >
+                      <Bookmark
+                        className={`w-3.5 h-3.5 ${savedIds.has(activeMatch.job.id) ? 'fill-current' : ''}`}
+                        aria-hidden="true"
+                      />
+                      <span>{savedIds.has(activeMatch.job.id) ? 'Saved' : 'Save'}</span>
+                    </button>
+                  </div>
 
-                  <button
-                    type="button"
-                    onClick={() => onOpenPrepForJob(activeMatch.job.id)}
-                    className="px-3.5 py-2 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
-                  >
-                    <BookOpen className="w-3.5 h-3.5 text-blue-600" />
-                    <span>Interview Prep</span>
-                  </button>
+                  {/* Subordinate workflow links */}
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => onOpenTailorForJob(activeMatch.job.id)}
+                      className="min-h-[36px] px-2.5 py-1.5 rounded-md border border-[var(--rule-hairline)] bg-[var(--bg-recessed)] hover:bg-[var(--bg-surface)] hover:border-[var(--rule-strong)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] font-medium inline-flex items-center gap-1.5 transition-colors"
+                    >
+                      <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--cobalt-ink)]" aria-hidden="true" />
+                      <span>Tailor CV</span>
+                    </button>
 
-                  <button
-                    type="button"
-                    onClick={() => onToggleSave(activeMatch.job.id)}
-                    className={`px-3.5 py-2 rounded-full border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
-                      savedIds.has(activeMatch.job.id)
-                        ? 'bg-blue-50 border-blue-200 text-blue-700'
-                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    <Bookmark
-                      className={`w-3.5 h-3.5 ${savedIds.has(activeMatch.job.id) ? 'fill-current' : ''}`}
-                    />
-                    <span>{savedIds.has(activeMatch.job.id) ? 'Saved' : 'Save'}</span>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => onOpenPrepForJob(activeMatch.job.id)}
+                      className="min-h-[36px] px-2.5 py-1.5 rounded-md border border-[var(--rule-hairline)] bg-[var(--bg-recessed)] hover:bg-[var(--bg-surface)] hover:border-[var(--rule-strong)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] font-medium inline-flex items-center gap-1.5 transition-colors"
+                    >
+                      <BookOpen className="w-3.5 h-3.5 text-[var(--cobalt-ink)]" aria-hidden="true" />
+                      <span>Prep</span>
+                    </button>
 
-                  <a
-                    href={activeMatch.job.sourceUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="ml-auto text-xs text-slate-400 hover:text-slate-700 inline-flex items-center gap-1"
-                  >
-                    <span>Source</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
+                    <a
+                      href={activeMatch.job.sourceUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="min-h-[36px] px-2 py-1.5 text-[var(--ink-muted)] hover:text-[var(--ink-primary)] inline-flex items-center gap-1 transition-colors"
+                    >
+                      <span>Source</span>
+                      <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                    </a>
+                  </div>
                 </div>
               </div>
 
-              {/* Match Summary & Direct Email */}
+              {/* Signature Match Breakdown (strictly when a resume is loaded) + Direct Email */}
               {(candidate || activeMatch.job.contactEmail) && (
-                <div className="px-6 sm:px-7 py-4 border-b border-slate-100 bg-slate-50/60 space-y-3">
+                <div className="px-6 py-4 border-b border-[var(--rule-hairline)] space-y-3">
                   {candidate && (
                     <div className="space-y-2">
-                      <p className="text-xs font-medium text-slate-700">{activeMatch.reasonLine}</p>
-                      <div className="flex flex-wrap gap-1.5">
-                        {activeMatch.matchedSkills.map((sk) => (
-                          <span
-                            key={sk}
-                            className="px-2.5 py-0.5 rounded-full text-xs bg-emerald-50 text-emerald-700 font-medium"
-                          >
-                            ✓ {sk}
-                          </span>
-                        ))}
-                        {activeMatch.missingSkills.map((sk) => (
-                          <span
-                            key={sk}
-                            className="px-2.5 py-0.5 rounded-full text-xs text-slate-500 bg-white border border-dashed border-slate-300"
-                          >
-                            Missing: {sk}
-                          </span>
-                        ))}
-                      </div>
+                      <p className="text-xs text-[var(--ink-secondary)]">{activeMatch.reasonLine}</p>
+                      <MatchBreakdown
+                        match={activeMatch}
+                        variant="detail"
+                        onAddSkill={onAddSkill}
+                      />
                     </div>
                   )}
 
                   {activeMatch.job.contactEmail && (
-                    <div className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-white border border-slate-200/80 text-xs">
+                    <div className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-md bg-[var(--bg-recessed)] border border-[var(--rule-hairline)] text-xs">
                       <div className="flex items-center gap-2 min-w-0">
-                        <Mail className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                        <span className="font-mono-data font-medium text-slate-900 truncate">
+                        <Mail className="w-3.5 h-3.5 text-[var(--ok-ink)] shrink-0" aria-hidden="true" />
+                        <span className="text-[var(--ink-muted)] shrink-0">Public email:</span>
+                        <span className="font-mono-data font-medium text-[var(--ink-primary)] truncate">
                           {activeMatch.job.contactEmail}
                         </span>
                       </div>
                       <button
                         type="button"
                         onClick={() => handleCopyText(activeMatch.job.contactEmail, `em-${activeMatch.job.id}`)}
-                        className="text-xs font-semibold text-blue-600 hover:text-blue-700 shrink-0"
+                        className="text-xs font-semibold text-[var(--cobalt-ink)] hover:underline shrink-0"
                       >
                         {copiedId === `em-${activeMatch.job.id}` ? 'Copied' : 'Copy'}
                       </button>
@@ -733,82 +861,99 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
               )}
 
               {/* Sub-tabs */}
-              <div className="px-6 sm:px-7 pt-3 border-b border-slate-100 flex items-center gap-6">
+              <div className="px-6 pt-3 border-b border-[var(--rule-hairline)] flex items-center gap-6">
                 <button
                   type="button"
                   onClick={() => setPaneTab('dossier')}
                   className={`pb-3 text-xs font-semibold inline-flex items-center gap-1.5 border-b-2 transition-colors ${
                     paneTab === 'dossier'
-                      ? 'border-blue-600 text-blue-600'
-                      : 'border-transparent text-slate-500 hover:text-slate-900'
+                      ? 'border-[var(--cobalt)] text-[var(--ink-primary)]'
+                      : 'border-transparent text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
                   }`}
                 >
-                  <FileText className="w-3.5 h-3.5" />
-                  <span>Job description</span>
+                  <FileText className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Listing details</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setPaneTab('sequence')}
                   className={`pb-3 text-xs font-semibold inline-flex items-center gap-1.5 border-b-2 transition-colors ${
                     paneTab === 'sequence'
-                      ? 'border-blue-600 text-blue-600'
-                      : 'border-transparent text-slate-500 hover:text-slate-900'
+                      ? 'border-[var(--cobalt)] text-[var(--ink-primary)]'
+                      : 'border-transparent text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
                   }`}
                 >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>Outreach pitch</span>
+                  <Send className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Direct note</span>
                 </button>
               </div>
 
               {/* Detail Body */}
-              <div className="p-6 sm:p-7 space-y-4">
+              <div className="p-6 space-y-4">
                 {paneTab === 'dossier' ? (
-                  renderTextWithLinks(activeMatch.job.text)
+                  <>
+                    {!candidate && activeMatch.jobSkills.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5 pb-3 border-b border-[var(--rule-hairline)]">
+                        <span className="font-mono-data text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-muted)] mr-1">
+                          Listed stack:
+                        </span>
+                        {activeMatch.jobSkills.map((sk) => (
+                          <span
+                            key={sk}
+                            className="font-mono-data px-2 py-0.5 rounded bg-[var(--bg-recessed)] border border-[var(--rule-hairline)] text-[11px] text-[var(--ink-primary)]"
+                          >
+                            {sk}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    {renderTextWithLinks(activeMatch.job.text)}
+                  </>
                 ) : (
                   <div className="space-y-4">
-                    <div className="inline-flex p-1 rounded-xl bg-slate-100 text-xs">
+                    <div className="inline-flex p-0.5 rounded-md bg-[var(--bg-subtle)] border border-[var(--rule-hairline)] text-xs">
                       {outreachTouches.map((t, idx) => (
                         <button
                           key={t.day}
                           type="button"
                           onClick={() => setActiveTouchIdx(idx)}
-                          className={`px-3 py-1.5 rounded-lg font-medium transition-all ${
+                          className={`px-3 py-1.5 rounded font-mono-data text-[11px] transition-colors ${
                             activeTouchIdx === idx
-                              ? 'bg-white text-slate-900 shadow-xs font-semibold'
-                              : 'text-slate-500 hover:text-slate-900'
+                              ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] font-semibold'
+                              : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] font-medium'
                           }`}
                         >
-                          Day {t.day} · {idx === 0 ? 'Initial pitch' : idx === 1 ? 'Follow-up' : 'Final bump'}
+                          Day {t.day} · {idx === 0 ? 'Initial' : idx === 1 ? 'Follow-up' : 'Final'}
                         </button>
                       ))}
                     </div>
 
                     {activeTouchIdx > 0 && !isPro ? (
-                      <div className="p-5 rounded-2xl bg-blue-50/70 border border-blue-100 space-y-3">
-                        <div className="text-xs font-semibold text-blue-700">JobPilot Pro</div>
-                        <p className="text-xs text-slate-600 leading-relaxed">
-                          Most startup replies happen on Day 4 or Day 9. Unlock Pro to generate short, non-pushy
-                          follow-ups tailored to this opening.
+                      <div className="p-5 rounded-md bg-[var(--bg-recessed)] border border-[var(--rule-hairline)] space-y-3">
+                        <div className="text-xs font-semibold text-[var(--ink-primary)]">Follow-up drafts (Pro)</div>
+                        <p className="text-xs text-[var(--ink-secondary)] leading-relaxed">
+                          Unlock Day-4 and Day-9 short follow-up notes tailored to this role with a
+                          non-renewing Job Hunt Pass or free Pro Preview.
                         </p>
                         <button
                           type="button"
                           onClick={onOpenPricing}
-                          className="px-4 py-2 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors"
+                          className="min-h-[38px] px-4 py-2 rounded-md bg-[var(--cobalt)] hover:bg-[var(--cobalt-hover)] text-white text-xs font-semibold transition-colors"
                         >
-                          Try Pro preview
+                          View passes &amp; preview
                         </button>
                       </div>
                     ) : (
                       outreachTouches[activeTouchIdx] && (
                         <div className="space-y-3">
-                          <div className="px-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs">
-                            <span className="text-slate-400 mr-2">Subject:</span>
-                            <span className="text-slate-900 font-semibold">
+                          <div className="px-3.5 py-2.5 rounded-md bg-[var(--bg-recessed)] border border-[var(--rule-hairline)] text-xs">
+                            <span className="text-[var(--ink-muted)] mr-2">Subject:</span>
+                            <span className="text-[var(--ink-primary)] font-semibold">
                               {outreachTouches[activeTouchIdx].subject}
                             </span>
                           </div>
 
-                          <pre className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 text-sm font-sans leading-relaxed text-slate-800 whitespace-pre-wrap">
+                          <pre className="p-4 rounded-md bg-[var(--bg-recessed)] border border-[var(--rule-hairline)] text-sm font-sans leading-relaxed text-[var(--ink-primary)] whitespace-pre-wrap">
                             {outreachTouches[activeTouchIdx].body}
                           </pre>
 
@@ -822,17 +967,17 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                                   activeMatch.job.id,
                                 )
                               }
-                              className="px-4 py-2 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                              className="min-h-[38px] px-4 py-2 rounded-md bg-[var(--cobalt)] hover:bg-[var(--cobalt-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                             >
                               {copiedId === `seq-${activeMatch.job.id}-${activeTouchIdx}` ? (
-                                <Check className="w-3.5 h-3.5" />
+                                <Check className="w-3.5 h-3.5" aria-hidden="true" />
                               ) : (
-                                <Copy className="w-3.5 h-3.5" />
+                                <Copy className="w-3.5 h-3.5" aria-hidden="true" />
                               )}
                               <span>
                                 {copiedId === `seq-${activeMatch.job.id}-${activeTouchIdx}`
                                   ? 'Copied'
-                                  : `Copy Day-${outreachTouches[activeTouchIdx].day} email`}
+                                  : `Copy Day-${outreachTouches[activeTouchIdx].day} note`}
                               </span>
                             </button>
 
@@ -840,9 +985,9 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                               <a
                                 href={`mailto:${encodeURIComponent(activeMatch.job.contactEmail)}?subject=${encodeURIComponent(outreachTouches[activeTouchIdx].subject)}&body=${encodeURIComponent(outreachTouches[activeTouchIdx].body)}`}
                                 onClick={() => onMarkPitched(activeMatch.job.id)}
-                                className="px-4 py-2 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                                className="min-h-[38px] px-4 py-2 rounded-md border border-[var(--rule-strong)] bg-[var(--bg-surface)] hover:border-[var(--ink-primary)] text-[var(--ink-primary)] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                               >
-                                <Mail className="w-3.5 h-3.5 text-slate-400" />
+                                <Mail className="w-3.5 h-3.5 text-[var(--ink-muted)]" aria-hidden="true" />
                                 <span>Open in Mail</span>
                               </a>
                             )}
@@ -858,14 +1003,12 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
         </div>
       )}
 
-      {/* Daily Match Digest */}
-      <div className="pt-2">
-        <DigestCard
-          candidate={candidate}
-          topMatches={filtered.slice(0, 5)}
-          onSubscribe={onSubscribeDigest}
-        />
-      </div>
+      {/* Quiet Match Digest */}
+      <DigestCard
+        candidate={candidate}
+        topMatches={filtered.slice(0, 5)}
+        onSubscribe={onSubscribeDigest}
+      />
     </div>
   );
 };

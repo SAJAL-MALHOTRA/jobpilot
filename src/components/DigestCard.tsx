@@ -235,16 +235,16 @@ export const DigestCard: React.FC<DigestCardProps> = ({
   return (
     <section
       aria-label="Honest Match Digest"
-      className="rounded-2xl bg-white border border-slate-200/80 shadow-sm p-5 sm:p-6 space-y-5"
+      className="card-clean p-5 sm:p-6 space-y-4"
     >
       {/* Header Row */}
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="space-y-2">
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-medium">
-            <Bell className="w-3.5 h-3.5" />
-            <span>Honest match digest</span>
+        <div className="space-y-1">
+          <div className="inline-flex items-center gap-1.5 font-mono-data text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--cobalt-ink)]">
+            <Bell className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Match digest</span>
           </div>
-          <h3 className="text-lg sm:text-xl font-semibold tracking-tight text-slate-900 leading-snug">
+          <h3 className="font-editorial text-base sm:text-lg font-bold text-[var(--ink-primary)] leading-snug">
             Only emailed when at least 1 Strong Fit role goes live. Never filler.
           </h3>
         </div>
@@ -252,29 +252,33 @@ export const DigestCard: React.FC<DigestCardProps> = ({
         <button
           type="button"
           onClick={() => setShowPreview((v) => !v)}
-          className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 text-xs font-medium text-slate-700 inline-flex items-center gap-1.5 transition-colors shrink-0"
+          className="min-h-[36px] px-3 py-1.5 rounded-md border border-[var(--rule-hairline)] bg-[var(--bg-recessed)] hover:bg-[var(--bg-surface)] hover:border-[var(--rule-strong)] text-xs font-medium text-[var(--ink-primary)] inline-flex items-center gap-1.5 transition-colors shrink-0"
         >
-          <Mail className="w-3.5 h-3.5 text-slate-400" />
-          <span>{showPreview ? 'Hide email preview' : 'Preview today’s plain-text email'}</span>
-          {showPreview ? <ChevronUp className="w-3.5 h-3.5 text-slate-400" /> : <ChevronDown className="w-3.5 h-3.5 text-slate-400" />}
+          <Mail className="w-3.5 h-3.5 text-[var(--ink-muted)]" aria-hidden="true" />
+          <span>{showPreview ? 'Hide preview' : 'Preview plain-text email'}</span>
+          {showPreview ? (
+            <ChevronUp className="w-3.5 h-3.5 text-[var(--ink-muted)]" />
+          ) : (
+            <ChevronDown className="w-3.5 h-3.5 text-[var(--ink-muted)]" />
+          )}
         </button>
       </div>
 
       {/* Subscribed Summary OR Form */}
       {savedSub && !isEditing ? (
-        <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200/70 flex flex-wrap items-center justify-between gap-3">
+        <div className="p-4 rounded-md bg-[var(--ok-bg)] border border-[var(--ok-border)] flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-1 text-xs">
-            <div className="inline-flex items-center gap-1.5 font-semibold text-emerald-700">
-              <Check className="w-3.5 h-3.5" />
+            <div className="inline-flex items-center gap-1.5 font-semibold text-[var(--ok-ink)]">
+              <Check className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Digest active for {savedSub.email}</span>
             </div>
-            <p className="text-slate-600">
+            <p className="text-[var(--ink-secondary)]">
               Region:{' '}
-              <strong className="font-medium text-slate-900">
+              <strong className="font-medium text-[var(--ink-primary)]">
                 {REGION_OPTIONS.find((r) => r.value === savedSub.region)?.label}
               </strong>{' '}
               · Cadence:{' '}
-              <strong className="font-medium text-slate-900">
+              <strong className="font-medium text-[var(--ink-primary)]">
                 {FREQUENCY_OPTIONS.find((f) => f.value === savedSub.frequency)?.label}
               </strong>
               {statusNote ? ` · ${statusNote}` : ''}
@@ -285,21 +289,21 @@ export const DigestCard: React.FC<DigestCardProps> = ({
             <button
               type="button"
               onClick={() => setIsEditing(true)}
-              className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium transition-colors"
+              className="min-h-[34px] px-3 py-1.5 rounded-md border border-[var(--rule-strong)] bg-[var(--bg-surface)] hover:border-[var(--ink-primary)] text-[var(--ink-primary)] font-medium transition-colors"
             >
               Edit
             </button>
             <button
               type="button"
               onClick={handleUnsubscribe}
-              className="px-3 py-1.5 rounded-xl text-slate-500 hover:text-amber-700 hover:bg-amber-50 font-medium transition-colors"
+              className="min-h-[34px] px-3 py-1.5 rounded-md text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] font-medium transition-colors"
             >
               Pause
             </button>
           </div>
         </div>
       ) : (
-        <form onSubmit={handleSubmit} className="space-y-3.5">
+        <form onSubmit={handleSubmit} className="space-y-3">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
             {/* Email */}
             <div className="md:col-span-5">
@@ -316,7 +320,7 @@ export const DigestCard: React.FC<DigestCardProps> = ({
                   if (errorMsg) setErrorMsg(null);
                 }}
                 placeholder="you@domain.com"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 bg-white text-sm text-slate-900 placeholder:text-slate-400 outline-none transition-all"
+                className="w-full min-h-[40px] px-3 py-2 rounded-md border border-[var(--rule-strong)] focus:border-[var(--cobalt)] bg-[var(--bg-surface)] text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] outline-none transition-colors"
                 required
               />
             </div>
@@ -330,10 +334,14 @@ export const DigestCard: React.FC<DigestCardProps> = ({
                 id="digest-region"
                 value={region}
                 onChange={(e) => setRegion(e.target.value as DigestSubscription['region'])}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 bg-white text-sm text-slate-900 outline-none transition-all"
+                className="w-full min-h-[40px] px-3 py-2 rounded-md border border-[var(--rule-strong)] focus:border-[var(--cobalt)] bg-[var(--bg-surface)] text-sm text-[var(--ink-primary)] outline-none transition-colors"
               >
                 {REGION_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
+                  <option
+                    key={opt.value}
+                    value={opt.value}
+                    className="bg-[var(--bg-surface)] text-[var(--ink-primary)]"
+                  >
                     {opt.label}
                   </option>
                 ))}
@@ -349,10 +357,14 @@ export const DigestCard: React.FC<DigestCardProps> = ({
                 id="digest-frequency"
                 value={frequency}
                 onChange={(e) => setFrequency(e.target.value as DigestSubscription['frequency'])}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 bg-white text-sm text-slate-900 outline-none transition-all"
+                className="w-full min-h-[40px] px-3 py-2 rounded-md border border-[var(--rule-strong)] focus:border-[var(--cobalt)] bg-[var(--bg-surface)] text-sm text-[var(--ink-primary)] outline-none transition-colors"
               >
                 {FREQUENCY_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
+                  <option
+                    key={opt.value}
+                    value={opt.value}
+                    className="bg-[var(--bg-surface)] text-[var(--ink-primary)]"
+                  >
                     {opt.label}
                   </option>
                 ))}
@@ -364,7 +376,7 @@ export const DigestCard: React.FC<DigestCardProps> = ({
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full px-4 py-2.5 rounded-xl bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 text-sm font-semibold shadow-sm transition-colors"
+                className="w-full min-h-[40px] px-4 py-2 rounded-md bg-[var(--cobalt)] text-white hover:bg-[var(--cobalt-hover)] disabled:opacity-50 text-xs sm:text-sm font-semibold transition-colors"
               >
                 {submitting ? 'Saving…' : 'Enable alerts'}
               </button>
@@ -372,14 +384,14 @@ export const DigestCard: React.FC<DigestCardProps> = ({
           </div>
 
           {errorMsg && (
-            <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200/70 rounded-xl px-3.5 py-2 font-medium">
+            <p className="text-xs text-[var(--warn-ink)] bg-[var(--warn-bg)] border border-[var(--warn-border)] rounded-md px-3.5 py-2 font-medium">
               {errorMsg}
             </p>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--ink-muted)]">
             <span className="inline-flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+              <ShieldCheck className="w-3.5 h-3.5 text-[var(--ok-ink)] shrink-0" aria-hidden="true" />
               <span>
                 Plain-text only · zero recruiter spam
                 {trackedSkills.length > 0
@@ -395,12 +407,12 @@ export const DigestCard: React.FC<DigestCardProps> = ({
 
       {/* Toggleable Plain-Text Email Preview */}
       {showPreview && (
-        <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 overflow-hidden animate-paper-reveal">
-          <div className="px-4 py-2.5 bg-slate-100/80 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-slate-500">
+        <div className="rounded-md border border-[var(--rule-hairline)] bg-[var(--bg-recessed)] overflow-hidden animate-paper-reveal">
+          <div className="px-4 py-2 border-b border-[var(--rule-hairline)] flex flex-wrap items-center justify-between gap-2 font-mono-data text-[11px] font-medium text-[var(--ink-muted)]">
             <span>Plain-text email preview · Top {Math.min(3, topMatches.length)} matches</span>
-            <span className="text-slate-400">No HTML tracking pixels</span>
+            <span>No HTML tracking pixels</span>
           </div>
-          <pre className="p-4 sm:p-5 text-xs font-mono-data text-slate-700 bg-white leading-relaxed overflow-x-auto whitespace-pre-wrap">
+          <pre className="p-4 text-xs font-mono-data text-[var(--ink-primary)] bg-[var(--bg-surface)] leading-relaxed overflow-x-auto whitespace-pre-wrap">
             {previewText}
           </pre>
         </div>

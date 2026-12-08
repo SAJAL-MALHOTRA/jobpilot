@@ -12,7 +12,7 @@ import { generateRealityCheck } from './lib/realityCheck';
 import { extractSkillsFromText } from './lib/resumeDetector';
 import { captureReferralParam, trackEvent } from './lib/analytics';
 import { subscribeToDigest, submitStartupClaim } from './lib/platformClient';
-import { EASE_EXPO, SPRING_SNAPPY } from './lib/motionTokens';
+import { EASE_EXPO } from './lib/motionTokens';
 import { RealityCheckView } from './components/RealityCheckView';
 import { LiveFeedView } from './components/LiveFeedView';
 import { SavedJobsView } from './components/SavedJobsView';
@@ -29,6 +29,10 @@ import {
   Building2,
   Menu,
   X,
+  RefreshCw,
+  AlertCircle,
+  Sun,
+  Moon,
 } from 'lucide-react';
 
 // Code-split Pro studios & secondary screens for snappy initial paint
@@ -55,6 +59,7 @@ const LS_RESUME = 'jobpilot_v3_resume';
 const LS_SAVED = 'jobpilot_v3_saved';
 const LS_LAST_VISIT = 'jobpilot_v3_last_visit';
 const LS_PRO_PREVIEW = 'jobpilot_v3_pro_preview';
+const LS_THEME = 'jobpilot_v3_theme';
 
 function readJson<T>(key: string, fallback: T): T {
   try {
@@ -70,6 +75,7 @@ export function App() {
   const [screen, setScreen] = useState<ActiveScreen>('CHECK');
   const [feed, setFeed] = useState<JobsFeedPayload | null>(null);
   const [feedError, setFeedError] = useState<string | null>(null);
+  const [feedAttempt, setFeedAttempt] = useState(0);
 
   const [candidate, setCandidate] = useState<CandidateResume | null>(() =>
     readJson<CandidateResume | null>(LS_RESUME, null),
@@ -78,6 +84,17 @@ export function App() {
     readJson<SavedJobEntry[]>(LS_SAVED, []),
   );
   const [isPro, setIsPro] = useState<boolean>(() => readJson<boolean>(LS_PRO_PREVIEW, false));
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    try {
+      const saved = localStorage.getItem(LS_THEME);
+      if (saved === 'dark' || saved === 'light') return saved;
+    } catch {
+      // ignore
+    }
+    return typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
+      ? 'dark'
+      : 'light';
+  });
 
   const [previousVisitIso] = useState<string | null>(() => localStorage.getItem(LS_LAST_VISIT));
 
@@ -87,20 +104,23 @@ export function App() {
   const [isPricingOpen, setIsPricingOpen] = useState(false);
   const [isToolsOpen, setIsToolsOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const [isScrolled, setIsScrolled] = useState(false);
   const [feedPresetQuery, setFeedPresetQuery] = useState<{ q: string; nonce: number }>({ q: '', nonce: 0 });
   const toolsRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    captureReferralParam();
-  }, []);
+    const isDark = theme === 'dark';
+    document.documentElement.classList.toggle('dark', isDark);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', isDark ? '#0B0D11' : '#F8F7F4');
+    try {
+      localStorage.setItem(LS_THEME, theme);
+    } catch {
+      // ignore
+    }
+  }, [theme]);
 
-  // Scroll-reactive subtle header elevation
   useEffect(() => {
-    const onScroll = () => setIsScrolled(window.scrollY > 12);
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
+    captureReferralParam();
   }, []);
 
   // Close mobile drawer on Esc / desktop resize & lock body scroll while open
@@ -142,7 +162,7 @@ export function App() {
     };
   }, [isToolsOpen]);
 
-  // Fetch real multi-source startup jobs JSON
+  // Fetch real multi-source startup jobs JSON (supports manual retry via feedAttempt)
   useEffect(() => {
     let cancelled = false;
     fetch('./jobs.json')
@@ -151,15 +171,26 @@ export function App() {
         return res.json() as Promise<JobsFeedPayload>;
       })
       .then((data) => {
-        if (!cancelled) setFeed(data);
+        if (!cancelled) {
+          setFeed(data);
+          setFeedError(null);
+        }
       })
       .catch(() => {
-        if (!cancelled) setFeedError('Could not load today’s startup feed. Refresh to try again.');
+        if (!cancelled) {
+          setFeedError('Could not load today’s startup feed. Check your connection and try again.');
+        }
       });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [feedAttempt]);
+
+  const handleRetryFeed = () => {
+    setFeedError(null);
+    setFeed(null);
+    setFeedAttempt((n) => n + 1);
+  };
 
   useEffect(() => {
     try {
@@ -357,35 +388,30 @@ export function App() {
     setScreen(next);
     setIsToolsOpen(false);
     setIsMobileMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   };
 
   return (
     <MotionConfig reducedMotion="user">
-    <div className="min-h-screen flex flex-col bg-white text-slate-900">
-      {/* SINGLE ULTRA-CLEAN APPLE / STRIPE / MOTIONSITES HEADER (ZERO MOBILE OVERFLOW) */}
-      <header
-        className={`sticky top-0 z-40 transition-all duration-300 no-print ${
-          isScrolled
-            ? 'bg-white/90 backdrop-blur-lg border-b border-slate-200/80 shadow-[0_4px_20px_rgba(15,23,42,0.04)]'
-            : 'bg-white/80 backdrop-blur-md border-b border-slate-200/50'
-        }`}
-      >
-        <div className="max-w-6xl mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-3">
+    <div className="min-h-screen flex flex-col bg-[var(--bg-canvas)] text-[var(--ink-primary)] transition-colors duration-150">
+      {/* SPEC-SHEET / TERMINAL HEADER ALIGNED TO SHARED 1200px GRID */}
+      <header className="sticky top-0 z-40 bg-[var(--bg-surface)] border-b border-[var(--rule-hairline)] no-print">
+        <div className="max-w-[1200px] mx-auto px-5 sm:px-8 h-15 flex items-center justify-between gap-4">
           {/* Brand */}
           <button
             type="button"
             onClick={() => navigateTo('CHECK')}
-            className="flex items-center gap-2.5 group shrink-0"
+            className="flex items-center gap-2.5 group shrink-0 min-h-[44px]"
           >
-            <span className="w-8 h-8 rounded-xl bg-blue-600 text-white font-editorial font-bold text-sm flex items-center justify-center shadow-xs shadow-blue-600/25 transition-transform duration-200 group-hover:scale-105">
+            <span className="w-7 h-7 rounded bg-[var(--cobalt)] text-white font-editorial font-bold text-sm flex items-center justify-center">
               J
             </span>
-            <span className="font-editorial text-lg font-bold text-slate-900 tracking-tight">
+            <span className="font-editorial text-[17px] font-bold text-[var(--ink-primary)] tracking-tight">
               JobPilot
             </span>
           </button>
 
-          {/* Desktop Navigation: 3 Primary Links + Tools Popover with Spring Sliding Pill */}
+          {/* Desktop Navigation: Match, Jobs, Saved, Tools */}
           <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-1">
             {(
               [
@@ -400,25 +426,21 @@ export function App() {
                   key={item.id}
                   type="button"
                   onClick={() => navigateTo(item.id)}
-                  className={`relative px-3.5 py-2 rounded-full text-sm font-medium transition-colors inline-flex items-center gap-1.5 ${
-                    active ? 'text-slate-900 font-semibold' : 'text-slate-600 hover:text-slate-900'
+                  aria-current={active ? 'page' : undefined}
+                  className={`min-h-[38px] px-3 py-1.5 rounded-md text-sm transition-colors inline-flex items-center gap-1.5 ${
+                    active
+                      ? 'bg-[var(--cobalt-soft)] text-[var(--cobalt-ink)] font-semibold'
+                      : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)] font-medium'
                   }`}
                 >
-                  {active && (
-                    <motion.span
-                      layoutId="jp-nav-pill"
-                      transition={SPRING_SNAPPY}
-                      className="absolute inset-0 rounded-full bg-slate-100"
-                    />
-                  )}
-                  <span className="relative z-10">{item.label}</span>
+                  <span>{item.label}</span>
                   {'count' in item && item.count > 0 && (
-                    <span className="relative z-10 text-xs text-slate-400 tabular-nums">
+                    <span className="font-mono-data text-xs text-[var(--ink-muted)]">
                       {item.count.toLocaleString()}
                     </span>
                   )}
                   {'badge' in item && item.badge > 0 && (
-                    <span className="relative z-10 px-1.5 py-0.2 rounded-full bg-blue-50 text-blue-700 text-[11px] font-semibold tabular-nums">
+                    <span className="font-mono-data px-1.5 py-0.5 rounded bg-[var(--cobalt-soft)] border border-[var(--cobalt-border)] text-[var(--cobalt-ink)] text-[11px] font-semibold leading-none">
                       {item.badge}
                     </span>
                   )}
@@ -426,110 +448,89 @@ export function App() {
               );
             })}
 
-            {/* Clean Tools Dropdown */}
+            {/* Tools Dropdown (floating surface carries shadow) */}
             <div ref={toolsRef} className="relative">
               <button
                 type="button"
                 onClick={() => setIsToolsOpen((v) => !v)}
                 aria-expanded={isToolsOpen}
-                className={`relative px-3.5 py-2 rounded-full text-sm font-medium transition-colors inline-flex items-center gap-1 ${
+                className={`min-h-[38px] px-3 py-1.5 rounded-md text-sm transition-colors inline-flex items-center gap-1 ${
                   isToolActive || isToolsOpen
-                    ? 'text-slate-900 font-semibold'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-[var(--cobalt-soft)] text-[var(--cobalt-ink)] font-semibold'
+                    : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)] font-medium'
                 }`}
               >
-                {(isToolActive || isToolsOpen) && (
-                  <motion.span
-                    layoutId="jp-nav-pill"
-                    transition={SPRING_SNAPPY}
-                    className="absolute inset-0 rounded-full bg-slate-100"
-                  />
-                )}
-                <span className="relative z-10">Tools</span>
+                <span>Tools</span>
                 <ChevronDown
-                  className={`relative z-10 w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${
+                  className={`w-3.5 h-3.5 transition-transform duration-150 ${
                     isToolsOpen ? 'rotate-180' : ''
                   }`}
+                  aria-hidden="true"
                 />
               </button>
 
               <AnimatePresence>
                 {isToolsOpen && (
                   <motion.div
-                    initial={{ opacity: 0, y: 6, scale: 0.97 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: 4, scale: 0.97 }}
-                    transition={{ duration: 0.18, ease: EASE_EXPO }}
-                    className="absolute right-0 mt-2 w-64 origin-top-right rounded-2xl bg-white border border-slate-200/90 shadow-xl shadow-slate-900/10 p-2 z-50"
+                    initial={{ opacity: 0, y: 4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: 3 }}
+                    transition={{ duration: 0.14, ease: EASE_EXPO }}
+                    className="absolute right-0 mt-2 w-64 origin-top-right rounded-lg surface-float p-1.5 z-50"
                   >
                     <button
                       type="button"
                       onClick={() => navigateTo('TAILOR')}
-                      className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-slate-50 flex items-start gap-3 transition-colors"
+                      className="w-full text-left px-3 py-2.5 rounded-md hover:bg-[var(--bg-recessed)] flex items-start gap-2.5 transition-colors"
                     >
-                      <SlidersHorizontal className="w-4 h-4 text-blue-600 mt-0.5 shrink-0" />
+                      <SlidersHorizontal className="w-4 h-4 text-[var(--cobalt-ink)] mt-0.5 shrink-0" aria-hidden="true" />
                       <div>
-                        <div className="text-xs font-semibold text-slate-900 flex items-center gap-1.5">
-                          <span>ATS Resume Tailor</span>
-                          <span className="px-1.5 py-0.2 rounded-full bg-blue-50 text-blue-700 text-[10px] font-semibold">
-                            Pro
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-slate-500 mt-0.5">Tailor bullets &amp; export clean PDF</p>
+                        <div className="text-xs font-semibold text-[var(--ink-primary)]">ATS Resume Tailor</div>
+                        <p className="text-[11px] text-[var(--ink-muted)] mt-0.5">Reorder bullets &amp; export clean PDF</p>
                       </div>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => navigateTo('PREP')}
-                      className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-slate-50 flex items-start gap-3 transition-colors"
+                      className="w-full text-left px-3 py-2.5 rounded-md hover:bg-[var(--bg-recessed)] flex items-start gap-2.5 transition-colors"
                     >
-                      <BookOpen className="w-4 h-4 text-blue-600 mt-0.5 shrink-0" />
+                      <BookOpen className="w-4 h-4 text-[var(--cobalt-ink)] mt-0.5 shrink-0" aria-hidden="true" />
                       <div>
-                        <div className="text-xs font-semibold text-slate-900 flex items-center gap-1.5">
-                          <span>Interview Prep</span>
-                          <span className="px-1.5 py-0.2 rounded-full bg-blue-50 text-blue-700 text-[10px] font-semibold">
-                            Pro
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-slate-500 mt-0.5">Drill your exact skill gaps &amp; rubrics</p>
+                        <div className="text-xs font-semibold text-[var(--ink-primary)]">Interview Prep</div>
+                        <p className="text-[11px] text-[var(--ink-muted)] mt-0.5">Drill missing skills &amp; rubrics</p>
                       </div>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => navigateTo('OFFERS')}
-                      className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-slate-50 flex items-start gap-3 transition-colors"
+                      className="w-full text-left px-3 py-2.5 rounded-md hover:bg-[var(--bg-recessed)] flex items-start gap-2.5 transition-colors"
                     >
-                      <Scale className="w-4 h-4 text-blue-600 mt-0.5 shrink-0" />
+                      <Scale className="w-4 h-4 text-[var(--cobalt-ink)] mt-0.5 shrink-0" aria-hidden="true" />
                       <div>
-                        <div className="text-xs font-semibold text-slate-900 flex items-center gap-1.5">
-                          <span>Offer &amp; ESOP Calculator</span>
-                          <span className="px-1.5 py-0.2 rounded-full bg-blue-50 text-blue-700 text-[10px] font-semibold">
-                            Pro
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-slate-500 mt-0.5">Compare cash vs equity + counter scripts</p>
+                        <div className="text-xs font-semibold text-[var(--ink-primary)]">Offer &amp; ESOP Calculator</div>
+                        <p className="text-[11px] text-[var(--ink-muted)] mt-0.5">Compare cash vs equity scenarios</p>
                       </div>
                     </button>
 
-                    <div className="my-1.5 border-t border-slate-100" />
+                    <div className="my-1.5 border-t border-[var(--rule-hairline)]" />
 
                     <button
                       type="button"
                       onClick={() => navigateTo('INDEX')}
-                      className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-50 flex items-center gap-2.5 text-xs font-medium text-slate-700 transition-colors"
+                      className="w-full text-left px-3 py-2 rounded-md hover:bg-[var(--bg-recessed)] flex items-center gap-2.5 text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] transition-colors"
                     >
-                      <BarChart3 className="w-3.5 h-3.5 text-slate-400" />
+                      <BarChart3 className="w-3.5 h-3.5 text-[var(--ink-muted)]" aria-hidden="true" />
                       <span>Hiring Trends Index</span>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => navigateTo('FOUNDERS')}
-                      className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-50 flex items-center gap-2.5 text-xs font-medium text-slate-700 transition-colors"
+                      className="w-full text-left px-3 py-2 rounded-md hover:bg-[var(--bg-recessed)] flex items-center gap-2.5 text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] transition-colors"
                     >
-                      <Building2 className="w-3.5 h-3.5 text-slate-400" />
+                      <Building2 className="w-3.5 h-3.5 text-[var(--ink-muted)]" aria-hidden="true" />
                       <span>For Founders</span>
                     </button>
                   </motion.div>
@@ -538,18 +539,35 @@ export function App() {
             </div>
           </nav>
 
-          {/* Right CTA + Mobile Menu Trigger (zero overflow on 390px screens) */}
+          {/* Right Controls: Theme Toggle + Passes + Mobile Menu */}
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
+              onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+              aria-label={theme === 'dark' ? 'Switch to light spec-sheet theme' : 'Switch to dark terminal theme'}
+              title={theme === 'dark' ? 'Light theme' : 'Dark terminal theme'}
+              className="min-h-[38px] min-w-[38px] sm:px-2.5 rounded-md border border-[var(--rule-hairline)] bg-[var(--bg-recessed)] hover:border-[var(--rule-strong)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] inline-flex items-center justify-center gap-1.5 transition-colors"
+            >
+              {theme === 'dark' ? (
+                <Sun className="w-4 h-4" aria-hidden="true" />
+              ) : (
+                <Moon className="w-4 h-4" aria-hidden="true" />
+              )}
+              <span className="hidden sm:inline font-mono-data text-[11px] font-medium">
+                {theme === 'dark' ? 'Light' : 'Dark'}
+              </span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setIsPricingOpen(true)}
-              className={`px-3.5 py-2 rounded-full text-xs font-semibold transition-all active:scale-[0.97] ${
+              className={`min-h-[38px] px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors ${
                 isPro
-                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/80'
-                  : 'bg-slate-900 hover:bg-slate-800 text-white'
+                  ? 'bg-[var(--ok-bg)] text-[var(--ok-ink)] border border-[var(--ok-border)]'
+                  : 'border border-[var(--rule-strong)] bg-[var(--bg-surface)] hover:border-[var(--ink-primary)] text-[var(--ink-primary)]'
               }`}
             >
-              {isPro ? 'Pro Active' : 'Get Pro'}
+              {isPro ? 'Pro active' : 'Passes'}
             </button>
 
             <button
@@ -557,7 +575,7 @@ export function App() {
               onClick={() => setIsMobileMenuOpen((v) => !v)}
               aria-label={isMobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
               aria-expanded={isMobileMenuOpen}
-              className="md:hidden w-11 h-11 rounded-full border border-slate-200/90 bg-white text-slate-700 hover:bg-slate-50 inline-flex items-center justify-center transition-colors"
+              className="md:hidden w-11 h-11 rounded-md border border-[var(--rule-hairline)] bg-[var(--bg-surface)] text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)] inline-flex items-center justify-center transition-colors"
             >
               {isMobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
@@ -565,7 +583,7 @@ export function App() {
         </div>
       </header>
 
-      {/* Mobile Navigation Drawer (Spring Animated, ≥44px touch targets) */}
+      {/* Mobile Navigation Drawer (Floating surface, >=44px touch targets) */}
       <AnimatePresence>
         {isMobileMenuOpen && (
           <div className="fixed inset-0 z-50 md:hidden no-print">
@@ -573,26 +591,26 @@ export function App() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
+              transition={{ duration: 0.16 }}
               onClick={() => setIsMobileMenuOpen(false)}
-              className="fixed inset-0 bg-slate-900/35 backdrop-blur-xs"
+              className="fixed inset-0 bg-black/45 backdrop-blur-[2px]"
               aria-hidden="true"
             />
             <motion.nav
               aria-label="Mobile navigation"
-              initial={{ opacity: 0, y: -12 }}
+              initial={{ opacity: 0, y: -8 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              transition={{ duration: 0.24, ease: EASE_EXPO }}
-              className="relative z-10 mx-4 mt-3 rounded-3xl bg-white border border-slate-200/90 shadow-2xl p-4 space-y-2"
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.18, ease: EASE_EXPO }}
+              className="relative z-10 mx-4 mt-3 rounded-lg surface-float p-3 space-y-1"
             >
-              <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                <span className="font-editorial text-base font-bold text-slate-900">Navigate</span>
+              <div className="flex items-center justify-between px-2 pb-2 mb-1 border-b border-[var(--rule-hairline)]">
+                <span className="font-editorial text-sm font-bold text-[var(--ink-primary)]">Navigation</span>
                 <button
                   type="button"
                   onClick={() => setIsMobileMenuOpen(false)}
                   aria-label="Close navigation menu"
-                  className="w-10 h-10 rounded-full bg-slate-100 text-slate-600 inline-flex items-center justify-center"
+                  className="w-11 h-11 -mr-1 rounded-md text-[var(--ink-muted)] hover:text-[var(--ink-primary)] inline-flex items-center justify-center"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -600,12 +618,12 @@ export function App() {
 
               {(
                 [
-                  { id: 'CHECK', label: 'Match CV' },
-                  { id: 'FEED', label: `Live Jobs (${jobs.length.toLocaleString()})` },
+                  { id: 'CHECK', label: 'Match' },
+                  { id: 'FEED', label: `Jobs (${jobs.length.toLocaleString()})` },
                   { id: 'SAVED', label: `Saved (${savedEntries.length})` },
-                  { id: 'TAILOR', label: 'ATS Resume Tailor (Pro)' },
-                  { id: 'PREP', label: 'Interview Prep (Pro)' },
-                  { id: 'OFFERS', label: 'Offer & ESOP Calculator (Pro)' },
+                  { id: 'TAILOR', label: 'ATS Resume Tailor' },
+                  { id: 'PREP', label: 'Interview Prep' },
+                  { id: 'OFFERS', label: 'Offer & ESOP Calculator' },
                   { id: 'INDEX', label: 'Hiring Trends Index' },
                   { id: 'FOUNDERS', label: 'For Founders' },
                 ] as { id: ActiveScreen; label: string }[]
@@ -614,10 +632,10 @@ export function App() {
                   key={item.id}
                   type="button"
                   onClick={() => navigateTo(item.id)}
-                  className={`w-full text-left px-4 py-3 rounded-2xl text-sm font-medium transition-colors ${
+                  className={`w-full min-h-[44px] text-left px-3 py-2.5 rounded-md text-sm font-medium transition-colors ${
                     screen === item.id
-                      ? 'bg-blue-50 text-blue-700 font-semibold'
-                      : 'text-slate-700 hover:bg-slate-50'
+                      ? 'bg-[var(--cobalt-soft)] text-[var(--cobalt-ink)] font-semibold'
+                      : 'text-[var(--ink-primary)] hover:bg-[var(--bg-recessed)]'
                   }`}
                 >
                   {item.label}
@@ -631,19 +649,69 @@ export function App() {
       {/* MAIN CONTENT */}
       <main className="flex-1">
         {feedError ? (
-          <div className="max-w-xl mx-auto px-6 py-24 text-center space-y-2">
-            <h1 className="font-editorial text-2xl font-bold text-slate-900">Unable to load jobs</h1>
-            <p className="text-sm text-slate-500">{feedError}</p>
+          <div className="max-w-[1200px] mx-auto px-5 sm:px-8 py-16">
+            <div className="card-clean max-w-lg mx-auto p-6 sm:p-8 space-y-4">
+              <div className="flex items-start gap-3">
+                <AlertCircle className="w-5 h-5 text-[var(--danger-ink)] shrink-0 mt-0.5" aria-hidden="true" />
+                <div className="space-y-1.5">
+                  <h1 className="font-editorial text-xl font-bold text-[var(--ink-primary)]">
+                    Unable to load startup feed
+                  </h1>
+                  <p className="text-sm text-[var(--ink-secondary)] leading-relaxed">{feedError}</p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={handleRetryFeed}
+                  className="min-h-[42px] px-4 py-2 rounded-md bg-[var(--cobalt)] hover:bg-[var(--cobalt-hover)] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Retry loading feed</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsPrivacyOpen(true)}
+                  className="min-h-[42px] px-4 py-2 rounded-md border border-[var(--rule-strong)] bg-[var(--bg-surface)] hover:border-[var(--ink-primary)] text-[var(--ink-primary)] text-xs font-semibold transition-colors"
+                >
+                  Inspect data sources
+                </button>
+              </div>
+            </div>
           </div>
         ) : !feed ? (
-          <div className="max-w-3xl mx-auto px-6 py-28 text-center">
-            <p className="text-sm text-slate-400">Loading live startup roles…</p>
+          <div
+            className="max-w-[1200px] mx-auto px-5 sm:px-8 py-8 sm:py-10 space-y-6"
+            aria-busy="true"
+            aria-label="Loading startup job feed"
+          >
+            <div className="pb-5 border-b border-[var(--rule-hairline)] space-y-3">
+              <div className="h-9 sm:h-11 w-4/5 max-w-2xl rounded bg-[var(--bg-subtle)]" />
+              <div className="h-4 w-full max-w-xl rounded bg-[var(--bg-subtle)]" />
+            </div>
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div className="lg:col-span-7 card-clean p-6 space-y-4">
+                <div className="h-4 w-40 rounded bg-[var(--bg-subtle)]" />
+                <div className="h-44 rounded-md bg-[var(--bg-recessed)] border border-dashed border-[var(--rule-strong)]" />
+                <div className="h-4 w-2/3 rounded bg-[var(--bg-subtle)]" />
+              </div>
+              <div className="lg:col-span-5 card-clean p-6 space-y-4">
+                <div className="h-4 w-36 rounded bg-[var(--bg-subtle)]" />
+                <div className="h-20 rounded bg-[var(--bg-recessed)]" />
+                <div className="h-16 rounded bg-[var(--bg-recessed)]" />
+                <p className="font-mono-data text-xs text-[var(--ink-muted)] pt-1">
+                  Loading live startup roles…
+                </p>
+              </div>
+            </div>
           </div>
         ) : (
           <Suspense
             fallback={
-              <div className="max-w-3xl mx-auto px-6 py-24 text-center">
-                <p className="text-sm text-slate-400">Loading…</p>
+              <div className="max-w-[1200px] mx-auto px-5 sm:px-8 py-16">
+                <div className="card-clean p-8 text-center">
+                  <p className="font-mono-data text-xs text-[var(--ink-muted)]">Loading workspace…</p>
+                </div>
               </div>
             }
           >
@@ -651,17 +719,24 @@ export function App() {
               <RealityCheckView
                 candidate={candidate}
                 report={report}
+                jobs={jobs}
                 totalJobs={jobs.length}
                 feedStats={feed.stats}
                 fetchedAt={feed.fetchedAt}
+                savedIds={savedIds}
+                onToggleSave={handleToggleSave}
                 onSetCandidate={setCandidate}
                 onAddSkill={handleAddSkill}
                 onRemoveSkill={handleRemoveSkill}
                 onGoToFeed={() => setScreen('FEED')}
-                onFilterCompany={handleJumpToFeedWithQuery}
+                onOpenPrivacy={() => setIsPrivacyOpen(true)}
                 onInspectMatch={(m) => {
                   trackEvent('job_opened', { sourceType: m.job.sourceType ?? 'hn', from: 'check' });
                   setInspected({ jobId: m.job.id, initialView: 'post' });
+                }}
+                onInspectRawJob={(job) => {
+                  trackEvent('job_opened', { sourceType: job.sourceType ?? 'hn', from: 'hero_ticker' });
+                  setInspected({ jobId: job.id, initialView: 'post' });
                 }}
                 onOpenTailorForJob={handleOpenTailorForJob}
                 onOpenPrepForJob={handleOpenPrepForJob}
@@ -682,6 +757,7 @@ export function App() {
                 isPro={isPro}
                 onToggleSave={handleToggleSave}
                 onMarkPitched={handleMarkPitched}
+                onAddSkill={handleAddSkill}
                 onInspectMatch={(m, initialView = 'post') => {
                   trackEvent('job_opened', { sourceType: m.job.sourceType ?? 'hn', from: 'feed' });
                   setInspected({ jobId: m.job.id, initialView });
@@ -728,6 +804,7 @@ export function App() {
 
             {screen === 'SAVED' && (
               <SavedJobsView
+                candidate={candidate}
                 savedEntries={savedEntries}
                 matchById={matchById}
                 onUpdateStatus={handleUpdateStatus}
@@ -763,34 +840,34 @@ export function App() {
         )}
       </main>
 
-      {/* QUIET, CLEAN FOOTER */}
-      <footer className="border-t border-slate-100 mt-16 no-print">
-        <div className="max-w-6xl mx-auto px-5 sm:px-8 py-8 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-400">
-          <div className="flex items-center gap-2">
-            <span className="font-editorial font-bold text-slate-900">JobPilot</span>
-            <span>·</span>
-            <span>Real startup roles · Resume parsed locally in browser</span>
+      {/* QUIET SPEC-SHEET FOOTER */}
+      <footer className="border-t border-[var(--rule-hairline)] bg-[var(--bg-canvas)] mt-12 no-print">
+        <div className="max-w-[1200px] mx-auto px-5 sm:px-8 py-6 flex flex-wrap items-center justify-between gap-4 text-xs text-[var(--ink-muted)]">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-editorial font-bold text-[var(--ink-primary)]">JobPilot</span>
+            <span aria-hidden="true">·</span>
+            <span>No signup. Your PDF never uploads.</span>
           </div>
 
           <div className="flex flex-wrap items-center gap-5">
             <button
               type="button"
               onClick={() => setIsPricingOpen(true)}
-              className="hover:text-slate-900 transition-colors"
+              className="hover:text-[var(--ink-primary)] transition-colors"
             >
-              Pricing
+              Passes
             </button>
             <button
               type="button"
-              onClick={() => setScreen('INDEX')}
-              className="hover:text-slate-900 transition-colors"
+              onClick={() => navigateTo('INDEX')}
+              className="hover:text-[var(--ink-primary)] transition-colors"
             >
               Hiring Trends
             </button>
             <button
               type="button"
-              onClick={() => setScreen('FOUNDERS')}
-              className="hover:text-slate-900 transition-colors"
+              onClick={() => navigateTo('FOUNDERS')}
+              className="hover:text-[var(--ink-primary)] transition-colors"
             >
               For Founders
             </button>
@@ -798,16 +875,16 @@ export function App() {
               href="https://github.com/SAJAL-MALHOTRA/jobpilot/tree/master/extension"
               target="_blank"
               rel="noopener noreferrer"
-              className="hover:text-slate-900 transition-colors"
+              className="hover:text-[var(--ink-primary)] transition-colors"
             >
               Chrome Extension
             </a>
             <button
               type="button"
               onClick={() => setIsPrivacyOpen(true)}
-              className="hover:text-slate-900 transition-colors"
+              className="hover:text-[var(--ink-primary)] transition-colors"
             >
-              Privacy
+              Privacy &amp; Network Proof
             </button>
           </div>
         </div>
@@ -822,6 +899,7 @@ export function App() {
           isSaved={savedIds.has(inspectedMatch.job.id)}
           onToggleSave={handleToggleSave}
           onMarkPitched={handleMarkPitched}
+          onAddSkill={handleAddSkill}
           onClose={() => setInspected(null)}
           initialView={inspected?.initialView ?? 'post'}
         />
