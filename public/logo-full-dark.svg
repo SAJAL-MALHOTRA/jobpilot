@@ -1,8 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="176" height="40" viewBox="0 0 176 40" fill="none">
-  <g transform="translate(4, 4)">
-    <rect x="1.5" y="1.5" width="29" height="29" rx="8.5" fill="#2563EB" />
-    <path d="M8.5 15.2L23.2 8.8L15.6 16.4L8.5 15.2Z" fill="#FFFFFF" />
-    <path d="M23.2 8.8L16.8 23.5L15.6 16.4L23.2 8.8Z" fill="#FFFFFF" fill-opacity="0.72" />
+<svg xmlns="http://www.w3.org/2000/svg" width="156" height="36" viewBox="0 0 156 36" fill="none">
+  <g transform="translate(2 2)">
+    <path d="M19 4H25.5V20C25.5 25.25 21.25 29 15.5 29C10.9 29 7.5 26.6 6.2 22.6L11.8 20.5C12.4 22.5 13.7 23.6 15.6 23.6C17.9 23.6 19 22.2 19 19.9V4Z" fill="#60A5FA"/>
+    <path d="M5.5 16.5L16.5 5.5V13.8H11.8L5.5 16.5Z" fill="#60A5FA"/>
   </g>
-  <text x="46" y="27" fill="#F4F4F5" font-family="Roobert, Inter, -apple-system, sans-serif" font-size="21" font-weight="700" letter-spacing="-0.03em">JobPilot</text>
+  <text x="42" y="25.5" font-family="'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif" font-size="22" font-weight="700" letter-spacing="-0.03em" fill="#F4F4F5">JobPilot</text>
 </svg>

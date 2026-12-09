@@ -137,7 +137,15 @@ export function App() {
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
   const [isPricingOpen, setIsPricingOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isScrolled, setIsScrolled] = useState(false);
   const [feedPresetQuery, setFeedPresetQuery] = useState<{ q: string; nonce: number }>({ q: '', nonce: 0 });
+
+  useEffect(() => {
+    const onScroll = () => setIsScrolled(window.scrollY > 36);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   // Sync dark/light class & listen to system theme changes when user hasn't set a manual override
   useEffect(() => {
@@ -420,6 +428,7 @@ export function App() {
   const inspectedMatch = inspected ? (matchById.get(inspected.jobId) ?? null) : null;
   const isToolActive = ['TAILOR', 'PREP', 'OFFERS', 'INDEX', 'FOUNDERS'].includes(screen);
   const isHeroLanding = screen === 'CHECK' && !candidate && !sharedSnapshot;
+  const isHeroOverlayHeader = isHeroLanding && !isScrolled;
   const navigateTo = (next: ActiveScreen) => {
     setScreen(next);
     setIsMobileMenuOpen(false);
@@ -447,11 +456,11 @@ export function App() {
         >
           {/* FLAT HAIRLINE HEADER POWERED BY RADIX DROPDOWN + TOOLTIP + SHEET */}
           <header
-            className="sticky top-0 z-40 border-b no-print transition-colors"
+            className="sticky top-0 z-40 border-b no-print transition-colors duration-200"
             style={
-              isHeroLanding
+              isHeroOverlayHeader
                 ? {
-                    backgroundColor: '#05070C',
+                    backgroundColor: 'transparent',
                     borderColor: 'transparent',
                   }
                 : {
@@ -460,7 +469,7 @@ export function App() {
                   }
             }
           >
-            <div className="max-w-6xl mx-auto px-4 sm:px-8 h-14 flex md:grid md:grid-cols-[1fr_auto_1fr] items-center justify-between gap-3">
+            <div className="max-w-7xl mx-auto px-4 sm:px-8 h-14 flex md:grid md:grid-cols-[1fr_auto_1fr] items-center justify-between gap-3">
               {/* Brand (Left Rail) */}
               <div className="flex items-center justify-start">
                 <button
@@ -469,14 +478,14 @@ export function App() {
                     navigateTo('CHECK');
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                   }}
-                  className="flex items-center gap-2.5 shrink-0 py-1"
+                  className="flex items-center gap-2 shrink-0 py-1"
                 >
-                  <span style={{ color: isHeroLanding ? '#2563EB' : 'var(--accent)' }}>
-                    <BrandMark size={26} />
+                  <span style={{ color: isHeroOverlayHeader ? '#60A5FA' : 'var(--accent-text)' }}>
+                    <BrandMark size={24} />
                   </span>
                   <span
                     className="font-editorial text-[17px] font-bold tracking-[-0.025em]"
-                    style={{ color: isHeroLanding ? '#FFFFFF' : 'var(--text-primary)' }}
+                    style={{ color: isHeroOverlayHeader ? '#FFFFFF' : 'var(--text-primary)' }}
                   >
                     JobPilot
                   </span>
@@ -490,11 +499,11 @@ export function App() {
                   onClick={() => navigateTo('FEED')}
                   className="px-3 py-1.5 rounded-md text-sm font-medium transition-colors inline-flex items-center gap-1.5 border"
                   style={
-                    isHeroLanding
+                    isHeroOverlayHeader
                       ? {
                           backgroundColor: 'transparent',
                           borderColor: 'transparent',
-                          color: 'rgba(255, 255, 255, 0.78)',
+                          color: 'rgba(255, 255, 255, 0.82)',
                         }
                       : screen === 'FEED'
                         ? {
@@ -514,7 +523,7 @@ export function App() {
                   {jobs.length > 0 && (
                     <span
                       className="font-mono-data text-[11px]"
-                      style={{ color: isHeroLanding ? 'rgba(255, 255, 255, 0.5)' : 'var(--text-muted)' }}
+                      style={{ color: isHeroOverlayHeader ? 'rgba(255, 255, 255, 0.55)' : 'var(--text-muted)' }}
                     >
                       {jobs.length.toLocaleString()}
                     </span>
@@ -526,7 +535,7 @@ export function App() {
                   onClick={() => scrollToLandingSection('examples')}
                   className="px-3 py-1.5 rounded-md text-sm font-medium transition-colors border border-transparent hover:opacity-100"
                   style={{
-                    color: isHeroLanding ? 'rgba(255, 255, 255, 0.78)' : 'var(--text-secondary)',
+                    color: isHeroOverlayHeader ? 'rgba(255, 255, 255, 0.82)' : 'var(--text-secondary)',
                   }}
                 >
                   Examples
@@ -537,7 +546,7 @@ export function App() {
                   onClick={() => scrollToLandingSection('how-it-works')}
                   className="px-3 py-1.5 rounded-md text-sm font-medium transition-colors border border-transparent hover:opacity-100"
                   style={{
-                    color: isHeroLanding ? 'rgba(255, 255, 255, 0.78)' : 'var(--text-secondary)',
+                    color: isHeroOverlayHeader ? 'rgba(255, 255, 255, 0.82)' : 'var(--text-secondary)',
                   }}
                 >
                   How it works
@@ -548,7 +557,7 @@ export function App() {
                   onClick={() => setIsPricingOpen(true)}
                   className="px-3 py-1.5 rounded-md text-sm font-medium transition-colors border border-transparent hover:opacity-100"
                   style={{
-                    color: isHeroLanding ? 'rgba(255, 255, 255, 0.78)' : 'var(--text-secondary)',
+                    color: isHeroOverlayHeader ? 'rgba(255, 255, 255, 0.82)' : 'var(--text-secondary)',
                   }}
                 >
                   Pricing
@@ -561,11 +570,11 @@ export function App() {
                       type="button"
                       className="px-3 py-1.5 rounded-md text-sm font-medium transition-colors inline-flex items-center gap-1 border"
                       style={
-                        isHeroLanding
+                        isHeroOverlayHeader
                           ? {
                               backgroundColor: 'transparent',
                               borderColor: 'transparent',
-                              color: 'rgba(255, 255, 255, 0.78)',
+                              color: 'rgba(255, 255, 255, 0.82)',
                             }
                           : isToolActive
                             ? {
@@ -672,7 +681,7 @@ export function App() {
                   onClick={() => navigateTo('SAVED')}
                   className="hidden sm:inline-flex"
                   style={
-                    isHeroLanding
+                    isHeroOverlayHeader
                       ? {
                           backgroundColor: 'rgba(255, 255, 255, 0.08)',
                           borderColor: 'rgba(255, 255, 255, 0.14)',
@@ -698,7 +707,7 @@ export function App() {
                       aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
                       className="!px-2.5"
                       style={
-                        isHeroLanding
+                        isHeroOverlayHeader
                           ? {
                               backgroundColor: 'rgba(255, 255, 255, 0.08)',
                               borderColor: 'rgba(255, 255, 255, 0.14)',
@@ -726,7 +735,7 @@ export function App() {
                   aria-expanded={isMobileMenuOpen}
                   className="md:hidden jp-btn jp-btn-secondary !p-0 w-10 h-10"
                   style={
-                    isHeroLanding
+                    isHeroOverlayHeader
                       ? {
                           backgroundColor: 'rgba(255, 255, 255, 0.08)',
                           borderColor: 'rgba(255, 255, 255, 0.14)',
@@ -1023,11 +1032,11 @@ export function App() {
             }}
           >
             <div
-              className="max-w-6xl mx-auto px-4 sm:px-8 py-6 flex flex-wrap items-center justify-between gap-4 text-xs"
+              className="max-w-7xl mx-auto px-4 sm:px-8 py-6 flex flex-wrap items-center justify-between gap-4 text-xs"
               style={{ color: 'var(--text-muted)' }}
             >
               <div className="flex items-center gap-2">
-                <span style={{ color: 'var(--accent)' }}>
+                <span style={{ color: 'var(--accent-text)' }}>
                   <BrandMark size={18} />
                 </span>
                 <span className="font-editorial font-bold" style={{ color: 'var(--text-primary)' }}>

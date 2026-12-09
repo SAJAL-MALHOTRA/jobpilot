@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { toast } from 'sonner';
 import { BorderBeam as LibrariesBorderBeam } from 'border-beam';
 import type { CandidateResume, FeedStats, JobMatchResult, RealJob, RealityCheckReport } from '../types';
@@ -92,6 +92,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
   const [isDragging, setIsDragging] = useState(false);
   const [isParsing, setIsParsing] = useState(false);
   const [chatStatus, setChatStatus] = useState<'idle' | 'loading' | 'success'>('idle');
+  const prefersReducedMotion = useReducedMotion();
   const [parseError, setParseError] = useState<string | null>(null);
   const [parseWarning, setParseWarning] = useState<string | null>(null);
   const [pasteText, setPasteText] = useState('');
@@ -406,11 +407,11 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
 
     return (
       <div className="overflow-x-clip">
-        {/* FULL-BLEED CURVED HORIZON HERO: TOP BLACK -> MID BRAND BLUE -> SEAMLESS BOTTOM WHITE */}
-        <div className="jp-hero-horizon">
-          <div className="max-w-6xl mx-auto px-4 sm:px-8 pt-14 pb-20 sm:pt-20 sm:pb-24 space-y-10 animate-paper-reveal">
+        {/* FULL-BLEED CURVED HORIZON HERO EXTENDING SEAMLESSLY BEHIND TRANSPARENT HEADER (-mt-14 pt-14) */}
+        <div className="jp-hero-horizon -mt-14 pt-14">
+          <div className="max-w-7xl mx-auto px-4 sm:px-8 pt-8 pb-10 sm:pt-11 sm:pb-12 space-y-7 animate-paper-reveal">
             {/* 1. LIBRARIES.DEV BORDER-BEAM TOP BADGE + 3-OVER-3 ROOBERT HEADLINE */}
-            <section className="text-center space-y-5 max-w-2xl mx-auto">
+            <section className="text-center space-y-4 max-w-2xl mx-auto">
               <div className="flex justify-center">
                 <LibrariesBorderBeam
                   size="sm"
@@ -459,7 +460,16 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
             </section>
 
             {/* 2. HERO CHATBOX COMPOSER + TRANSITIONS.DEV AGENT TRANSITIONS + TACTILE BUTTON */}
-            <section className="max-w-2xl mx-auto space-y-4">
+            <motion.section
+              initial={
+                prefersReducedMotion
+                  ? false
+                  : { opacity: 0, y: 18, scale: 0.985, filter: 'blur(6px)' }
+              }
+              animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
+              transition={{ duration: 0.46, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
+              className="max-w-3xl mx-auto space-y-2.5"
+            >
               <div ref={chatWrapRef} className="t-input-wrap space-y-2.5">
                 <div
                   ref={chatBoxRef}
@@ -473,7 +483,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                     }
                   }}
                   onDrop={handleDrop}
-                  className="t-input relative rounded-2xl border overflow-hidden"
+                  className="t-input jp-chatbox-surface relative rounded-2xl border overflow-hidden"
                   style={{
                     backgroundColor: 'var(--bg-surface)',
                     borderColor: isDragging ? 'var(--accent)' : 'rgba(255, 255, 255, 0.22)',
@@ -497,23 +507,29 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                     className="hidden"
                   />
 
-                  {/* Drag-over overlay when dropping a PDF/TXT file onto the chatbox */}
-                  {isDragging && (
-                    <div
-                      className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 text-center px-6"
-                      style={{
-                        backgroundColor: 'var(--bg-surface)',
-                      }}
-                    >
-                      <Upload className="w-5 h-5" style={{ color: 'var(--accent-text)' }} />
-                      <p className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-                        Drop your PDF or TXT resume to parse locally
-                      </p>
-                      <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                        Parsed in a local Web Worker · 0 KB uploaded
-                      </p>
-                    </div>
-                  )}
+                  {/* Smooth blur-in drag-over overlay when dropping a PDF/TXT file onto the chatbox */}
+                  <AnimatePresence>
+                    {isDragging && (
+                      <motion.div
+                        initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, scale: 0.98, filter: 'blur(4px)' }}
+                        animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
+                        exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.98, filter: 'blur(4px)' }}
+                        transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                        className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 text-center px-6"
+                        style={{
+                          backgroundColor: 'var(--bg-surface)',
+                        }}
+                      >
+                        <Upload className="w-5 h-5" style={{ color: 'var(--accent-text)' }} />
+                        <p className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+                          Drop your PDF or TXT resume to parse locally
+                        </p>
+                        <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                          Parsed in a local Web Worker · 0 KB uploaded
+                        </p>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
 
                   {/* Chatbox text composer */}
                   <div className="px-4 pt-4 pb-2 sm:px-5 sm:pt-5">
@@ -542,7 +558,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                           : 'Describe your stack & years of experience, paste your CV, or drop a PDF here…'
                       }
                       disabled={isParsing || chatStatus !== 'idle'}
-                      className="w-full resize-none bg-transparent text-[15px] leading-relaxed outline-none placeholder:text-[var(--text-muted)]"
+                      className="jp-chatbox-textarea w-full resize-none bg-transparent text-[15px] leading-relaxed outline-none placeholder:text-[var(--text-muted)]"
                       style={{ color: 'var(--text-primary)' }}
                     />
                   </div>
@@ -584,7 +600,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                               onClick={() => fileInputRef.current?.click()}
                               disabled={isParsing || chatStatus !== 'idle'}
                               aria-label="Attach PDF or TXT resume"
-                              className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-transparent transition-transform hover:scale-[1.08] active:scale-[0.94] disabled:opacity-50"
+                              className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-transparent transition-transform hover:scale-[1.06] active:scale-[0.94] disabled:opacity-50 text-black dark:text-white"
                             >
                               <svg
                                 xmlns="http://www.w3.org/2000/svg"
@@ -596,18 +612,17 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                                 className="w-5 h-5 shrink-0"
                               >
                                 <path
-                                  stroke="#CC0000"
+                                  stroke="currentColor"
                                   strokeLinecap="round"
                                   strokeLinejoin="round"
-                                  strokeWidth="2.5"
+                                  strokeWidth="2.4"
                                   d="M18 9v7a6 6 0 0 1-12 0V6a4 4 0 1 1 8 0v10a2 2 0 1 1-4 0V7"
-                                  opacity=".45"
                                 />
                                 <path
-                                  stroke="#CC0000"
+                                  stroke="currentColor"
                                   strokeLinecap="round"
                                   strokeLinejoin="round"
-                                  strokeWidth="2.5"
+                                  strokeWidth="2.4"
                                   d="M10 7v9a2 2 0 1 0 4 0V6a4 4 0 0 0-8 0"
                                 />
                               </svg>
@@ -669,12 +684,12 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                   <ArrowRight className="w-3 h-3" />
                 </button>
               </div>
-            </section>
+            </motion.section>
           </div>
         </div>
 
-        {/* LOWER CONTENT ON SEAMLESS PURE WHITE / CANVAS — UNIFIED max-w-6xl GRID */}
-        <div className="max-w-6xl mx-auto px-4 sm:px-8 pt-6 pb-16 sm:pt-8 sm:pb-20 space-y-12">
+        {/* LOWER CONTENT ON SEAMLESS PURE WHITE / CANVAS — UNIFIED max-w-7xl GRID */}
+        <div className="max-w-7xl mx-auto px-4 sm:px-8 pt-2 pb-12 sm:pt-4 sm:pb-14 space-y-9">
 
           {/* 3. VERIFIED HIRING STARTUPS MARQUEE (REAL COMPANIES FROM public/jobs.json) */}
           <VerifiedCompaniesStrip
