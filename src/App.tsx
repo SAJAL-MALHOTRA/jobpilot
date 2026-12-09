@@ -429,6 +429,14 @@ export function App() {
   const isToolActive = ['TAILOR', 'PREP', 'OFFERS', 'INDEX', 'FOUNDERS'].includes(screen);
   const isHeroLanding = screen === 'CHECK' && !candidate && !sharedSnapshot;
   const isHeroOverlayHeader = isHeroLanding && !isScrolled;
+
+  // Match root <html> background to dark hero top so there is never a white edge or overscroll seam
+  useEffect(() => {
+    document.documentElement.classList.toggle('jp-hero-top', isHeroOverlayHeader);
+    return () => {
+      document.documentElement.classList.remove('jp-hero-top');
+    };
+  }, [isHeroOverlayHeader]);
   const navigateTo = (next: ActiveScreen) => {
     setScreen(next);
     setIsMobileMenuOpen(false);
@@ -456,12 +464,13 @@ export function App() {
         >
           {/* FLAT HAIRLINE HEADER POWERED BY RADIX DROPDOWN + TOOLTIP + SHEET */}
           <header
-            className="sticky top-0 z-40 border-b no-print transition-colors duration-200"
+            className={`${isHeroLanding ? 'fixed top-0 inset-x-0' : 'sticky top-0'} z-40 ${
+              isHeroOverlayHeader ? 'border-b-0' : 'border-b'
+            } no-print transition-colors duration-200`}
             style={
               isHeroOverlayHeader
                 ? {
                     backgroundColor: 'transparent',
-                    borderColor: 'transparent',
                   }
                 : {
                     backgroundColor: 'var(--bg-surface)',

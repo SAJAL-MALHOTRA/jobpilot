@@ -13,6 +13,7 @@ import { BulletRewriteModal } from './BulletRewriteModal';
 import { SignalGauge } from './SignalGauge';
 import { MatchBreakdown } from './MatchBreakdown';
 import { VerifiedCompaniesStrip } from './VerifiedCompaniesStrip';
+import { BlueprintReveal } from './BlueprintReveal';
 import { AgentThinkingLine, MatrixDotLoader, TextSwapLabel } from './ChatAgentTransitions';
 import { Button, Card, Chip, TactileButton, Tooltip, TooltipContent, TooltipTrigger } from './ui';
 import {
@@ -407,8 +408,8 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
 
     return (
       <div className="overflow-x-clip">
-        {/* FULL-BLEED CURVED HORIZON HERO EXTENDING SEAMLESSLY BEHIND TRANSPARENT HEADER (-mt-14 pt-14) */}
-        <div className="jp-hero-horizon -mt-14 pt-14">
+        {/* FULL-BLEED CURVED HORIZON HERO STARTING FLUSH AT Y=0 BEHIND FIXED TRANSPARENT HEADER */}
+        <div className="jp-hero-horizon pt-14">
           <div className="max-w-[1600px] mx-auto px-4 sm:px-8 lg:px-12 pt-8 pb-10 sm:pt-11 sm:pb-12 space-y-7 animate-paper-reveal">
             {/* 1. LIBRARIES.DEV BORDER-BEAM TOP BADGE + 3-OVER-3 ROOBERT HEADLINE */}
             <section className="text-center space-y-4 max-w-2xl mx-auto">
@@ -459,38 +460,30 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
               </p>
             </section>
 
-            {/* 2. HERO CHATBOX COMPOSER + TRANSITIONS.DEV AGENT TRANSITIONS + TACTILE BUTTON */}
-            <motion.section
-              initial={
-                prefersReducedMotion
-                  ? false
-                  : { opacity: 0, y: 18, scale: 0.985, filter: 'blur(6px)' }
-              }
-              animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
-              transition={{ duration: 0.46, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
-              className="max-w-3xl mx-auto space-y-2.5"
-            >
+            {/* 2. HERO CHATBOX COMPOSER WITH ARCHITECTURAL BLUEPRINT-TO-SOLID MATERIALIZATION */}
+            <section className="max-w-3xl mx-auto space-y-2.5">
               <div ref={chatWrapRef} className="t-input-wrap space-y-2.5">
-                <div
-                  ref={chatBoxRef}
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    setIsDragging(true);
-                  }}
-                  onDragLeave={(e) => {
-                    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-                      setIsDragging(false);
-                    }
-                  }}
-                  onDrop={handleDrop}
-                  className="t-input jp-chatbox-surface relative rounded-2xl border overflow-hidden"
-                  style={{
-                    backgroundColor: 'var(--bg-surface)',
-                    borderColor: isDragging ? 'var(--accent)' : 'rgba(255, 255, 255, 0.22)',
-                    boxShadow:
-                      '0 4px 12px rgba(5, 7, 12, 0.14), 0 24px 56px -18px rgba(15, 36, 84, 0.34)',
-                  }}
-                >
+                <BlueprintReveal draftDurationMs={950}>
+                  <div
+                    ref={chatBoxRef}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setIsDragging(true);
+                    }}
+                    onDragLeave={(e) => {
+                      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                        setIsDragging(false);
+                      }
+                    }}
+                    onDrop={handleDrop}
+                    className="t-input jp-chatbox-surface relative rounded-2xl border overflow-hidden"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      borderColor: isDragging ? 'var(--accent)' : 'rgba(255, 255, 255, 0.22)',
+                      boxShadow:
+                        '0 4px 12px rgba(5, 7, 12, 0.14), 0 24px 56px -18px rgba(15, 36, 84, 0.34)',
+                    }}
+                  >
                   <BorderBeam
                     size={170}
                     duration={9}
@@ -629,7 +622,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                               </svg>
                             </button>
                           </TooltipTrigger>
-                          <TooltipContent>Attach PDF or TXT resume</TooltipContent>
+                          <TooltipContent>Attach a file</TooltipContent>
                         </Tooltip>
                       </div>
                     )}
@@ -658,6 +651,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                     </div>
                   </div>
                 </div>
+                </BlueprintReveal>
 
                 {/* transitions.dev Recipe 12 — Auto-reverting error message */}
                 <p
@@ -685,7 +679,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                   <ArrowRight className="w-3 h-3" />
                 </button>
               </div>
-            </motion.section>
+            </section>
           </div>
         </div>
 
