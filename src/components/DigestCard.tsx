@@ -232,16 +232,16 @@ export const DigestCard: React.FC<DigestCardProps> = ({
   return (
     <section
       aria-label="Match Email Digest"
-      className="rounded-2xl bg-white border border-slate-200/80 shadow-sm p-5 sm:p-6 space-y-5"
+      className="rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] shadow-sm p-5 sm:p-6 space-y-5"
     >
       {/* Header Row */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-2">
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200/80 text-xs font-medium">
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--warn-bg)] text-[var(--warn-fg)] border border-[var(--warn-border)] text-xs font-medium">
             <Bell className="w-3.5 h-3.5" />
             <span>{apiLive ? 'Match email digest' : 'Email alerts · Coming soon on static hosting'}</span>
           </div>
-          <h3 className="text-lg sm:text-xl font-semibold tracking-tight text-slate-900 leading-snug">
+          <h3 className="text-lg sm:text-xl font-semibold tracking-tight text-[var(--text-primary)] leading-snug">
             {apiLive
               ? 'Only emailed when at least 1 Strong Fit role goes live.'
               : 'Automated email digests are not live on GitHub Pages yet.'}
@@ -251,17 +251,17 @@ export const DigestCard: React.FC<DigestCardProps> = ({
         <button
           type="button"
           onClick={() => setShowPreview((v) => !v)}
-          className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 text-xs font-medium text-slate-700 inline-flex items-center gap-1.5 transition-colors shrink-0"
+          className="px-3.5 py-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] hover:border-[var(--border-strong)] text-xs font-medium text-[var(--text-secondary)] inline-flex items-center gap-1.5 transition-colors shrink-0"
         >
-          <Mail className="w-3.5 h-3.5 text-slate-400" />
+          <Mail className="w-3.5 h-3.5 text-[var(--text-muted)]" />
           <span>{showPreview ? 'Hide email preview' : 'Preview plain-text format'}</span>
-          {showPreview ? <ChevronUp className="w-3.5 h-3.5 text-slate-400" /> : <ChevronDown className="w-3.5 h-3.5 text-slate-400" />}
+          {showPreview ? <ChevronUp className="w-3.5 h-3.5 text-[var(--text-muted)]" /> : <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)]" />}
         </button>
       </div>
 
       {/* Static Hosting Honest Notice (no fake "Digest active" form) */}
       {!apiLive ? (
-        <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-600">
+        <div className="p-4 rounded-xl bg-[var(--bg-recessed)] border border-[var(--border-subtle)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[var(--text-secondary)]">
           <div className="space-y-1">
             <p className="leading-relaxed">
               No email server or scheduled cron is connected to this static GitHub Pages build, so
@@ -274,26 +274,26 @@ export const DigestCard: React.FC<DigestCardProps> = ({
             href="https://github.com/SAJAL-MALHOTRA/jobpilot#optional-backend-supabase--resend"
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-medium shrink-0 transition-colors"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] font-medium shrink-0 transition-colors"
           >
             <span>Self-host guide</span>
             <ExternalLink className="w-3.5 h-3.5" />
           </a>
         </div>
       ) : savedSub && !isEditing ? (
-        <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200/70 flex flex-wrap items-center justify-between gap-3">
+        <div className="p-4 rounded-2xl bg-[var(--ok-bg)] border border-[var(--ok-border)] flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-1 text-xs">
-            <div className="inline-flex items-center gap-1.5 font-semibold text-emerald-700">
+            <div className="inline-flex items-center gap-1.5 font-semibold text-[var(--ok-fg)]">
               <Check className="w-3.5 h-3.5" />
               <span>Digest active for {savedSub.email}</span>
             </div>
-            <p className="text-slate-600">
+            <p className="text-[var(--text-secondary)]">
               Region:{' '}
-              <strong className="font-medium text-slate-900">
+              <strong className="font-medium text-[var(--text-primary)]">
                 {REGION_OPTIONS.find((r) => r.value === savedSub.region)?.label}
               </strong>{' '}
               · Cadence:{' '}
-              <strong className="font-medium text-slate-900">
+              <strong className="font-medium text-[var(--text-primary)]">
                 {FREQUENCY_OPTIONS.find((f) => f.value === savedSub.frequency)?.label}
               </strong>
               {statusNote ? ` · ${statusNote}` : ''}
@@ -304,14 +304,14 @@ export const DigestCard: React.FC<DigestCardProps> = ({
             <button
               type="button"
               onClick={() => setIsEditing(true)}
-              className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium transition-colors"
+              className="px-3 py-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] font-medium transition-colors"
             >
               Edit
             </button>
             <button
               type="button"
               onClick={handleUnsubscribe}
-              className="px-3 py-1.5 rounded-xl text-slate-500 hover:text-amber-700 hover:bg-amber-50 font-medium transition-colors"
+              className="px-3 py-1.5 rounded-xl text-[var(--text-muted)] hover:text-[var(--warn-fg)] hover:bg-[var(--warn-bg)] font-medium transition-colors"
             >
               Pause
             </button>
@@ -334,7 +334,7 @@ export const DigestCard: React.FC<DigestCardProps> = ({
                   if (errorMsg) setErrorMsg(null);
                 }}
                 placeholder="you@domain.com"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 bg-white text-sm text-slate-900 placeholder:text-slate-400 outline-none transition-all"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border-subtle)] focus:border-[var(--accent-text)] focus:ring-2 focus:ring-blue-500/15 bg-[var(--bg-surface)] text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none transition-all"
                 required
               />
             </div>
@@ -347,7 +347,7 @@ export const DigestCard: React.FC<DigestCardProps> = ({
                 id="digest-region"
                 value={region}
                 onChange={(e) => setRegion(e.target.value as DigestSubscription['region'])}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 bg-white text-sm text-slate-900 outline-none transition-all"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border-subtle)] focus:border-[var(--accent-text)] focus:ring-2 focus:ring-blue-500/15 bg-[var(--bg-surface)] text-sm text-[var(--text-primary)] outline-none transition-all"
               >
                 {REGION_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -365,7 +365,7 @@ export const DigestCard: React.FC<DigestCardProps> = ({
                 id="digest-frequency"
                 value={frequency}
                 onChange={(e) => setFrequency(e.target.value as DigestSubscription['frequency'])}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 bg-white text-sm text-slate-900 outline-none transition-all"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border-subtle)] focus:border-[var(--accent-text)] focus:ring-2 focus:ring-blue-500/15 bg-[var(--bg-surface)] text-sm text-[var(--text-primary)] outline-none transition-all"
               >
                 {FREQUENCY_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -379,7 +379,7 @@ export const DigestCard: React.FC<DigestCardProps> = ({
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full px-4 py-2.5 rounded-xl bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 text-sm font-semibold shadow-sm transition-colors"
+                className="w-full px-4 py-2.5 rounded-xl bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)] disabled:opacity-50 text-sm font-semibold shadow-sm transition-colors"
               >
                 {submitting ? 'Saving…' : 'Enable alerts'}
               </button>
@@ -387,14 +387,14 @@ export const DigestCard: React.FC<DigestCardProps> = ({
           </div>
 
           {errorMsg && (
-            <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200/70 rounded-xl px-3.5 py-2 font-medium">
+            <p className="text-xs text-[var(--warn-fg)] bg-[var(--warn-bg)] border border-[var(--warn-border)] rounded-xl px-3.5 py-2 font-medium">
               {errorMsg}
             </p>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
             <span className="inline-flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+              <ShieldCheck className="w-4 h-4 text-[var(--ok-fg)] shrink-0" />
               <span>
                 Plain-text only · zero recruiter spam
                 {trackedSkills.length > 0
@@ -410,12 +410,12 @@ export const DigestCard: React.FC<DigestCardProps> = ({
 
       {/* Toggleable Plain-Text Email Preview */}
       {showPreview && (
-        <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 overflow-hidden animate-paper-reveal">
-          <div className="px-4 py-2.5 bg-slate-100/80 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-slate-500">
+        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-recessed)] overflow-hidden animate-paper-reveal">
+          <div className="px-4 py-2.5 bg-[var(--bg-recessed)] border-b border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-[var(--text-muted)]">
             <span>Plain-text email preview · Top {Math.min(3, topMatches.length)} matches</span>
-            <span className="text-slate-400">Preview only · no email sent</span>
+            <span className="text-[var(--text-muted)]">Preview only · no email sent</span>
           </div>
-          <pre className="p-4 sm:p-5 text-xs font-mono-data text-slate-700 bg-white leading-relaxed overflow-x-auto whitespace-pre-wrap">
+          <pre className="p-4 sm:p-5 text-xs font-mono-data text-[var(--text-secondary)] bg-[var(--bg-surface)] leading-relaxed overflow-x-auto whitespace-pre-wrap">
             {previewText}
           </pre>
         </div>

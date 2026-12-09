@@ -157,10 +157,10 @@ const OfferEditorCard: React.FC<OfferEditorCardProps> = ({
       : formatInrLpa(riskAdjustedAnnualInrLpa);
 
   return (
-    <div className="bg-white border border-slate-200/80 rounded-2xl shadow-xs overflow-hidden flex flex-col justify-between">
+    <div className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl shadow-xs overflow-hidden flex flex-col justify-between">
       <div>
         {/* Card header */}
-        <div className="px-5 py-4 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
+        <div className="px-5 py-4 border-b border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <span
               className={`inline-flex items-center justify-center w-7 h-7 text-xs font-mono-data font-bold rounded-full shrink-0 ${accentClass}`}
@@ -172,12 +172,12 @@ const OfferEditorCard: React.FC<OfferEditorCardProps> = ({
               value={offer.label}
               onChange={(e) => onChange({ ...offer, label: e.target.value })}
               aria-label={`Offer ${code} label`}
-              className="w-full min-w-0 bg-transparent text-sm font-semibold text-slate-900 border-b border-transparent hover:border-slate-300 focus:border-blue-500 focus:outline-none py-0.5 transition-colors"
+              className="w-full min-w-0 bg-transparent text-sm font-semibold text-[var(--text-primary)] border-b border-transparent hover:border-[var(--border-strong)] focus:border-[var(--accent-text)] focus:outline-none py-0.5 transition-colors"
             />
           </div>
 
           <div
-            className="inline-flex items-center bg-slate-100 p-0.5 rounded-full border border-slate-200/80 shrink-0"
+            className="inline-flex items-center bg-[var(--bg-recessed)] p-0.5 rounded-full border border-[var(--border-subtle)] shrink-0"
             role="group"
             aria-label={`Offer ${code} currency`}
           >
@@ -186,8 +186,8 @@ const OfferEditorCard: React.FC<OfferEditorCardProps> = ({
               onClick={() => handleCurrencySwitch('INR_LPA')}
               className={`px-3 py-1 text-xs font-medium rounded-full transition-all cursor-pointer ${
                 isInr
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               ₹ LPA
@@ -197,8 +197,8 @@ const OfferEditorCard: React.FC<OfferEditorCardProps> = ({
               onClick={() => handleCurrencySwitch('USD')}
               className={`px-3 py-1 text-xs font-medium rounded-full transition-all cursor-pointer ${
                 !isInr
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               $ USD
@@ -211,10 +211,10 @@ const OfferEditorCard: React.FC<OfferEditorCardProps> = ({
           {/* Company Stage */}
           <div>
             <div className="flex items-center justify-between mb-2">
-              <label className="text-xs font-medium text-slate-600">
+              <label className="text-xs font-medium text-[var(--text-secondary)]">
                 Company stage &amp; expected dilution
               </label>
-              <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 font-mono-data text-[11px] font-medium">
+              <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[var(--warn-bg)] text-[var(--warn-fg)] font-mono-data text-[11px] font-medium">
                 -{dilutionAssumedPct}% dilution
               </span>
             </div>
@@ -229,14 +229,14 @@ const OfferEditorCard: React.FC<OfferEditorCardProps> = ({
                     onClick={() => handleStageChange(stageKey)}
                     className={`px-3 py-2 text-left border rounded-xl transition-all cursor-pointer ${
                       active
-                        ? 'bg-blue-50 text-blue-900 border-blue-500 ring-1 ring-blue-500/20'
-                        : 'bg-white text-slate-800 border-slate-200 hover:border-slate-300 hover:bg-slate-50/70'
+                        ? 'bg-[var(--accent-soft)] text-[var(--accent-text)] border-[var(--accent)] ring-1 ring-blue-500/20'
+                        : 'bg-[var(--bg-surface)] text-[var(--text-primary)] border-[var(--border-subtle)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]'
                     }`}
                   >
                     <div className="text-xs font-semibold leading-tight">{cfg.shortLabel}</div>
                     <div
                       className={`text-[11px] font-mono-data mt-0.5 ${
-                        active ? 'text-blue-700' : 'text-slate-500'
+                        active ? 'text-[var(--accent-text)]' : 'text-[var(--text-muted)]'
                       }`}
                     >
                       {cfg.dilutionPct}% dil.
@@ -250,7 +250,7 @@ const OfferEditorCard: React.FC<OfferEditorCardProps> = ({
           {/* Cash components */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <label className="block">
-              <span className="block text-xs font-medium text-slate-600 mb-1.5">
+              <span className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
                 Base cash ({unitSuffix})
               </span>
               <input
@@ -259,12 +259,12 @@ const OfferEditorCard: React.FC<OfferEditorCardProps> = ({
                 step={isInr ? 1 : 5000}
                 value={offer.baseCash}
                 onChange={(e) => handleNumericField('baseCash', e.target.value)}
-                className="w-full px-3 py-2 bg-white border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 focus:outline-none rounded-xl font-mono-data text-sm text-slate-900 transition-colors"
+                className="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] focus:border-[var(--accent-text)] focus:ring-2 focus:ring-blue-500/15 focus:outline-none rounded-xl font-mono-data text-sm text-[var(--text-primary)] transition-colors"
               />
             </label>
 
             <label className="block">
-              <span className="block text-xs font-medium text-slate-600 mb-1.5">
+              <span className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
                 Annual bonus ({unitSuffix})
               </span>
               <input
@@ -273,12 +273,12 @@ const OfferEditorCard: React.FC<OfferEditorCardProps> = ({
                 step={isInr ? 0.5 : 1000}
                 value={offer.annualBonus}
                 onChange={(e) => handleNumericField('annualBonus', e.target.value)}
-                className="w-full px-3 py-2 bg-white border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 focus:outline-none rounded-xl font-mono-data text-sm text-slate-900 transition-colors"
+                className="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] focus:border-[var(--accent-text)] focus:ring-2 focus:ring-blue-500/15 focus:outline-none rounded-xl font-mono-data text-sm text-[var(--text-primary)] transition-colors"
               />
             </label>
 
             <label className="block">
-              <span className="block text-xs font-medium text-slate-600 mb-1.5">
+              <span className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
                 Signing ({signingUnit})
               </span>
               <input
@@ -287,15 +287,15 @@ const OfferEditorCard: React.FC<OfferEditorCardProps> = ({
                 step={isInr ? 1 : 2500}
                 value={offer.signingBonus}
                 onChange={(e) => handleNumericField('signingBonus', e.target.value)}
-                className="w-full px-3 py-2 bg-white border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 focus:outline-none rounded-xl font-mono-data text-sm text-slate-900 transition-colors"
+                className="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] focus:border-[var(--accent-text)] focus:ring-2 focus:ring-blue-500/15 focus:outline-none rounded-xl font-mono-data text-sm text-[var(--text-primary)] transition-colors"
               />
             </label>
           </div>
 
           {/* Equity components */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-4 border-t border-slate-100">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-4 border-t border-[var(--border-subtle)]">
             <label className="block">
-              <span className="block text-xs font-medium text-slate-600 mb-1.5">
+              <span className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
                 ESOP / RSU ({equityUnit})
               </span>
               <input
@@ -304,12 +304,12 @@ const OfferEditorCard: React.FC<OfferEditorCardProps> = ({
                 step={isInr ? 2 : 5000}
                 value={offer.equityGrantValue}
                 onChange={(e) => handleNumericField('equityGrantValue', e.target.value)}
-                className="w-full px-3 py-2 bg-white border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 focus:outline-none rounded-xl font-mono-data text-sm text-slate-900 transition-colors"
+                className="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] focus:border-[var(--accent-text)] focus:ring-2 focus:ring-blue-500/15 focus:outline-none rounded-xl font-mono-data text-sm text-[var(--text-primary)] transition-colors"
               />
             </label>
 
             <label className="block">
-              <span className="block text-xs font-medium text-slate-600 mb-1.5">
+              <span className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
                 Vesting (years)
               </span>
               <input
@@ -319,7 +319,7 @@ const OfferEditorCard: React.FC<OfferEditorCardProps> = ({
                 step={1}
                 value={offer.vestingYears}
                 onChange={(e) => handleNumericField('vestingYears', e.target.value)}
-                className="w-full px-3 py-2 bg-white border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 focus:outline-none rounded-xl font-mono-data text-sm text-slate-900 transition-colors"
+                className="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] focus:border-[var(--accent-text)] focus:ring-2 focus:ring-blue-500/15 focus:outline-none rounded-xl font-mono-data text-sm text-[var(--text-primary)] transition-colors"
               />
             </label>
 
@@ -327,7 +327,7 @@ const OfferEditorCard: React.FC<OfferEditorCardProps> = ({
               <div className="flex items-center justify-between gap-1 mb-1.5">
                 <label
                   htmlFor={`strike-${code}`}
-                  className="text-xs font-medium text-slate-600 truncate"
+                  className="text-xs font-medium text-[var(--text-secondary)] truncate"
                 >
                   Strike haircut %
                 </label>
@@ -337,8 +337,8 @@ const OfferEditorCard: React.FC<OfferEditorCardProps> = ({
                     onClick={() => onChange({ ...offer, strikeHaircutPct: 0 })}
                     className={`px-2 py-0.5 text-[10px] font-medium rounded-full transition-colors cursor-pointer ${
                       offer.strikeHaircutPct === 0
-                        ? 'bg-blue-600 text-white'
-                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                        ? 'bg-[var(--accent)] text-white'
+                        : 'bg-[var(--bg-recessed)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
                     }`}
                   >
                     RSU 0%
@@ -348,8 +348,8 @@ const OfferEditorCard: React.FC<OfferEditorCardProps> = ({
                     onClick={() => onChange({ ...offer, strikeHaircutPct: 20 })}
                     className={`px-2 py-0.5 text-[10px] font-medium rounded-full transition-colors cursor-pointer ${
                       offer.strikeHaircutPct === 20
-                        ? 'bg-blue-600 text-white'
-                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                        ? 'bg-[var(--accent)] text-white'
+                        : 'bg-[var(--bg-recessed)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
                     }`}
                   >
                     ISO 20%
@@ -364,7 +364,7 @@ const OfferEditorCard: React.FC<OfferEditorCardProps> = ({
                 step={5}
                 value={offer.strikeHaircutPct}
                 onChange={(e) => handleNumericField('strikeHaircutPct', e.target.value)}
-                className="w-full px-3 py-2 bg-white border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 focus:outline-none rounded-xl font-mono-data text-sm text-slate-900 transition-colors"
+                className="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] focus:border-[var(--accent-text)] focus:ring-2 focus:ring-blue-500/15 focus:outline-none rounded-xl font-mono-data text-sm text-[var(--text-primary)] transition-colors"
               />
             </div>
           </div>
@@ -372,17 +372,17 @@ const OfferEditorCard: React.FC<OfferEditorCardProps> = ({
       </div>
 
       {/* Bottom summary readout */}
-      <div className="px-5 py-4 bg-slate-50/70 border-t border-slate-200/80 grid grid-cols-2 gap-4">
+      <div className="px-5 py-4 bg-[var(--bg-recessed)] border-t border-[var(--border-subtle)] grid grid-cols-2 gap-4">
         <div>
-          <div className="text-xs font-medium text-slate-500">Guaranteed annual cash</div>
-          <div className="font-mono-data text-lg font-bold text-slate-900 mt-0.5">{cashPrimary}</div>
-          <div className="font-mono-data text-xs text-slate-500">{cashSecondary} / yr</div>
+          <div className="text-xs font-medium text-[var(--text-muted)]">Guaranteed annual cash</div>
+          <div className="font-mono-data text-lg font-bold text-[var(--text-primary)] mt-0.5">{cashPrimary}</div>
+          <div className="font-mono-data text-xs text-[var(--text-muted)]">{cashSecondary} / yr</div>
         </div>
 
-        <div className="border-l border-slate-200/80 pl-4">
-          <div className="text-xs font-medium text-slate-500">Risk-adjusted annual value</div>
-          <div className="font-mono-data text-lg font-bold text-emerald-700 mt-0.5">{evPrimary}</div>
-          <div className="font-mono-data text-xs text-slate-500">{evSecondary} / yr</div>
+        <div className="border-l border-[var(--border-subtle)] pl-4">
+          <div className="text-xs font-medium text-[var(--text-muted)]">Risk-adjusted annual value</div>
+          <div className="font-mono-data text-lg font-bold text-[var(--ok-fg)] mt-0.5">{evPrimary}</div>
+          <div className="font-mono-data text-xs text-[var(--text-muted)]">{evSecondary} / yr</div>
         </div>
       </div>
     </div>
@@ -532,31 +532,31 @@ export const CompNegotiatorView: React.FC<CompNegotiatorViewProps> = ({
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-8 py-8 sm:py-10 space-y-8 animate-paper-reveal">
       {/* Page Header */}
-      <section className="bg-white border border-slate-200/80 rounded-2xl shadow-sm p-6 sm:p-8">
+      <section className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl shadow-sm p-6 sm:p-8">
         <div className="flex flex-wrap items-start justify-between gap-6">
           <div className="space-y-2.5 max-w-2xl">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-medium">
+              <span className="inline-flex items-center px-3 py-1 rounded-full bg-[var(--accent-soft)] text-[var(--accent-text)] text-xs font-medium">
                 Offer &amp; Equity
               </span>
               {isPro ? (
-                <span className="inline-flex items-center px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200/70 text-emerald-700 text-xs font-medium">
+                <span className="inline-flex items-center px-3 py-1 rounded-full bg-[var(--ok-bg)] border border-[var(--ok-border)] text-[var(--ok-fg)] text-xs font-medium">
                   {isCheckoutConfigured() ? 'Pro active' : 'Unlocked · Free static build'}
                 </span>
               ) : (
                 <button
                   type="button"
                   onClick={onOpenPricing}
-                  className="inline-flex items-center px-3 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium transition-colors cursor-pointer"
+                  className="inline-flex items-center px-3 py-1 rounded-full bg-[var(--bg-recessed)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] text-xs font-medium transition-colors cursor-pointer"
                 >
                   Free preview · Upgrade to Pro
                 </button>
               )}
             </div>
-            <h1 className="font-editorial text-3xl sm:text-4xl font-bold text-slate-900 tracking-tight leading-tight">
+            <h1 className="font-editorial text-3xl sm:text-4xl font-bold text-[var(--text-primary)] tracking-tight leading-tight">
               Offer &amp; Equity Calculator
             </h1>
-            <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+            <p className="text-sm sm:text-base text-[var(--text-secondary)] leading-relaxed">
               Startup paper equity isn&apos;t cash. Compare INR LPA and USD offers on the same sheet
               after stage-based dilution, option strike costs, and Bear, Base, and Bull exit outcomes.
             </p>
@@ -565,9 +565,9 @@ export const CompNegotiatorView: React.FC<CompNegotiatorViewProps> = ({
           {/* Display controls */}
           <div className="flex flex-col sm:items-end gap-3 min-w-0 max-w-full">
             <div className="flex flex-wrap items-center gap-2.5">
-              <span className="text-xs font-medium text-slate-500">Display unit</span>
+              <span className="text-xs font-medium text-[var(--text-muted)]">Display unit</span>
               <div
-                className="inline-flex items-center bg-slate-100 p-1 rounded-full border border-slate-200/80"
+                className="inline-flex items-center bg-[var(--bg-recessed)] p-1 rounded-full border border-[var(--border-subtle)]"
                 role="group"
                 aria-label="Display currency"
               >
@@ -576,8 +576,8 @@ export const CompNegotiatorView: React.FC<CompNegotiatorViewProps> = ({
                   onClick={() => setDisplayCurrency('INR_LPA')}
                   className={`px-3.5 py-1.5 text-xs font-medium rounded-full transition-all cursor-pointer ${
                     displayCurrency === 'INR_LPA'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   INR ₹ LPA
@@ -587,8 +587,8 @@ export const CompNegotiatorView: React.FC<CompNegotiatorViewProps> = ({
                   onClick={() => setDisplayCurrency('USD')}
                   className={`px-3.5 py-1.5 text-xs font-medium rounded-full transition-all cursor-pointer ${
                     displayCurrency === 'USD'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   USD $
@@ -597,9 +597,9 @@ export const CompNegotiatorView: React.FC<CompNegotiatorViewProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
-              <label className="inline-flex items-center gap-2 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-xl">
-                <ArrowLeftRight className="w-3.5 h-3.5 text-slate-400" />
-                <span className="text-xs text-slate-600">1 USD = ₹</span>
+              <label className="inline-flex items-center gap-2 bg-[var(--bg-recessed)] border border-[var(--border-subtle)] px-3 py-1.5 rounded-xl">
+                <ArrowLeftRight className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                <span className="text-xs text-[var(--text-secondary)]">1 USD = ₹</span>
                 <input
                   type="number"
                   min={10}
@@ -608,20 +608,20 @@ export const CompNegotiatorView: React.FC<CompNegotiatorViewProps> = ({
                   value={fxRateInput}
                   onChange={(e) => setFxRateInput(e.target.value)}
                   aria-label="INR per USD FX rate"
-                  className="w-14 bg-transparent font-mono-data text-xs font-semibold text-slate-900 focus:outline-none text-right"
+                  className="w-14 bg-transparent font-mono-data text-xs font-semibold text-[var(--text-primary)] focus:outline-none text-right"
                 />
               </label>
 
               <button
                 type="button"
                 onClick={handleResetDefaults}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 rounded-xl transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] text-xs font-medium text-[var(--text-secondary)] rounded-xl transition-colors cursor-pointer"
               >
-                <RefreshCw className="w-3.5 h-3.5 text-slate-500" />
+                <RefreshCw className="w-3.5 h-3.5 text-[var(--text-muted)]" />
                 <span>Reset</span>
               </button>
             </div>
-            <span className="text-[11px] text-slate-500 leading-relaxed max-w-full break-words sm:text-right">
+            <span className="text-[11px] text-[var(--text-muted)] leading-relaxed max-w-full break-words sm:text-right">
               Default ₹{DEFAULT_FX_RATE}/USD is a static manual reference (Dec 2024) — edit to current FX; not a live feed.
             </span>
           </div>
@@ -629,69 +629,69 @@ export const CompNegotiatorView: React.FC<CompNegotiatorViewProps> = ({
       </section>
 
       {/* Live Market Benchmarks */}
-      <section className="bg-white border border-slate-200/80 rounded-2xl shadow-xs overflow-hidden">
-        <div className="px-6 py-3.5 border-b border-slate-200/80 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2">
+      <section className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl shadow-xs overflow-hidden">
+        <div className="px-6 py-3.5 border-b border-[var(--border-subtle)] bg-[var(--bg-recessed)] flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <TrendingUp className="w-4 h-4 text-blue-600" />
-            <span className="text-sm font-semibold text-slate-900">
+            <TrendingUp className="w-4 h-4 text-[var(--accent-text)]" />
+            <span className="text-sm font-semibold text-[var(--text-primary)]">
               Posted salary ranges in current feed
             </span>
           </div>
-          <span className="text-xs text-slate-500">
+          <span className="text-xs text-[var(--text-muted)]">
             Parsed from {jobs.length.toLocaleString('en-US')} job listings · posted ranges are not accepted offers (min sample n={MIN_SALARY_BENCHMARK_SAMPLE})
           </span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-slate-200/80">
+        <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[var(--border-subtle)]">
           <div className="p-5 sm:p-6">
-            <div className="text-xs font-medium text-slate-500">
+            <div className="text-xs font-medium text-[var(--text-muted)]">
               Posted USD listing median (n = {marketBands.usdSampleCount})
             </div>
             {marketBands.usdSampleCount >= MIN_SALARY_BENCHMARK_SAMPLE ? (
               <>
-                <div className="font-mono-data text-2xl font-bold text-slate-900 mt-1.5">
+                <div className="font-mono-data text-2xl font-bold text-[var(--text-primary)] mt-1.5">
                   {formatUsdCompact(marketBands.medianMinUsd)} –{' '}
                   {formatUsdCompact(marketBands.medianMaxUsd)}
                 </div>
-                <div className="text-xs text-slate-600 mt-1.5">
+                <div className="text-xs text-[var(--text-secondary)] mt-1.5">
                   <span className="font-mono-data">
                     ≈ {formatInrLpa(marketMedianMinInrLpa)} – {formatInrLpa(marketMedianMaxInrLpa)}
                   </span>{' '}
                   ·{' '}
-                  <span className="text-emerald-700 font-medium">
+                  <span className="text-[var(--ok-fg)] font-medium">
                     n = {marketBands.usdSampleCount} posted ranges
                   </span>
                 </div>
               </>
             ) : (
-              <div className="text-xs text-slate-500 mt-2">
+              <div className="text-xs text-[var(--text-muted)] mt-2">
                 Median hidden — insufficient sample (n = {marketBands.usdSampleCount}; minimum n = {MIN_SALARY_BENCHMARK_SAMPLE} required).
               </div>
             )}
           </div>
 
           <div className="p-5 sm:p-6">
-            <div className="text-xs font-medium text-slate-500">
+            <div className="text-xs font-medium text-[var(--text-muted)]">
               Posted India INR listing median (n = {inrBands.inrSampleCount})
             </div>
             {inrBands.inrSampleCount >= MIN_SALARY_BENCHMARK_SAMPLE ? (
               <>
-                <div className="font-mono-data text-2xl font-bold text-slate-900 mt-1.5">
+                <div className="font-mono-data text-2xl font-bold text-[var(--text-primary)] mt-1.5">
                   ₹{inrBands.medianMinInrLpa} – ₹{inrBands.medianMaxInrLpa} LPA
                 </div>
-                <div className="text-xs text-slate-600 mt-1.5">
+                <div className="text-xs text-[var(--text-secondary)] mt-1.5">
                   Posted range median across{' '}
-                  <span className="text-emerald-700 font-medium">
+                  <span className="text-[var(--ok-fg)] font-medium">
                     n = {inrBands.inrSampleCount} INR listings
                   </span>
                 </div>
               </>
             ) : (
               <>
-                <div className="font-mono-data text-base font-semibold text-slate-900 mt-1.5">
+                <div className="font-mono-data text-base font-semibold text-[var(--text-primary)] mt-1.5">
                   Hidden — insufficient sample (n = {inrBands.inrSampleCount})
                 </div>
-                <div className="text-xs text-slate-500 mt-1.5 leading-relaxed">
+                <div className="text-xs text-[var(--text-muted)] mt-1.5 leading-relaxed">
                   Requires at least {MIN_SALARY_BENCHMARK_SAMPLE} INR pay disclosures before showing a median. Most India ATS boards omit pay ranges publicly.
                 </div>
               </>
@@ -699,24 +699,24 @@ export const CompNegotiatorView: React.FC<CompNegotiatorViewProps> = ({
           </div>
 
           <div className="p-5 sm:p-6">
-            <div className="text-xs font-medium text-slate-500">Your offers vs posted USD range floor</div>
+            <div className="text-xs font-medium text-[var(--text-muted)]">Your offers vs posted USD range floor</div>
             {marketBands.usdSampleCount >= MIN_SALARY_BENCHMARK_SAMPLE ? (
               <div className="mt-2 space-y-2 text-xs">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-slate-600 truncate">Offer A (Risk-adjusted)</span>
-                  <span className="font-mono-data font-semibold text-slate-900 shrink-0">
+                  <span className="text-[var(--text-secondary)] truncate">Offer A (Risk-adjusted)</span>
+                  <span className="font-mono-data font-semibold text-[var(--text-primary)] shrink-0">
                     {Math.round((valA.riskAdjustedAnnualUsd / marketBands.medianMinUsd) * 100)}% of posted floor
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-slate-600 truncate">Offer B (Risk-adjusted)</span>
-                  <span className="font-mono-data font-semibold text-emerald-700 shrink-0">
+                  <span className="text-[var(--text-secondary)] truncate">Offer B (Risk-adjusted)</span>
+                  <span className="font-mono-data font-semibold text-[var(--ok-fg)] shrink-0">
                     {Math.round((valB.riskAdjustedAnnualUsd / marketBands.medianMinUsd) * 100)}% of posted floor
                   </span>
                 </div>
               </div>
             ) : (
-              <div className="text-xs text-slate-500 mt-2">
+              <div className="text-xs text-[var(--text-muted)] mt-2">
                 Requires n ≥ {MIN_SALARY_BENCHMARK_SAMPLE} USD disclosures to compare against the posted floor.
               </div>
             )}
@@ -727,10 +727,10 @@ export const CompNegotiatorView: React.FC<CompNegotiatorViewProps> = ({
       {/* Side-by-side Offer Inputs */}
       <section className="space-y-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="font-editorial text-xl font-bold text-slate-900">
+          <h2 className="font-editorial text-xl font-bold text-[var(--text-primary)]">
             Compare Offer A vs Offer B
           </h2>
-          <span className="text-xs text-slate-500">
+          <span className="text-xs text-[var(--text-muted)]">
             Signing bonus is spread evenly across your vesting schedule
           </span>
         </div>
@@ -738,7 +738,7 @@ export const CompNegotiatorView: React.FC<CompNegotiatorViewProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <OfferEditorCard
             code="A"
-            accentClass="bg-blue-600 text-white"
+            accentClass="bg-[var(--accent)] text-white"
             offer={offerA}
             fxRate={fxRate}
             displayCurrency={displayCurrency}
@@ -767,55 +767,55 @@ export const CompNegotiatorView: React.FC<CompNegotiatorViewProps> = ({
 
       {/* Scenario Comparison & Verdict */}
       <section className="space-y-4">
-        <h2 className="font-editorial text-xl font-bold text-slate-900">
+        <h2 className="font-editorial text-xl font-bold text-[var(--text-primary)]">
           Exit scenario comparison
         </h2>
 
         {/* Clean Summary Verdict Card */}
-        <div className="bg-white border border-slate-200/80 rounded-lg p-6 grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-6 grid grid-cols-1 md:grid-cols-3 gap-6">
           <div>
-            <div className="text-xs font-medium text-slate-500">Guaranteed cash advantage</div>
-            <div className="font-editorial text-2xl sm:text-3xl font-bold text-slate-900 mt-1">
+            <div className="text-xs font-medium text-[var(--text-muted)]">Guaranteed cash advantage</div>
+            <div className="font-editorial text-2xl sm:text-3xl font-bold text-[var(--text-primary)] mt-1">
               {cashDeltaUsd === 0
                 ? 'Cash parity'
                 : `Offer ${cashWinner} +${formatCompDisplay(cashDeltaUsd, cashDeltaLpa, displayCurrency)}`}
             </div>
-            <div className="text-xs text-slate-600 mt-1.5">
+            <div className="text-xs text-[var(--text-secondary)] mt-1.5">
               {cashDeltaUsd === 0
                 ? 'Identical guaranteed cash per year'
                 : `per year in liquid cash (${displayCurrency === 'INR_LPA' ? formatUsd(cashDeltaUsd) : formatInrLpa(cashDeltaLpa)})`}
             </div>
           </div>
 
-          <div className="md:border-l md:border-slate-200/80 md:pl-6">
-            <div className="text-xs font-medium text-slate-500">Risk-adjusted value advantage</div>
-            <div className="font-editorial text-2xl sm:text-3xl font-bold text-emerald-700 mt-1">
+          <div className="md:border-l md:border-[var(--border-subtle)] md:pl-6">
+            <div className="text-xs font-medium text-[var(--text-muted)]">Risk-adjusted value advantage</div>
+            <div className="font-editorial text-2xl sm:text-3xl font-bold text-[var(--ok-fg)] mt-1">
               {evDeltaUsd === 0
                 ? 'Value parity'
                 : `Offer ${evWinner} +${formatCompDisplay(evDeltaUsd, evDeltaLpa, displayCurrency)}`}
             </div>
-            <div className="text-xs text-slate-600 mt-1.5">
+            <div className="text-xs text-[var(--text-secondary)] mt-1.5">
               Probability-weighted after dilution &amp; strike cost
             </div>
           </div>
 
-          <div className="md:border-l md:border-slate-200/80 md:pl-6 flex flex-col justify-between">
-            <div className="text-xs font-medium text-blue-700">Dilution &amp; strike assumptions</div>
-            <div className="text-xs text-slate-600 leading-relaxed mt-1.5">
+          <div className="md:border-l md:border-[var(--border-subtle)] md:pl-6 flex flex-col justify-between">
+            <div className="text-xs font-medium text-[var(--accent-text)]">Dilution &amp; strike assumptions</div>
+            <div className="text-xs text-[var(--text-secondary)] leading-relaxed mt-1.5">
               Offer A ({STAGE_CONFIG[offerA.stage].shortLabel}) applies{' '}
-              <span className="font-mono-data font-semibold text-slate-900">
+              <span className="font-mono-data font-semibold text-[var(--text-primary)]">
                 -{valA.dilutionAssumedPct}%
               </span>{' '}
               dilution &amp;{' '}
-              <span className="font-mono-data font-semibold text-slate-900">
+              <span className="font-mono-data font-semibold text-[var(--text-primary)]">
                 -{offerA.strikeHaircutPct}%
               </span>{' '}
               strike. Offer B ({STAGE_CONFIG[offerB.stage].shortLabel}) applies{' '}
-              <span className="font-mono-data font-semibold text-slate-900">
+              <span className="font-mono-data font-semibold text-[var(--text-primary)]">
                 -{valB.dilutionAssumedPct}%
               </span>{' '}
               dilution &amp;{' '}
-              <span className="font-mono-data font-semibold text-slate-900">
+              <span className="font-mono-data font-semibold text-[var(--text-primary)]">
                 -{offerB.strikeHaircutPct}%
               </span>{' '}
               strike.
@@ -824,36 +824,36 @@ export const CompNegotiatorView: React.FC<CompNegotiatorViewProps> = ({
         </div>
 
         {/* 3-Scenario Stacked Bar Chart */}
-        <div className="bg-white border border-slate-200/80 rounded-2xl shadow-xs p-6 space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 pb-4">
+        <div className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl shadow-xs p-6 space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] pb-4">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded-xl bg-[var(--accent-soft)] text-[var(--accent-text)] flex items-center justify-center shrink-0">
                 <Scale className="w-4 h-4" />
               </div>
-              <h3 className="font-editorial text-lg font-bold text-slate-900">
+              <h3 className="font-editorial text-lg font-bold text-[var(--text-primary)]">
                 Annualized total comp across exit outcomes
               </h3>
             </div>
 
-            <div className="flex flex-wrap items-center gap-4 text-xs text-slate-600">
+            <div className="flex flex-wrap items-center gap-4 text-xs text-[var(--text-secondary)]">
               <span className="inline-flex items-center gap-2">
-                <span className="w-3 h-3 bg-slate-900 inline-block rounded-sm" />
+                <span className="w-3 h-3 bg-[var(--text-primary)] inline-block rounded-sm" />
                 Guaranteed cash
               </span>
               <span className="inline-flex items-center gap-2">
-                <span className="w-3 h-3 bg-blue-600 inline-block rounded-sm" />
+                <span className="w-3 h-3 bg-[var(--accent)] inline-block rounded-sm" />
                 Realized equity (post-dilution)
               </span>
             </div>
           </div>
 
           {/* Editable Illustrative Assumptions Bar */}
-          <div className="rounded-xl bg-amber-50/70 border border-amber-200/80 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="rounded-xl bg-[var(--warn-bg)] border border-[var(--warn-border)] p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div className="space-y-0.5">
-              <div className="text-xs font-semibold text-amber-900">
+              <div className="text-xs font-semibold text-[var(--warn-fg)]">
                 Editable illustrative exit multiples — not predictions or empirical outcomes
               </div>
-              <p className="text-[11px] text-amber-800/90">
+              <p className="text-[11px] text-[var(--warn-fg)]">
                 Adjust the private-company Bear / Base / Bull exit multiples below to stress-test your own assumptions.
               </p>
             </div>
@@ -861,9 +861,9 @@ export const CompNegotiatorView: React.FC<CompNegotiatorViewProps> = ({
               {(['bear', 'base', 'bull'] as const).map((key) => (
                 <label
                   key={key}
-                  className="inline-flex items-center gap-1.5 bg-white border border-amber-200 rounded-lg px-2.5 py-1 text-xs"
+                  className="inline-flex items-center gap-1.5 bg-[var(--bg-surface)] border border-[var(--warn-border)] rounded-lg px-2.5 py-1 text-xs"
                 >
-                  <span className="capitalize font-medium text-slate-600">{key}</span>
+                  <span className="capitalize font-medium text-[var(--text-secondary)]">{key}</span>
                   <input
                     type="number"
                     min={0}
@@ -878,9 +878,9 @@ export const CompNegotiatorView: React.FC<CompNegotiatorViewProps> = ({
                       }));
                     }}
                     aria-label={`${key} illustrative private exit multiple`}
-                    className="w-12 font-mono-data font-semibold text-slate-900 text-right focus:outline-none"
+                    className="w-12 font-mono-data font-semibold text-[var(--text-primary)] text-right focus:outline-none"
                   />
-                  <span className="font-mono-data text-slate-400">x</span>
+                  <span className="font-mono-data text-[var(--text-muted)]">x</span>
                 </label>
               ))}
             </div>
@@ -901,7 +901,7 @@ export const CompNegotiatorView: React.FC<CompNegotiatorViewProps> = ({
                 {
                   code: 'A' as const,
                   label: offerA.label,
-                  badgeClass: 'bg-blue-600 text-white',
+                  badgeClass: 'bg-[var(--accent)] text-white',
                   cashUsd: valA.annualCashUsd,
                   equityUsd: scenA.annualEquityUsd,
                   totalUsd: scenA.annualTotalUsd,
@@ -925,8 +925,8 @@ export const CompNegotiatorView: React.FC<CompNegotiatorViewProps> = ({
               return (
                 <div key={scenA.scenario} className="space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-slate-900">{scenarioTitle}</span>
-                    <span className="text-xs font-mono-data text-slate-500">
+                    <span className="text-sm font-semibold text-[var(--text-primary)]">{scenarioTitle}</span>
+                    <span className="text-xs font-mono-data text-[var(--text-muted)]">
                       Difference:{' '}
                       {formatCompDisplay(
                         Math.abs(scenA.annualTotalUsd - scenB.annualTotalUsd),
@@ -950,7 +950,7 @@ export const CompNegotiatorView: React.FC<CompNegotiatorViewProps> = ({
                       return (
                         <div
                           key={row.code}
-                          className="bg-slate-50/70 border border-slate-200/80 rounded-xl p-4 space-y-2.5"
+                          className="bg-[var(--bg-recessed)] border border-[var(--border-subtle)] rounded-xl p-4 space-y-2.5"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex items-center gap-2 min-w-0">
@@ -959,52 +959,52 @@ export const CompNegotiatorView: React.FC<CompNegotiatorViewProps> = ({
                               >
                                 {row.code}
                               </span>
-                              <span className="text-sm font-semibold text-slate-900 truncate">
+                              <span className="text-sm font-semibold text-[var(--text-primary)] truncate">
                                 {row.label}
                               </span>
-                              <span className="text-xs text-slate-500 hidden sm:inline">
+                              <span className="text-xs text-[var(--text-muted)] hidden sm:inline">
                                 ({row.scenLabel})
                               </span>
                               {row.isHigher && (
-                                <span className="px-2 py-0.5 bg-emerald-50 border border-emerald-200/70 text-emerald-700 text-[11px] font-medium rounded-full">
+                                <span className="px-2 py-0.5 bg-[var(--ok-bg)] border border-[var(--ok-border)] text-[var(--ok-fg)] text-[11px] font-medium rounded-full">
                                   Higher
                                 </span>
                               )}
                             </div>
 
                             <div className="text-right font-mono-data">
-                              <span className="text-sm font-bold text-slate-900">
+                              <span className="text-sm font-bold text-[var(--text-primary)]">
                                 {formatCompDisplay(row.totalUsd, row.totalLpa, displayCurrency)}
                               </span>
-                              <span className="text-xs text-slate-500 ml-2">
+                              <span className="text-xs text-[var(--text-muted)] ml-2">
                                 ({displayCurrency === 'INR_LPA' ? formatUsd(row.totalUsd) : formatInrLpa(row.totalLpa)})
                               </span>
                             </div>
                           </div>
 
                           {/* Stacked horizontal bar */}
-                          <div className="w-full h-3 bg-slate-200/80 flex overflow-hidden rounded-full">
+                          <div className="w-full h-3 bg-[var(--border-subtle)] flex overflow-hidden rounded-full">
                             <div
                               style={{ width: `${cashPct}%` }}
-                              className="h-full bg-slate-900 transition-all duration-300"
+                              className="h-full bg-[var(--text-primary)] transition-all duration-300"
                               title={`Guaranteed Cash: ${formatCompDisplay(row.cashUsd, cashLpa, displayCurrency)}`}
                             />
                             {row.equityUsd > 0 && (
                               <div
                                 style={{ width: `${eqPct}%` }}
-                                className="h-full bg-blue-600 border-l border-white transition-all duration-300"
+                                className="h-full bg-[var(--accent)] border-l border-[var(--bg-surface)] transition-all duration-300"
                                 title={`Realized Equity: ${formatCompDisplay(row.equityUsd, eqLpa, displayCurrency)}`}
                               />
                             )}
                           </div>
 
-                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-secondary)]">
                             <span className="font-mono-data">
                               Cash: {formatCompDisplay(row.cashUsd, cashLpa, displayCurrency)}
                             </span>
                             <span
                               className={`font-mono-data ${
-                                row.equityUsd > 0 ? 'text-blue-700 font-medium' : 'text-slate-500'
+                                row.equityUsd > 0 ? 'text-[var(--accent-text)] font-medium' : 'text-[var(--text-muted)]'
                               }`}
                             >
                               Realized equity:{' '}
@@ -1025,7 +1025,7 @@ export const CompNegotiatorView: React.FC<CompNegotiatorViewProps> = ({
           </div>
 
           {/* Transparent methodology note */}
-          <div className="pt-4 border-t border-slate-200/80 text-xs text-slate-500 leading-relaxed">
+          <div className="pt-4 border-t border-[var(--border-subtle)] text-xs text-[var(--text-muted)] leading-relaxed">
             Formula: Annual Net Equity = max(0, (Grant ÷ Vesting) × (1 − Stage Dilution) × Exit
             Multiple − (Grant ÷ Vesting) × Strike%). Fixed option strike cost does not scale with
             exit multiples; underwater options expire at $0. Risk-Adjusted Value uses illustrative
@@ -1036,11 +1036,11 @@ export const CompNegotiatorView: React.FC<CompNegotiatorViewProps> = ({
       </section>
 
       {/* Interactive Counter-Offer Script Generator */}
-      <section className="bg-white border border-slate-200/80 rounded-2xl shadow-xs overflow-hidden">
-        <div className="px-6 py-5 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
+      <section className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl shadow-xs overflow-hidden">
+        <div className="px-6 py-5 border-b border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div className="text-xs font-medium text-blue-600">Counter-offer email builder</div>
-            <h2 className="font-editorial text-xl font-bold text-slate-900 mt-0.5">
+            <div className="text-xs font-medium text-[var(--accent-text)]">Counter-offer email builder</div>
+            <h2 className="font-editorial text-xl font-bold text-[var(--text-primary)] mt-0.5">
               Calm, direct negotiation script
             </h2>
           </div>
@@ -1048,90 +1048,90 @@ export const CompNegotiatorView: React.FC<CompNegotiatorViewProps> = ({
           <button
             type="button"
             onClick={handleSyncCounterFromOffers}
-            className="inline-flex items-center gap-1.5 px-4 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-xs font-medium text-slate-700 rounded-full transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:bg-[var(--bg-hover)] text-xs font-medium text-[var(--text-secondary)] rounded-full transition-colors cursor-pointer"
           >
-            <ArrowLeftRight className="w-3.5 h-3.5 text-blue-600" />
+            <ArrowLeftRight className="w-3.5 h-3.5 text-[var(--accent-text)]" />
             <span>Sync numbers from Offer A vs B</span>
           </button>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200/80">
+        <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-[var(--border-subtle)]">
           {/* Inputs column */}
           <div className="lg:col-span-5 p-6 space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label className="block">
-                <span className="block text-xs font-medium text-slate-600 mb-1.5">
+                <span className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
                   Target company
                 </span>
                 <input
                   type="text"
                   value={company}
                   onChange={(e) => setCompany(e.target.value)}
-                  className="w-full px-3 py-2 bg-white border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 focus:outline-none rounded-xl text-sm text-slate-900 transition-colors"
+                  className="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] focus:border-[var(--accent-text)] focus:ring-2 focus:ring-blue-500/15 focus:outline-none rounded-xl text-sm text-[var(--text-primary)] transition-colors"
                 />
               </label>
 
               <label className="block">
-                <span className="block text-xs font-medium text-slate-600 mb-1.5">Role title</span>
+                <span className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">Role title</span>
                 <input
                   type="text"
                   value={role}
                   onChange={(e) => setRole(e.target.value)}
-                  className="w-full px-3 py-2 bg-white border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 focus:outline-none rounded-xl text-sm text-slate-900 transition-colors"
+                  className="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] focus:border-[var(--accent-text)] focus:ring-2 focus:ring-blue-500/15 focus:outline-none rounded-xl text-sm text-[var(--text-primary)] transition-colors"
                 />
               </label>
             </div>
 
             <label className="block">
-              <span className="block text-xs font-medium text-slate-600 mb-1.5">
+              <span className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
                 Current offer on the table
               </span>
               <input
                 type="text"
                 value={currentOfferDisplay}
                 onChange={(e) => setCurrentOfferDisplay(e.target.value)}
-                className="w-full px-3 py-2 bg-white border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 focus:outline-none rounded-xl text-sm text-slate-900 transition-colors"
+                className="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] focus:border-[var(--accent-text)] focus:ring-2 focus:ring-blue-500/15 focus:outline-none rounded-xl text-sm text-[var(--text-primary)] transition-colors"
               />
             </label>
 
             <label className="block">
-              <span className="block text-xs font-medium text-slate-600 mb-1.5">
+              <span className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
                 Target counter-offer ask
               </span>
               <input
                 type="text"
                 value={targetOfferDisplay}
                 onChange={(e) => setTargetOfferDisplay(e.target.value)}
-                className="w-full px-3 py-2 bg-white border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 focus:outline-none rounded-xl text-sm text-slate-900 transition-colors"
+                className="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] focus:border-[var(--accent-text)] focus:ring-2 focus:ring-blue-500/15 focus:outline-none rounded-xl text-sm text-[var(--text-primary)] transition-colors"
               />
             </label>
 
             <label className="block">
-              <span className="block text-xs font-medium text-slate-600 mb-1.5">
+              <span className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
                 Competing offer or market anchor
               </span>
               <input
                 type="text"
                 value={competingOfferSummary}
                 onChange={(e) => setCompetingOfferSummary(e.target.value)}
-                className="w-full px-3 py-2 bg-white border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 focus:outline-none rounded-xl text-sm text-slate-900 transition-colors"
+                className="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] focus:border-[var(--accent-text)] focus:ring-2 focus:ring-blue-500/15 focus:outline-none rounded-xl text-sm text-[var(--text-primary)] transition-colors"
               />
             </label>
 
             <label className="block">
-              <span className="block text-xs font-medium text-slate-600 mb-1.5">
+              <span className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
                 Concrete proof &amp; leverage point
               </span>
               <textarea
                 rows={2}
                 value={leveragePoint}
                 onChange={(e) => setLeveragePoint(e.target.value)}
-                className="w-full px-3 py-2 bg-white border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 focus:outline-none rounded-xl text-sm text-slate-900 resize-none transition-colors"
+                className="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] focus:border-[var(--accent-text)] focus:ring-2 focus:ring-blue-500/15 focus:outline-none rounded-xl text-sm text-[var(--text-primary)] resize-none transition-colors"
               />
             </label>
 
             <label className="block">
-              <span className="block text-xs font-medium text-slate-600 mb-1.5">
+              <span className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
                 Your name (sign-off)
               </span>
               <input
@@ -1139,30 +1139,30 @@ export const CompNegotiatorView: React.FC<CompNegotiatorViewProps> = ({
                 value={effectiveCandidateName}
                 placeholder="e.g. Rohan Verma"
                 onChange={(e) => setNameOverride(e.target.value)}
-                className="w-full px-3 py-2 bg-white border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 focus:outline-none rounded-xl text-sm text-slate-900 placeholder:text-slate-400 transition-colors"
+                className="w-full px-3 py-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] focus:border-[var(--accent-text)] focus:ring-2 focus:ring-blue-500/15 focus:outline-none rounded-xl text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] transition-colors"
               />
             </label>
           </div>
 
           {/* Generated email preview column */}
-          <div className="lg:col-span-7 p-6 flex flex-col justify-between bg-slate-50/50">
+          <div className="lg:col-span-7 p-6 flex flex-col justify-between bg-[var(--bg-recessed)]">
             <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200/80">
-                <div className="text-sm text-slate-600 min-w-0">
-                  <span className="text-xs font-medium text-slate-500 mr-2">Subject:</span>
-                  <span className="font-semibold text-slate-900">{counterEmail.subject}</span>
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--border-subtle)]">
+                <div className="text-sm text-[var(--text-secondary)] min-w-0">
+                  <span className="text-xs font-medium text-[var(--text-muted)] mr-2">Subject:</span>
+                  <span className="font-semibold text-[var(--text-primary)]">{counterEmail.subject}</span>
                 </div>
 
                 {isPro && (
                   <button
                     type="button"
                     onClick={() => handleCopy('subject')}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-xs font-medium text-slate-700 rounded-full transition-colors shrink-0 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:bg-[var(--bg-hover)] text-xs font-medium text-[var(--text-secondary)] rounded-full transition-colors shrink-0 cursor-pointer"
                   >
                     {copiedKey === 'subject' ? (
                       <>
-                        <Check className="w-3.5 h-3.5 text-emerald-600" />
-                        <span className="text-emerald-700">Copied</span>
+                        <Check className="w-3.5 h-3.5 text-[var(--ok-fg)]" />
+                        <span className="text-[var(--ok-fg)]">Copied</span>
                       </>
                     ) : (
                       <>
@@ -1175,28 +1175,28 @@ export const CompNegotiatorView: React.FC<CompNegotiatorViewProps> = ({
               </div>
 
               {isPro ? (
-                <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed text-slate-800 bg-white border border-slate-200/80 rounded-xl p-5 shadow-2xs">
+                <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed text-[var(--text-primary)] bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl p-5 shadow-2xs">
                   {counterEmail.body}
                 </pre>
               ) : (
                 <div className="space-y-4">
                   <div className="relative">
-                    <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed text-slate-800 bg-white border border-slate-200/80 rounded-xl p-5 max-h-44 overflow-hidden select-none">
+                    <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed text-[var(--text-primary)] bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl p-5 max-h-44 overflow-hidden select-none">
                       {counterEmail.body}
                     </pre>
                     <div
-                      className="pointer-events-none absolute inset-x-0 bottom-0 h-14 rounded-b-lg bg-white/95"
+                      className="pointer-events-none absolute inset-x-0 bottom-0 h-14 rounded-b-lg bg-[var(--bg-surface)]/95"
                       aria-hidden="true"
                     />
                   </div>
-                  <div className="bg-blue-50/80 border border-blue-200/80 p-4 rounded-xl flex flex-wrap items-center justify-between gap-3">
+                  <div className="bg-[var(--accent-soft)] border border-[var(--accent-border)] p-4 rounded-xl flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-start gap-2.5">
-                      <Lock className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+                      <Lock className="w-4 h-4 text-[var(--accent-text)] shrink-0 mt-0.5" />
                       <div>
-                        <div className="text-sm font-semibold text-slate-900">
+                        <div className="text-sm font-semibold text-[var(--text-primary)]">
                           Full counter-offer script &amp; one-click copy is part of Pro
                         </div>
-                        <div className="text-xs text-slate-600 mt-0.5">
+                        <div className="text-xs text-[var(--text-secondary)] mt-0.5">
                           Turn on the free evaluation preview in Pricing to unlock right away.
                         </div>
                       </div>
@@ -1204,7 +1204,7 @@ export const CompNegotiatorView: React.FC<CompNegotiatorViewProps> = ({
                     <button
                       type="button"
                       onClick={onOpenPricing}
-                      className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium rounded-full shadow-xs transition-colors shrink-0 cursor-pointer"
+                      className="px-4 py-2 bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-medium rounded-full shadow-xs transition-colors shrink-0 cursor-pointer"
                     >
                       Unlock / Free preview
                     </button>
@@ -1214,15 +1214,15 @@ export const CompNegotiatorView: React.FC<CompNegotiatorViewProps> = ({
             </div>
 
             {isPro && (
-              <div className="pt-4 mt-5 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
-                <span className="text-xs text-slate-500">
+              <div className="pt-4 mt-5 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-3">
+                <span className="text-xs text-[var(--text-muted)]">
                   No ultimatums · Anchored on signing quickly
                 </span>
 
                 <button
                   type="button"
                   onClick={() => handleCopy('email')}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium rounded-full shadow-xs transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-medium rounded-full shadow-xs transition-colors cursor-pointer"
                 >
                   {copiedKey === 'email' ? (
                     <>

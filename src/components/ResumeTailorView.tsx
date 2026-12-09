@@ -105,7 +105,7 @@ function renderHighlightedText(text: string, keywords: string[]): React.ReactNod
     nodes.push(
       <mark
         key={`hl-${keyCounter}`}
-        className="bg-emerald-50 text-emerald-700 font-semibold px-1 py-0.5 rounded-md"
+        className="bg-[var(--ok-bg)] text-[var(--ok-fg)] font-semibold px-1 py-0.5 rounded-md"
       >
         {matchedStr}
       </mark>,
@@ -306,19 +306,19 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
   if (!candidate) {
     return (
       <div className="max-w-4xl mx-auto px-4 sm:px-8 py-12 sm:py-16 animate-paper-reveal">
-        <div className="bg-white border border-slate-200/80 rounded-2xl shadow-sm overflow-hidden">
-          <div className="bg-slate-50/70 border-b border-slate-200/80 px-6 sm:px-8 py-4 flex flex-wrap items-center justify-between gap-3">
-            <span className="inline-flex items-center px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-medium">
+        <div className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl shadow-sm overflow-hidden">
+          <div className="bg-[var(--bg-recessed)] border-b border-[var(--border-subtle)] px-6 sm:px-8 py-4 flex flex-wrap items-center justify-between gap-3">
+            <span className="inline-flex items-center px-3 py-1 rounded-full bg-[var(--accent-soft)] text-[var(--accent-text)] text-xs font-medium">
               ATS Resume Tailor
             </span>
-            <span className="inline-flex items-center px-3 py-1 rounded-full bg-slate-100 text-slate-600 text-xs font-medium">
+            <span className="inline-flex items-center px-3 py-1 rounded-full bg-[var(--bg-recessed)] text-[var(--text-secondary)] text-xs font-medium">
               Upload a resume to begin
             </span>
           </div>
 
           <div className="p-6 sm:p-8">
             <EmptyState
-              code="ATS RESUME TAILOR ? NO CV LOADED"
+              code="ATS RESUME TAILOR · NO CV LOADED"
               title="Load your resume first to tailor it for a target role"
               description="Fact-locked to your real CV: missing skills stay excluded unless you explicitly confirm them, bullets stay verbatim, and export prints a clean single-column ATS PDF locally."
               action={
@@ -340,14 +340,14 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
   if (!activeJob || !analysis) {
     return (
       <div className="max-w-3xl mx-auto px-4 sm:px-8 py-16 animate-paper-reveal">
-        <div className="bg-white border border-slate-200/80 rounded-2xl shadow-xs p-8 sm:p-10 text-center space-y-3">
-          <span className="inline-flex items-center px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-medium">
+        <div className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl shadow-xs p-8 sm:p-10 text-center space-y-3">
+          <span className="inline-flex items-center px-3 py-1 rounded-full bg-[var(--accent-soft)] text-[var(--accent-text)] text-xs font-medium">
             ATS Resume Tailor
           </span>
-          <p className="font-editorial text-2xl font-bold text-slate-900">
+          <p className="font-editorial text-2xl font-bold text-[var(--text-primary)]">
             No live roles loaded yet.
           </p>
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-[var(--text-secondary)]">
             Return to Reality Check or refresh the live startup feed to pick a role.
           </p>
         </div>
@@ -457,25 +457,25 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-slate-50/70 print:min-h-0 print:bg-white">
+    <div className="min-h-screen bg-[var(--bg-recessed)] print:min-h-0 print:bg-white">
       {/* ================================================================= */}
       {/* CLEAN WHITE TOP HEADER BAR (HIDDEN ON PRINT)                      */}
       {/* ================================================================= */}
-      <div className="no-print bg-white border-b border-slate-200/80">
+      <div className="no-print bg-[var(--bg-surface)] border-b border-[var(--border-subtle)]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-5">
           {/* Title Row + Pro Status Pill */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-3">
-              <h1 className="font-editorial text-2xl font-bold text-slate-900 tracking-tight">
+              <h1 className="font-editorial text-2xl font-bold text-[var(--text-primary)] tracking-tight">
                 ATS Resume Tailor
               </h1>
-              <span className="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-xs font-medium">
+              <span className="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full bg-[var(--bg-recessed)] text-[var(--text-secondary)] text-xs font-medium">
                 {candidate.name}
               </span>
             </div>
 
             {isPro ? (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-emerald-200/70 bg-emerald-50 text-emerald-700 text-xs font-medium">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-[var(--ok-border)] bg-[var(--ok-bg)] text-[var(--ok-fg)] text-xs font-medium">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
                 <span>{isCheckoutConfigured() ? 'Pro active' : 'Unlocked · Free static build'}</span>
               </span>
@@ -483,7 +483,7 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
               <button
                 type="button"
                 onClick={onOpenPricing}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-blue-200/80 bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-medium transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] hover:bg-[var(--accent-soft)] text-[var(--accent-text)] text-xs font-medium transition-colors cursor-pointer"
               >
                 <Lock className="w-3.5 h-3.5" />
                 <span>Free preview · Upgrade to export</span>
@@ -496,7 +496,7 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
             {/* Searchable Role Picker Dropdown */}
             <div className="lg:col-span-7 flex flex-col justify-between space-y-2" ref={pickerContainerRef}>
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-slate-500">
+                <span className="text-xs font-medium text-[var(--text-muted)]">
                   Target role ({jobs.length.toLocaleString('en-US')} live roles)
                 </span>
                 {activeJob.link && (
@@ -504,7 +504,7 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                     href={activeJob.link}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:text-blue-700 transition-colors"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-text)] hover:text-[var(--accent-text)] transition-colors"
                   >
                     <span>View original posting</span>
                     <ExternalLink className="w-3.5 h-3.5" />
@@ -526,31 +526,31 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                   }}
                   aria-expanded={isPickerOpen}
                   aria-haspopup="listbox"
-                  className="w-full text-left px-4 py-3 rounded-xl bg-white border border-slate-200 hover:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-2xs transition-all flex items-center justify-between gap-3 cursor-pointer"
+                  className="w-full text-left px-4 py-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[var(--accent-text)] focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-2xs transition-all flex items-center justify-between gap-3 cursor-pointer"
                 >
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-semibold text-slate-900">
+                      <span className="text-sm font-semibold text-[var(--text-primary)]">
                         {activeJob.company}
                       </span>
-                      <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                      <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-[var(--bg-recessed)] text-[var(--text-secondary)]">
                         {activeJob.remote ? 'Remote' : activeJob.location || 'Onsite'}
                       </span>
                       {activeJob.salary && (
-                        <span className="text-xs font-medium text-emerald-700 truncate max-w-[180px]">
+                        <span className="text-xs font-medium text-[var(--ok-fg)] truncate max-w-[180px]">
                           {activeJob.salary}
                         </span>
                       )}
                     </div>
-                    <div className="text-sm text-slate-600 truncate mt-0.5">{activeJob.title}</div>
+                    <div className="text-sm text-[var(--text-secondary)] truncate mt-0.5">{activeJob.title}</div>
                   </div>
 
                   <div className="flex items-center gap-2.5 shrink-0">
-                    <span className="hidden sm:inline-block font-mono-data text-xs font-medium px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">
+                    <span className="hidden sm:inline-block font-mono-data text-xs font-medium px-2.5 py-1 rounded-full bg-[var(--bg-recessed)] text-[var(--text-secondary)]">
                       Baseline {analysis.beforeScore}%
                     </span>
                     <ChevronDown
-                      className={`w-4 h-4 text-slate-400 transition-transform ${
+                      className={`w-4 h-4 text-[var(--text-muted)] transition-transform ${
                         isPickerOpen ? 'rotate-180' : ''
                       }`}
                     />
@@ -562,32 +562,32 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                   <div
                     role="listbox"
                     aria-label="Select target startup role"
-                    className="absolute left-0 right-0 top-full mt-2 z-50 bg-white text-slate-900 border border-slate-200 shadow-xl rounded-2xl overflow-hidden"
+                    className="absolute left-0 right-0 top-full mt-2 z-50 bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-subtle)] shadow-xl rounded-2xl overflow-hidden"
                   >
-                    <div className="p-3 bg-slate-50/70 border-b border-slate-200/80 flex items-center gap-2.5">
-                      <Search className="w-4 h-4 text-slate-400 shrink-0" />
+                    <div className="p-3 bg-[var(--bg-recessed)] border-b border-[var(--border-subtle)] flex items-center gap-2.5">
+                      <Search className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
                       <input
                         ref={searchInputRef}
                         type="text"
                         value={pickerQuery}
                         onChange={(e) => setPickerQuery(e.target.value)}
                         placeholder="Search by company, title, location, or stack (e.g. LangChain, Go, Remote)..."
-                        className="w-full bg-transparent text-sm text-slate-900 placeholder:text-slate-400 outline-none"
+                        className="w-full bg-transparent text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
                       />
                       {pickerQuery && (
                         <button
                           type="button"
                           onClick={() => setPickerQuery('')}
-                          className="text-xs font-medium text-slate-500 hover:text-slate-900 cursor-pointer"
+                          className="text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
                         >
                           Clear
                         </button>
                       )}
                     </div>
 
-                    <div className="max-h-72 overflow-y-auto divide-y divide-slate-100">
+                    <div className="max-h-72 overflow-y-auto divide-y divide-[var(--border-subtle)]">
                       {filteredJobOptions.length === 0 ? (
-                        <div className="p-5 text-sm text-slate-500 text-center">
+                        <div className="p-5 text-sm text-[var(--text-muted)] text-center">
                           No live roles match “{pickerQuery}”.
                         </div>
                       ) : (
@@ -602,39 +602,39 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                               onClick={() => handleChooseJob(job.id)}
                               className={`w-full text-left px-4 py-3 flex items-center justify-between gap-3 transition-colors cursor-pointer ${
                                 isSelected
-                                  ? 'bg-blue-50/80 text-slate-900'
-                                  : 'bg-white hover:bg-slate-50 text-slate-900'
+                                  ? 'bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                                  : 'bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)]'
                               }`}
                             >
                               <div className="min-w-0">
                                 <div className="flex items-center gap-2">
                                   <span
                                     className={`text-sm font-semibold truncate ${
-                                      isSelected ? 'text-blue-700' : 'text-slate-900'
+                                      isSelected ? 'text-[var(--accent-text)]' : 'text-[var(--text-primary)]'
                                     }`}
                                   >
                                     {job.company}
                                   </span>
-                                  <span className="text-xs text-slate-500 truncate max-w-[160px]">
+                                  <span className="text-xs text-[var(--text-muted)] truncate max-w-[160px]">
                                     {job.remote ? 'Remote' : job.location}
                                   </span>
                                 </div>
-                                <div className="text-xs text-slate-600 truncate mt-0.5">
+                                <div className="text-xs text-[var(--text-secondary)] truncate mt-0.5">
                                   {job.title}
                                 </div>
                               </div>
 
                               <div className="flex items-center gap-2 shrink-0">
-                                <span className="text-xs font-mono-data text-slate-500">
+                                <span className="text-xs font-mono-data text-[var(--text-muted)]">
                                   {matchedCount}/{totalSkillCount} skills
                                 </span>
                                 <span
                                   className={`font-mono-data text-xs font-semibold px-2.5 py-0.5 rounded-full border ${
                                     isSelected
-                                      ? 'bg-blue-600 text-white border-blue-600'
+                                      ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
                                       : score >= 70
-                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200/70'
-                                        : 'bg-slate-100 text-slate-700 border-slate-200/70'
+                                        ? 'bg-[var(--ok-bg)] text-[var(--ok-fg)] border-[var(--ok-border)]'
+                                        : 'bg-[var(--bg-recessed)] text-[var(--text-secondary)] border-[var(--border-subtle)]'
                                   }`}
                                 >
                                   {score}%
@@ -651,14 +651,14 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
             </div>
 
             {/* Live Before → After ATS Score Readout */}
-            <div className="lg:col-span-5 bg-slate-50/70 border border-slate-200/80 rounded-2xl px-5 py-4 flex flex-col justify-between gap-3">
+            <div className="lg:col-span-5 bg-[var(--bg-recessed)] border border-[var(--border-subtle)] rounded-2xl px-5 py-4 flex flex-col justify-between gap-3">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-slate-500">ATS match score</span>
+                <span className="text-xs font-medium text-[var(--text-muted)]">ATS match score</span>
                 <span
                   className={`font-mono-data text-xs font-semibold px-2.5 py-0.5 rounded-full border ${
                     scoreDelta > 0
-                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200/70'
-                      : 'bg-slate-100 text-slate-600 border-slate-200/70'
+                      ? 'bg-[var(--ok-bg)] text-[var(--ok-fg)] border-[var(--ok-border)]'
+                      : 'bg-[var(--bg-recessed)] text-[var(--text-secondary)] border-[var(--border-subtle)]'
                   }`}
                 >
                   {scoreDelta > 0 ? `+${scoreDelta} pts` : 'Baseline'}
@@ -667,27 +667,27 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
 
               <div className="flex items-baseline justify-between gap-3">
                 <div className="flex items-baseline gap-2.5">
-                  <span className="font-mono-data text-2xl text-slate-400 tabular-nums">
+                  <span className="font-mono-data text-2xl text-[var(--text-muted)] tabular-nums">
                     {analysis.beforeScore}%
                   </span>
-                  <span className="text-sm text-slate-400" aria-hidden="true">
+                  <span className="text-sm text-[var(--text-muted)]" aria-hidden="true">
                     →
                   </span>
                   <span
                     className={`font-mono-data text-3xl sm:text-4xl font-bold tabular-nums ${
-                      scoreDelta > 0 ? 'text-emerald-600' : 'text-slate-900'
+                      scoreDelta > 0 ? 'text-[var(--ok-fg)]' : 'text-[var(--text-primary)]'
                     }`}
                   >
                     {analysis.afterScore}%
                   </span>
                 </div>
 
-                <div className="text-right text-xs text-slate-600 leading-snug">
-                  <div className="font-medium text-slate-700">
+                <div className="text-right text-xs text-[var(--text-secondary)] leading-snug">
+                  <div className="font-medium text-[var(--text-secondary)]">
                     <span className="font-mono-data">{coveredJdSkills}/{totalJdSkills}</span>{' '}
                     keywords covered
                   </div>
-                  <div className="text-slate-500">
+                  <div className="text-[var(--text-muted)]">
                     <span className="font-mono-data">{promotedCount}</span> bullets moved up
                   </div>
                 </div>
@@ -695,11 +695,11 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
 
               {/* Segmented Coverage Bar */}
               <div
-                className="w-full h-2 bg-slate-200/80 rounded-full flex overflow-hidden"
+                className="w-full h-2 bg-[var(--border-subtle)] rounded-full flex overflow-hidden"
                 aria-hidden="true"
               >
                 <div
-                  className="h-full bg-blue-600 transition-all duration-300"
+                  className="h-full bg-[var(--accent)] transition-all duration-300"
                   style={{ width: `${matchedPct}%` }}
                 />
                 <div
@@ -722,33 +722,33 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
           {/* --------------------------------------------------------------- */}
           <aside className="no-print lg:col-span-5 space-y-5">
             {/* Step 1: Confirm missing skills */}
-            <section className="bg-white border border-slate-200/80 rounded-2xl shadow-xs overflow-hidden">
-              <div className="px-5 py-4 border-b border-slate-200/80 flex items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold text-slate-900">Confirm missing skills</h2>
-                <span className="font-mono-data text-xs font-medium px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">
+            <section className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl shadow-xs overflow-hidden">
+              <div className="px-5 py-4 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold text-[var(--text-primary)]">Confirm missing skills</h2>
+                <span className="font-mono-data text-xs font-medium px-2.5 py-0.5 rounded-full bg-[var(--bg-recessed)] text-[var(--text-secondary)]">
                   {analysis.confirmedKeywords.length}/{analysis.confirmableKeywords.length} added
                 </span>
               </div>
 
-              <div className="px-5 py-3 bg-blue-50/50 border-b border-slate-200/80 flex items-start gap-2.5 text-xs text-slate-600">
-                <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+              <div className="px-5 py-3 bg-[var(--accent-soft)] border-b border-[var(--border-subtle)] flex items-start gap-2.5 text-xs text-[var(--text-secondary)]">
+                <ShieldCheck className="w-4 h-4 text-[var(--ok-fg)] shrink-0 mt-0.5" />
                 <p className="leading-relaxed">
-                  Confirm <strong className="text-slate-900">only</strong> tools you&apos;ve actually
+                  Confirm <strong className="text-[var(--text-primary)]">only</strong> tools you&apos;ve actually
                   shipped with — zero fabrication. Unconfirmed keywords stay excluded.
                 </p>
               </div>
 
               {/* Already Matched on Resume */}
               {analysis.matchedKeywords.length > 0 && (
-                <div className="px-5 py-4 border-b border-slate-100 space-y-2.5">
-                  <div className="text-xs font-medium text-slate-500">
+                <div className="px-5 py-4 border-b border-[var(--border-subtle)] space-y-2.5">
+                  <div className="text-xs font-medium text-[var(--text-muted)]">
                     Already on your resume ({analysis.matchedKeywords.length})
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {analysis.matchedKeywords.map((skill) => (
                       <span
                         key={skill}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200/70 text-emerald-700 text-xs font-medium"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--ok-bg)] border border-[var(--ok-border)] text-[var(--ok-fg)] text-xs font-medium"
                       >
                         <Check className="w-3 h-3" />
                         <span>{skill}</span>
@@ -761,7 +761,7 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
               {/* Missing Job Skills — Clean Toggle Switches */}
               <div className="p-5 space-y-3">
                 {analysis.confirmableKeywords.length === 0 ? (
-                  <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200/70 text-xs text-emerald-700 font-medium flex items-center gap-2.5">
+                  <div className="p-4 rounded-xl bg-[var(--ok-bg)] border border-[var(--ok-border)] text-xs text-[var(--ok-fg)] font-medium flex items-center gap-2.5">
                     <Check className="w-4 h-4 shrink-0" />
                     <span>
                       {totalJdSkills > 0
@@ -772,14 +772,14 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                 ) : (
                   <>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-medium text-slate-500">
+                      <span className="text-xs font-medium text-[var(--text-muted)]">
                         Missing from your resume ({analysis.confirmableKeywords.length})
                       </span>
                       {analysis.confirmedKeywords.length > 0 && (
                         <button
                           type="button"
                           onClick={handleResetConfirmations}
-                          className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-blue-600 transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1 text-xs font-medium text-[var(--text-muted)] hover:text-[var(--accent-text)] transition-colors cursor-pointer"
                         >
                           <RotateCcw className="w-3 h-3" />
                           <span>Reset</span>
@@ -803,21 +803,21 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                             onClick={() => handleToggleSkill(skill)}
                             className={`w-full text-left px-3.5 py-3 rounded-xl border transition-all flex items-center justify-between gap-3 cursor-pointer ${
                               isConfirmed
-                                ? 'bg-emerald-50/60 border-emerald-200/80 text-slate-900'
-                                : 'bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50/50 text-slate-900'
+                                ? 'bg-[var(--ok-bg)] border-[var(--ok-border)] text-[var(--text-primary)]'
+                                : 'bg-[var(--bg-surface)] border-[var(--border-subtle)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)]'
                             }`}
                           >
                             <div className="min-w-0">
                               <div className="flex items-center gap-2">
-                                <span className="text-sm font-semibold text-slate-900">
+                                <span className="text-sm font-semibold text-[var(--text-primary)]">
                                   {skill}
                                 </span>
                                 {marginalPts > 0 && (
                                   <span
                                     className={`font-mono-data text-[11px] font-medium px-2 py-0.5 rounded-full ${
                                       isConfirmed
-                                        ? 'bg-emerald-100 text-emerald-700'
-                                        : 'bg-blue-50 text-blue-700'
+                                        ? 'bg-[var(--ok-bg)] text-[var(--ok-fg)]'
+                                        : 'bg-[var(--accent-soft)] text-[var(--accent-text)]'
                                     }`}
                                   >
                                     +{marginalPts} pts
@@ -826,7 +826,7 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                               </div>
                               <div
                                 className={`text-xs mt-0.5 ${
-                                  isConfirmed ? 'text-emerald-700' : 'text-slate-500'
+                                  isConfirmed ? 'text-[var(--ok-fg)]' : 'text-[var(--text-muted)]'
                                 }`}
                               >
                                 {isConfirmed
@@ -839,11 +839,11 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                             <span
                               aria-hidden="true"
                               className={`relative inline-flex w-10 h-6 rounded-full transition-colors shrink-0 items-center px-0.5 ${
-                                isConfirmed ? 'bg-blue-600' : 'bg-slate-200'
+                                isConfirmed ? 'bg-[var(--accent)]' : 'bg-[var(--border-subtle)]'
                               }`}
                             >
                               <span
-                                className={`inline-block w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
+                                className={`inline-block w-5 h-5 rounded-full bg-[var(--bg-surface)] shadow-xs transition-transform ${
                                   isConfirmed ? 'translate-x-4' : 'translate-x-0'
                                 }`}
                               />
@@ -858,10 +858,10 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
             </section>
 
             {/* Step 2: Bullet Order & Headline */}
-            <section className="bg-white border border-slate-200/80 rounded-2xl shadow-xs overflow-hidden">
-              <div className="px-5 py-4 border-b border-slate-200/80 flex items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold text-slate-900">Bullet order &amp; headline</h2>
-                <SlidersHorizontal className="w-4 h-4 text-slate-400" />
+            <section className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl shadow-xs overflow-hidden">
+              <div className="px-5 py-4 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold text-[var(--text-primary)]">Bullet order &amp; headline</h2>
+                <SlidersHorizontal className="w-4 h-4 text-[var(--text-muted)]" />
               </div>
 
               <div className="p-5 space-y-4">
@@ -873,15 +873,15 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                   onClick={() => setAutoRankBullets((prev) => !prev)}
                   className={`w-full text-left px-3.5 py-3 rounded-xl border transition-all flex items-center justify-between gap-3 cursor-pointer ${
                     autoRankBullets
-                      ? 'bg-blue-50/50 border-blue-200/80'
-                      : 'bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50/50'
+                      ? 'bg-[var(--accent-soft)] border-[var(--accent-border)]'
+                      : 'bg-[var(--bg-surface)] border-[var(--border-subtle)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]'
                   }`}
                 >
                   <div className="space-y-0.5">
-                    <div className="text-sm font-semibold text-slate-900">
+                    <div className="text-sm font-semibold text-[var(--text-primary)]">
                       Move most relevant bullets to the top
                     </div>
-                    <div className="text-xs text-slate-500">
+                    <div className="text-xs text-[var(--text-muted)]">
                       {autoRankBullets
                         ? `${promotedCount} of ${analysis.rankedBullets.length} bullets promoted by keyword & impact score`
                         : `Keeping original resume order (${analysis.rankedBullets.length} bullets parsed)`}
@@ -891,11 +891,11 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                   <span
                     aria-hidden="true"
                     className={`relative inline-flex w-10 h-6 rounded-full transition-colors shrink-0 items-center px-0.5 ${
-                      autoRankBullets ? 'bg-blue-600' : 'bg-slate-200'
+                      autoRankBullets ? 'bg-[var(--accent)]' : 'bg-[var(--border-subtle)]'
                     }`}
                   >
                     <span
-                      className={`inline-block w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
+                      className={`inline-block w-5 h-5 rounded-full bg-[var(--bg-surface)] shadow-xs transition-transform ${
                         autoRankBullets ? 'translate-x-4' : 'translate-x-0'
                       }`}
                     />
@@ -903,11 +903,11 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                 </button>
 
                 {/* Editable 1-line Target Headline */}
-                <div className="space-y-1.5 pt-3 border-t border-slate-100">
+                <div className="space-y-1.5 pt-3 border-t border-[var(--border-subtle)]">
                   <div className="flex items-center justify-between gap-2">
                     <label
                       htmlFor="tailor-target-headline"
-                      className="text-xs font-medium text-slate-600"
+                      className="text-xs font-medium text-[var(--text-secondary)]"
                     >
                       Tailored one-line headline
                     </label>
@@ -915,7 +915,7 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                       <button
                         type="button"
                         onClick={() => handleHeadlineChange('')}
-                        className="text-xs font-medium text-slate-500 hover:text-blue-600 cursor-pointer"
+                        className="text-xs font-medium text-[var(--text-muted)] hover:text-[var(--accent-text)] cursor-pointer"
                       >
                         Reset default
                       </button>
@@ -928,9 +928,9 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                     onChange={(e) => handleHeadlineChange(e.target.value)}
                     placeholder={defaultHeadline}
                     maxLength={120}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 text-sm text-slate-900 placeholder:text-slate-400 outline-none transition-colors"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] focus:border-[var(--accent-text)] focus:ring-2 focus:ring-blue-500/15 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none transition-colors"
                   />
-                  <p className="text-xs text-slate-500 leading-relaxed">
+                  <p className="text-xs text-[var(--text-muted)] leading-relaxed">
                     Shown directly below your name on the exported PDF. Leave blank to auto-sync
                     with your confirmed skills.
                   </p>
@@ -939,31 +939,31 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
             </section>
 
             {/* Step 3: Export Actions */}
-            <section className="bg-white border border-slate-200/80 rounded-2xl shadow-xs overflow-hidden">
-              <div className="px-5 py-4 border-b border-slate-200/80 flex items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold text-slate-900">Export resume</h2>
-                <span className="text-xs font-medium px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">
+            <section className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl shadow-xs overflow-hidden">
+              <div className="px-5 py-4 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold text-[var(--text-primary)]">Export resume</h2>
+                <span className="text-xs font-medium px-2.5 py-0.5 rounded-full bg-[var(--bg-recessed)] text-[var(--text-secondary)]">
                   Single-column ATS
                 </span>
               </div>
 
               <div className="p-5 space-y-3.5">
                 {!isPro && (
-                  <div className="p-4 rounded-xl bg-blue-50/70 border border-blue-200/70 space-y-3">
+                  <div className="p-4 rounded-xl bg-[var(--accent-soft)] border border-[var(--accent-border)] space-y-3">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-blue-700">
+                      <span className="text-xs font-semibold text-[var(--accent-text)]">
                         Free preview · Interactive diff unlocked
                       </span>
-                      <Lock className="w-3.5 h-3.5 text-blue-600" />
+                      <Lock className="w-3.5 h-3.5 text-[var(--accent-text)]" />
                     </div>
-                    <p className="text-xs text-slate-600 leading-relaxed">
+                    <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
                       You can preview every skill change and live match score for free. Upgrade to
                       Pro for one-click PDF printing, Markdown download, and plaintext copy.
                     </p>
                     <button
                       type="button"
                       onClick={onOpenPricing}
-                      className="w-full px-4 py-2.5 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium shadow-xs inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                      className="w-full px-4 py-2.5 rounded-full bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-medium shadow-xs inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
                     >
                       <span>Unlock Pro export</span>
                       <ArrowRight className="w-3.5 h-3.5" />
@@ -977,8 +977,8 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                   onClick={handlePrintPdf}
                   className={`w-full px-5 py-3 rounded-full text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
                     isPro
-                      ? 'bg-blue-600 hover:bg-blue-700 text-white shadow-xs'
-                      : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                      ? 'bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white shadow-xs'
+                      : 'bg-[var(--bg-recessed)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)]'
                   }`}
                 >
                   {isPro ? <Printer className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
@@ -990,25 +990,25 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                   <button
                     type="button"
                     onClick={handleDownloadMarkdown}
-                    className="px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                    className="px-3.5 py-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                   >
-                    <Download className="w-3.5 h-3.5 text-slate-500" />
+                    <Download className="w-3.5 h-3.5 text-[var(--text-muted)]" />
                     <span>Download .md</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => void handleCopyPlaintext()}
-                    className="px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                    className="px-3.5 py-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                   >
                     {copyStatus === 'copied' ? (
                       <>
-                        <Check className="w-3.5 h-3.5 text-emerald-600" />
-                        <span className="text-emerald-700">Copied</span>
+                        <Check className="w-3.5 h-3.5 text-[var(--ok-fg)]" />
+                        <span className="text-[var(--ok-fg)]">Copied</span>
                       </>
                     ) : (
                       <>
-                        <Copy className="w-3.5 h-3.5 text-slate-500" />
+                        <Copy className="w-3.5 h-3.5 text-[var(--text-muted)]" />
                         <span>Copy plaintext</span>
                       </>
                     )}
@@ -1016,12 +1016,12 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                 </div>
 
                 {exportNotice && (
-                  <div className="px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200/70 text-emerald-700 text-xs font-medium">
+                  <div className="px-3.5 py-2.5 rounded-xl bg-[var(--ok-bg)] border border-[var(--ok-border)] text-[var(--ok-fg)] text-xs font-medium">
                     {exportNotice}
                   </div>
                 )}
 
-                <p className="text-xs text-slate-500 leading-relaxed pt-3 border-t border-slate-100">
+                <p className="text-xs text-[var(--text-muted)] leading-relaxed pt-3 border-t border-[var(--border-subtle)]">
                   Print mode removes all app navigation automatically and outputs only the clean
                   white single-column resume sheet — built to parse reliably in Greenhouse, Ashby,
                   and Lever.
@@ -1035,11 +1035,11 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
           {/* --------------------------------------------------------------- */}
           <div className="lg:col-span-7 print:w-full">
             {/* Mode Switcher Bar (Hidden on Print) */}
-            <div className="no-print bg-white border border-slate-200/80 border-b-0 rounded-t-2xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="no-print bg-[var(--bg-surface)] border border-[var(--border-subtle)] border-b-0 rounded-t-2xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
               <div
                 role="tablist"
                 aria-label="Resume preview mode"
-                className="inline-flex bg-slate-100 p-1 rounded-full border border-slate-200/80"
+                className="inline-flex bg-[var(--bg-recessed)] p-1 rounded-full border border-[var(--border-subtle)]"
               >
                 <button
                   type="button"
@@ -1048,8 +1048,8 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                   onClick={() => setPreviewMode('redline')}
                   className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-all cursor-pointer ${
                     previewMode === 'redline'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   Changes view
@@ -1061,16 +1061,16 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                   onClick={() => setPreviewMode('clean')}
                   className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-all cursor-pointer ${
                     previewMode === 'clean'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   Clean PDF preview
                 </button>
               </div>
 
-              <div className="text-xs text-slate-500 flex items-center gap-2">
-                <FileText className="w-3.5 h-3.5 text-slate-400" />
+              <div className="text-xs text-[var(--text-muted)] flex items-center gap-2">
+                <FileText className="w-3.5 h-3.5 text-[var(--text-muted)]" />
                 <span>
                   {previewMode === 'redline'
                     ? `${analysis.confirmedKeywords.length} added · ${promotedCount} promoted`
@@ -1083,34 +1083,34 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
             {/* VIEW A: CHANGES PREVIEW (HIDDEN ON PRINT)                     */}
             {/* ============================================================= */}
             {previewMode === 'redline' && (
-              <div className="no-print bg-white border border-slate-200/80 rounded-b-2xl shadow-xs p-6 sm:p-8 space-y-6">
+              <div className="no-print bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-b-2xl shadow-xs p-6 sm:p-8 space-y-6">
                 {/* Preview Header */}
-                <div className="pb-5 border-b border-slate-200/80 flex flex-wrap items-start justify-between gap-4">
+                <div className="pb-5 border-b border-[var(--border-subtle)] flex flex-wrap items-start justify-between gap-4">
                   <div className="space-y-1.5 min-w-0">
-                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 text-xs font-medium">
+                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent-text)] text-xs font-medium">
                       Tailored for {activeJob.company}
                     </span>
-                    <h2 className="font-editorial text-2xl sm:text-3xl font-bold text-slate-900 leading-tight">
+                    <h2 className="font-editorial text-2xl sm:text-3xl font-bold text-[var(--text-primary)] leading-tight">
                       {candidate.name}
                     </h2>
                     <div className="flex flex-wrap items-center gap-2">
-                      <p className="text-sm font-medium text-slate-600">{resolvedHeadline}</p>
+                      <p className="text-sm font-medium text-[var(--text-secondary)]">{resolvedHeadline}</p>
                       {activeCustomHeadline.trim() && (
-                        <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70">
+                        <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-[var(--ok-bg)] text-[var(--ok-fg)] border border-[var(--ok-border)]">
                           Custom headline
                         </span>
                       )}
                     </div>
                     {contactParts.length > 0 && (
-                      <p className="text-xs text-slate-500">{contactParts.join(' · ')}</p>
+                      <p className="text-xs text-[var(--text-muted)]">{contactParts.join(' · ')}</p>
                     )}
                   </div>
 
-                  <div className="border border-slate-200/80 bg-slate-50/70 rounded-xl px-4 py-2.5 text-right shrink-0">
-                    <div className="text-[11px] font-medium text-slate-500">Match score</div>
-                    <div className="font-mono-data text-sm font-bold text-slate-900 mt-0.5">
+                  <div className="border border-[var(--border-subtle)] bg-[var(--bg-recessed)] rounded-xl px-4 py-2.5 text-right shrink-0">
+                    <div className="text-[11px] font-medium text-[var(--text-muted)]">Match score</div>
+                    <div className="font-mono-data text-sm font-bold text-[var(--text-primary)] mt-0.5">
                       {analysis.beforeScore}% →{' '}
-                      <span className={scoreDelta > 0 ? 'text-emerald-600' : 'text-slate-900'}>
+                      <span className={scoreDelta > 0 ? 'text-[var(--ok-fg)]' : 'text-[var(--text-primary)]'}>
                         {analysis.afterScore}%
                       </span>
                     </div>
@@ -1120,12 +1120,12 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                 {/* Tailored Summary Block */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-slate-900">Summary</span>
-                    <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70">
+                    <span className="text-xs font-semibold text-[var(--text-primary)]">Summary</span>
+                    <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-[var(--ok-bg)] text-[var(--ok-fg)] border border-[var(--ok-border)]">
                       Fact-checked
                     </span>
                   </div>
-                  <div className="p-4 bg-slate-50/70 border border-slate-200/80 rounded-xl text-sm leading-relaxed text-slate-700">
+                  <div className="p-4 bg-[var(--bg-recessed)] border border-[var(--border-subtle)] rounded-xl text-sm leading-relaxed text-[var(--text-secondary)]">
                     {renderHighlightedText(analysis.tailoredSummary, alignedKeywords)}
                   </div>
                 </div>
@@ -1133,21 +1133,21 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                 {/* Technical Skills Matrix */}
                 <div className="space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-slate-900">Technical skills</span>
+                    <span className="text-xs font-semibold text-[var(--text-primary)]">Technical skills</span>
                     <div className="flex items-center gap-3 text-xs">
-                      <span className="text-emerald-700 font-medium">+ Confirmed addition</span>
-                      <span className="text-amber-700 font-medium">Excluded gap</span>
+                      <span className="text-[var(--ok-fg)] font-medium">+ Confirmed addition</span>
+                      <span className="text-[var(--warn-fg)] font-medium">Excluded gap</span>
                     </div>
                   </div>
 
-                  <div className="p-4 bg-slate-50/50 border border-slate-200/80 rounded-xl space-y-3.5">
+                  <div className="p-4 bg-[var(--bg-recessed)] border border-[var(--border-subtle)] rounded-xl space-y-3.5">
                     <div className="flex flex-wrap gap-1.5">
                       {analysis.matchedKeywords.map((skill) => (
                         <span
                           key={`m-${skill}`}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-slate-200 text-slate-800 text-xs font-medium"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-primary)] text-xs font-medium"
                         >
-                          <Check className="w-3 h-3 text-emerald-600" />
+                          <Check className="w-3 h-3 text-[var(--ok-fg)]" />
                           <span>{skill}</span>
                         </span>
                       ))}
@@ -1155,7 +1155,7 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                       {analysis.confirmedKeywords.map((skill) => (
                         <span
                           key={`c-${skill}`}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200/70 text-emerald-700 text-xs font-semibold"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--ok-bg)] border border-[var(--ok-border)] text-[var(--ok-fg)] text-xs font-semibold"
                         >
                           <span>+ {skill}</span>
                         </span>
@@ -1164,7 +1164,7 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                       {remainingVerifiedSkills.map((skill) => (
                         <span
                           key={`r-${skill}`}
-                          className="inline-flex items-center px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 text-xs"
+                          className="inline-flex items-center px-2.5 py-1 rounded-full bg-[var(--bg-recessed)] text-[var(--text-secondary)] text-xs"
                         >
                           {skill}
                         </span>
@@ -1172,8 +1172,8 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                     </div>
 
                     {analysis.stillMissingKeywords.length > 0 && (
-                      <div className="pt-3 border-t border-dashed border-slate-200 space-y-2">
-                        <div className="text-xs font-medium text-amber-700">
+                      <div className="pt-3 border-t border-dashed border-[var(--border-subtle)] space-y-2">
+                        <div className="text-xs font-medium text-[var(--warn-fg)]">
                           Not yet on your resume · excluded from export (
                           {analysis.stillMissingKeywords.length})
                         </div>
@@ -1181,7 +1181,7 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                           {analysis.stillMissingKeywords.map((skill) => (
                             <span
                               key={`miss-${skill}`}
-                              className="inline-flex items-center px-2.5 py-0.5 rounded-full border border-amber-200/70 bg-amber-50 text-amber-700 text-xs"
+                              className="inline-flex items-center px-2.5 py-0.5 rounded-full border border-[var(--warn-border)] bg-[var(--warn-bg)] text-[var(--warn-fg)] text-xs"
                             >
                               {skill}
                             </span>
@@ -1195,15 +1195,15 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                 {/* Experience Timeline (Preserved Employer Context) */}
                 {roleTimeline.length > 0 && (
                   <div className="space-y-2">
-                    <span className="text-xs font-semibold text-slate-900">Experience timeline</span>
-                    <div className="p-4 bg-slate-50/50 border border-slate-200/80 rounded-xl space-y-1.5">
+                    <span className="text-xs font-semibold text-[var(--text-primary)]">Experience timeline</span>
+                    <div className="p-4 bg-[var(--bg-recessed)] border border-[var(--border-subtle)] rounded-xl space-y-1.5">
                       {roleTimeline.map((role) => (
                         <div
                           key={role}
-                          className="text-xs text-slate-700 flex items-center gap-2.5"
+                          className="text-xs text-[var(--text-secondary)] flex items-center gap-2.5"
                         >
                           <span
-                            className="w-1.5 h-1.5 rounded-full bg-blue-600 shrink-0"
+                            className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] shrink-0"
                             aria-hidden="true"
                           />
                           <span>{role}</span>
@@ -1216,60 +1216,60 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                 {/* Ranked Experience Bullets */}
                 <div className="space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-slate-900">
+                    <span className="text-xs font-semibold text-[var(--text-primary)]">
                       Experience bullets ·{' '}
-                      <span className="font-normal text-slate-500">
+                      <span className="font-normal text-[var(--text-muted)]">
                         {autoRankBullets ? 'Most relevant first' : 'Original resume order'}
                       </span>
                     </span>
-                    <span className="text-xs font-mono-data text-slate-500">
+                    <span className="text-xs font-mono-data text-[var(--text-muted)]">
                       {analysis.rankedBullets.length} lines
                     </span>
                   </div>
 
                   {analysis.rankedBullets.length === 0 ? (
-                    <div className="p-4 bg-slate-50/70 border border-slate-200/80 rounded-xl text-xs text-slate-500 leading-relaxed">
+                    <div className="p-4 bg-[var(--bg-recessed)] border border-[var(--border-subtle)] rounded-xl text-xs text-[var(--text-muted)] leading-relaxed">
                       No bullet lines were extracted from this resume text. Add standard dash (`-`)
                       or bulleted experience lines in Reality Check to enable per-bullet ranking.
                     </div>
                   ) : (
-                    <div className="divide-y divide-slate-100 border border-slate-200/80 rounded-xl overflow-hidden bg-white">
+                    <div className="divide-y divide-[var(--border-subtle)] border border-[var(--border-subtle)] rounded-xl overflow-hidden bg-[var(--bg-surface)]">
                       {analysis.rankedBullets.map((bullet, idx) => (
                         <div
                           key={`${idx}-${bullet.original.slice(0, 28)}`}
                           className={`p-4 flex gap-3.5 ${
-                            bullet.promoted ? 'bg-blue-50/30' : 'bg-white'
+                            bullet.promoted ? 'bg-[var(--accent-soft)]' : 'bg-[var(--bg-surface)]'
                           }`}
                         >
                           {/* Line Index */}
-                          <div className="font-mono-data text-xs font-medium text-slate-400 pt-0.5 shrink-0 w-6 text-right select-none">
+                          <div className="font-mono-data text-xs font-medium text-[var(--text-muted)] pt-0.5 shrink-0 w-6 text-right select-none">
                             {String(idx + 1).padStart(2, '0')}
                           </div>
 
                           <div className="min-w-0 flex-1 space-y-2">
                             <div className="flex flex-wrap items-center gap-1.5">
                               {bullet.promoted && (
-                                <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200/70 text-emerald-700 text-[11px] font-medium">
+                                <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-[var(--ok-bg)] border border-[var(--ok-border)] text-[var(--ok-fg)] text-[11px] font-medium">
                                   <ArrowUp className="w-3 h-3" />
                                   <span>Promoted</span>
                                 </span>
                               )}
 
-                              <span className="font-mono-data text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                              <span className="font-mono-data text-[11px] px-2 py-0.5 rounded-full bg-[var(--bg-recessed)] text-[var(--text-secondary)]">
                                 Relevance {bullet.relevanceScore}
                               </span>
 
                               {bullet.matchedKeywords.map((kw) => (
                                 <span
                                   key={`${idx}-${kw}`}
-                                  className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-blue-50 text-blue-700"
+                                  className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent-text)]"
                                 >
                                   {kw}
                                 </span>
                               ))}
                             </div>
 
-                            <p className="text-sm text-slate-800 leading-relaxed">
+                            <p className="text-sm text-[var(--text-primary)] leading-relaxed">
                               {renderHighlightedText(bullet.text, bullet.matchedKeywords)}
                             </p>
                           </div>
@@ -1280,11 +1280,11 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                 </div>
 
                 {/* Preview Footer Actions */}
-                <div className="pt-4 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
+                <div className="pt-4 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-3">
                   <button
                     type="button"
                     onClick={() => setPreviewMode('clean')}
-                    className="px-4 py-2 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium transition-colors cursor-pointer"
+                    className="px-4 py-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] text-xs font-medium transition-colors cursor-pointer"
                   >
                     Inspect clean PDF preview →
                   </button>
@@ -1292,7 +1292,7 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                   <button
                     type="button"
                     onClick={handlePrintPdf}
-                    className="px-5 py-2 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium shadow-xs inline-flex items-center gap-2 transition-colors cursor-pointer"
+                    className="px-5 py-2 rounded-full bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-medium shadow-xs inline-flex items-center gap-2 transition-colors cursor-pointer"
                   >
                     {isPro ? <Printer className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
                     <span>{isPro ? 'Print ATS PDF' : 'Unlock Pro PDF'}</span>
@@ -1307,18 +1307,18 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                 so window.print() ALWAYS outputs ONLY this clean single-column resume. */}
             {/* ============================================================= */}
             <div
-              className={`print-only-sheet bg-white text-slate-900 border border-slate-200/80 rounded-b-2xl shadow-xs p-7 sm:p-10 space-y-5 ${
+              className={`print-only-sheet bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-subtle)] rounded-b-2xl shadow-xs p-7 sm:p-10 space-y-5 ${
                 previewMode === 'clean' ? 'block' : 'hidden print:block'
               }`}
             >
               {/* Single-Column Candidate Masthead (uses <div>, NOT <header>, so @media print preserves it) */}
-              <div className="pb-4 border-b border-slate-300 space-y-1">
-                <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight text-slate-900 leading-tight">
+              <div className="pb-4 border-b border-[var(--border-default)] space-y-1">
+                <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight text-[var(--text-primary)] leading-tight">
                   {candidate.name}
                 </h1>
-                <div className="text-sm font-medium text-slate-700">{resolvedHeadline}</div>
+                <div className="text-sm font-medium text-[var(--text-secondary)]">{resolvedHeadline}</div>
                 {contactParts.length > 0 && (
-                  <div className="font-mono-data text-xs text-slate-500 pt-0.5">
+                  <div className="font-mono-data text-xs text-[var(--text-muted)] pt-0.5">
                     {contactParts.join('  |  ')}
                   </div>
                 )}
@@ -1326,29 +1326,29 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
 
               {/* Summary */}
               <section className="space-y-1.5">
-                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-900 border-b border-slate-200 pb-1">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)] border-b border-[var(--border-subtle)] pb-1">
                   Summary
                 </h2>
-                <p className="text-[13px] leading-[1.6] text-slate-800">
+                <p className="text-[13px] leading-[1.6] text-[var(--text-primary)]">
                   {analysis.tailoredSummary}
                 </p>
               </section>
 
               {/* Technical Skills */}
               <section className="space-y-1.5">
-                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-900 border-b border-slate-200 pb-1">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)] border-b border-[var(--border-subtle)] pb-1">
                   Technical Skills
                 </h2>
-                <div className="space-y-1 text-[13px] leading-[1.55] text-slate-800">
+                <div className="space-y-1 text-[13px] leading-[1.55] text-[var(--text-primary)]">
                   {alignedKeywords.length > 0 && (
                     <p>
-                      <strong className="font-semibold text-slate-900">Role-Aligned Stack:</strong>{' '}
+                      <strong className="font-semibold text-[var(--text-primary)]">Role-Aligned Stack:</strong>{' '}
                       {alignedKeywords.join(', ')}
                     </p>
                   )}
                   {remainingVerifiedSkills.length > 0 && (
                     <p>
-                      <strong className="font-semibold text-slate-900">
+                      <strong className="font-semibold text-[var(--text-primary)]">
                         {alignedKeywords.length > 0
                           ? 'Additional Resume Skills:'
                           : 'Core Technologies:'}
@@ -1362,10 +1362,10 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
               {/* Experience Timeline */}
               {roleTimeline.length > 0 && (
                 <section className="space-y-1.5">
-                  <h2 className="text-xs font-bold uppercase tracking-wider text-slate-900 border-b border-slate-200 pb-1">
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)] border-b border-[var(--border-subtle)] pb-1">
                     Experience Timeline
                   </h2>
-                  <ul className="space-y-1 text-[13px] font-medium text-slate-800">
+                  <ul className="space-y-1 text-[13px] font-medium text-[var(--text-primary)]">
                     {roleTimeline.map((role) => (
                       <li key={role}>{role}</li>
                     ))}
@@ -1375,17 +1375,17 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
 
               {/* Selected Experience & Impact */}
               <section className="space-y-1.5">
-                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-900 border-b border-slate-200 pb-1">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)] border-b border-[var(--border-subtle)] pb-1">
                   Selected Experience &amp; Impact
                 </h2>
                 {analysis.rankedBullets.length > 0 ? (
-                  <ul className="list-disc pl-5 space-y-1.5 text-[13px] leading-[1.55] text-slate-800">
+                  <ul className="list-disc pl-5 space-y-1.5 text-[13px] leading-[1.55] text-[var(--text-primary)]">
                     {analysis.rankedBullets.map((bullet, idx) => (
                       <li key={`clean-${idx}-${bullet.original.slice(0, 24)}`}>{bullet.text}</li>
                     ))}
                   </ul>
                 ) : (
-                  <p className="text-[13px] leading-[1.55] text-slate-500">
+                  <p className="text-[13px] leading-[1.55] text-[var(--text-muted)]">
                     Add bulleted project or role accomplishments to your resume to populate this
                     section.
                   </p>
@@ -1395,10 +1395,10 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
               {/* Education (when detected on CV) */}
               {educationLines.length > 0 && (
                 <section className="space-y-1.5">
-                  <h2 className="text-xs font-bold uppercase tracking-wider text-slate-900 border-b border-slate-200 pb-1">
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)] border-b border-[var(--border-subtle)] pb-1">
                     Education
                   </h2>
-                  <ul className="space-y-1 text-[13px] leading-[1.5] text-slate-800">
+                  <ul className="space-y-1 text-[13px] leading-[1.5] text-[var(--text-primary)]">
                     {educationLines.map((edu) => (
                       <li key={edu}>{edu}</li>
                     ))}
