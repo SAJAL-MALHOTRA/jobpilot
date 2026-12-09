@@ -55,7 +55,7 @@ export const LiveProductStage: React.FC<LiveProductStageProps> = ({
   onOpenTailorForJob,
 }) => {
   const prefersReducedMotion = useReducedMotion();
-  const [activeTab, setActiveTab] = useState<ArtifactTab>('fit');
+  const [activeTab, setActiveTab] = useState<ArtifactTab>('pitch');
   const [copiedPitch, setCopiedPitch] = useState(false);
 
   const sampleCandidate = useMemo(() => {
@@ -122,9 +122,9 @@ export const LiveProductStage: React.FC<LiveProductStageProps> = ({
   };
 
   const tabs: { id: ArtifactTab; label: string; icon: React.FC<{ className?: string }> }[] = [
-    { id: 'fit', label: 'Skill Fit', icon: Sparkles },
-    { id: 'diff', label: 'Bullet Diff', icon: GitCompare },
     { id: 'pitch', label: 'Cold Pitch', icon: Mail },
+    { id: 'diff', label: 'Bullet Diff', icon: GitCompare },
+    { id: 'fit', label: 'Skill Fit', icon: Sparkles },
   ];
 
   const matchedLower = new Set(matchedSkills.map((s) => s.toLowerCase()));
@@ -135,17 +135,17 @@ export const LiveProductStage: React.FC<LiveProductStageProps> = ({
       className="scroll-mt-20 max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 pt-24 pb-20 sm:pt-32 sm:pb-28"
       aria-label="Example output artifacts from JobPilot"
     >
-      {/* Clean editorial section header — zero eyebrow kicker, zero score hype */}
+      {/* Sharp, outcome-driven section header */}
       <div className="max-w-2xl space-y-3 mb-10 sm:mb-12">
         <h2
           className="font-editorial text-[clamp(26px,3vw,40px)] font-bold leading-[1.1] tracking-[-0.03em] text-balance"
           style={{ color: 'var(--text-primary)' }}
         >
-          What you actually get back.
+          Skip the portal. Reach the team directly.
         </h2>
         <p className="text-sm sm:text-base leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-          No arbitrary compatibility scores. Drop a CV to see exact skill overlap, a fact-locked bullet rewrite,
-          and a direct outreach note for any open startup role.
+          Turn your resume into a sharp hiring-manager note, a tailored bullet rewrite, and an exact skill
+          check for any open startup role — ready in seconds.
         </p>
       </div>
 
@@ -430,8 +430,8 @@ export const LiveProductStage: React.FC<LiveProductStageProps> = ({
                       <span>See all open roles at {job.company}</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </button>
-                    <TactileButton size="sm" onClick={() => setActiveTab('diff')}>
-                      <span>Inspect bullet diff</span>
+                    <TactileButton size="sm" onClick={() => setActiveTab('pitch')}>
+                      <span>Back to cold pitch</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </TactileButton>
                   </div>
@@ -502,8 +502,8 @@ export const LiveProductStage: React.FC<LiveProductStageProps> = ({
                       <span>Open ATS Resume Tailor</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </button>
-                    <TactileButton size="sm" onClick={() => setActiveTab('pitch')}>
-                      <span>Preview cold pitch</span>
+                    <TactileButton size="sm" onClick={() => setActiveTab('fit')}>
+                      <span>Check skill fit</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </TactileButton>
                   </div>
@@ -557,9 +557,15 @@ export const LiveProductStage: React.FC<LiveProductStageProps> = ({
                   </div>
 
                   <div className="pt-4 border-t flex flex-wrap items-center justify-between gap-3" style={{ borderColor: 'var(--border-subtle)' }}>
-                    <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                      Generated locally for any saved or matched role.
-                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('diff')}
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold hover:underline underline-offset-4"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
+                      <span>Inspect bullet diff</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
                     <TactileButton size="sm" onClick={handleCopyPitch}>
                       {copiedPitch ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                       <span>{copiedPitch ? 'Copied draft' : 'Copy outreach draft'}</span>
