@@ -1,110 +1,155 @@
 import React, { useMemo, useState } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
-import { ArrowRight, Check, Plus, RotateCcw } from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { ArrowRight, Check, Copy, FileText, GitCompare, Mail, Sparkles } from 'lucide-react';
 import type { CandidateResume, RealJob } from '../types';
 import { buildCandidateResume } from '../lib/resumeDetector';
-import { generateRealityCheck, SAMPLE_RESUMES } from '../lib/realityCheck';
+import { SAMPLE_RESUMES, scoreJobAgainstResume } from '../lib/realityCheck';
 import { TactileButton } from './ui';
 
 interface LiveProductStageProps {
   jobs: RealJob[];
   onLoadFullSample: (candidate: CandidateResume) => void;
   onFilterCompany?: (company: string) => void;
+  onOpenTailorForJob?: (jobId: string) => void;
 }
 
-function computeReadiness(candidate: CandidateResume, jobs: RealJob[]) {
-  const report = generateRealityCheck(candidate, jobs);
-  const passed = report.signalAudit.filter((s) => s.passed).length;
-  const relevantPool = Math.max(1, report.relevantPoolCount);
-  const directEmailPool = Math.max(1, report.matches.filter((m) => Boolean(m.job.contactEmail)).length);
-  const reach = Math.min(
-    100,
-    Math.round(((report.strongFitCount + report.goodFitCount * 0.5) / Math.max(1, relevantPool * 0.25)) * 100),
-  );
-  const proof = Math.round((passed / report.signalAudit.length) * 100);
-  const stack = Math.min(100, Math.round((candidate.skills.length / 10) * 100));
-  const access = Math.min(
-    100,
-    Math.round((report.directEmailFitCount / Math.max(1, directEmailPool * 0.35)) * 100),
-  );
-  const readiness = Math.round(reach * 0.4 + proof * 0.3 + stack * 0.2 + access * 0.1);
-  return { report, readiness };
-}
+type ArtifactTab = 'fit' | 'diff' | 'pitch';
+
+const FEATURED_COMPANIES = [
+  'Vercel',
+  'Stripe',
+  'Notion',
+  'Supabase',
+  'Cloudflare',
+  'Figma',
+  'Databricks',
+  'Anthropic',
+  'ClickHouse',
+  'Ramp',
+  'Replit',
+  'Linear',
+];
+
+const RESUME_EXCERPT = {
+  name: 'Rohan Kulkarni',
+  headline: 'Full-Stack Engineer · Bengaluru / Remote',
+  skills: ['TypeScript', 'React', 'Next.js', 'Node.js', 'PostgreSQL', 'Redis', 'GraphQL'],
+  originalBullet:
+    'Worked on web dashboard and helped optimize backend database queries for finance users.',
+  rewrittenBullet:
+    'Cut p95 invoice dashboard latency 58% across 14,000 finance teams by indexing PostgreSQL queries and adding Redis caching in TypeScript and Node.js.',
+  proofHighlight: '58% p95 latency drop across 14,000 teams · $4.2M monthly Stripe webhook pipeline',
+};
 
 /**
- * Live interactive product stage powered directly by public/jobs.json and generateRealityCheck().
- * Visitors switch between real sample engineering profiles and toggle missing skills live
- * to see readiness scores, ranked startup matches, and demand gaps recalculate instantaneously.
+ * Zero-score Product Output Showcase (#examples).
+ * Demonstrates the three concrete artifacts JobPilot produces for any live startup role:
+ * 1) Exact skill fit (matched vs. missing — no arbitrary percentages)
+ * 2) Fact-locked resume bullet diff (red/green code-review style)
+ * 3) Concise direct outreach note grounded in real shipped work
  */
 export const LiveProductStage: React.FC<LiveProductStageProps> = ({
   jobs,
   onLoadFullSample,
   onFilterCompany,
+  onOpenTailorForJob,
 }) => {
   const prefersReducedMotion = useReducedMotion();
-  const [selectedIdx, setSelectedIdx] = useState(0);
-  const [addedSkills, setAddedSkills] = useState<string[]>([]);
+  const [activeTab, setActiveTab] = useState<ArtifactTab>('fit');
+  const [copiedPitch, setCopiedPitch] = useState(false);
 
-  const preset = SAMPLE_RESUMES[selectedIdx] ?? SAMPLE_RESUMES[0];
+  const sampleCandidate = useMemo(() => {
+    const preset = SAMPLE_RESUMES[0];
+    return buildCandidateResume(preset.text, preset.label);
+  }, []);
 
-  // Baseline evaluation (used to surface top missing skills & compute live delta)
-  const baseline = useMemo(() => {
-    if (!preset || jobs.length === 0) return null;
-    const parsed = buildCandidateResume(preset.text, preset.label);
-    return { parsed, ...computeReadiness(parsed, jobs) };
-  }, [preset, jobs]);
+  // Pick one real, recognizable startup role from public/jobs.json that shows BOTH matched skills and 1-2 realistic gaps
+  const featuredMatch = useMemo(() => {
+    if (jobs.length === 0) return null;
 
-  // Active evaluation including any visitor-toggled what-if skills
-  const active = useMemo(() => {
-    if (!baseline) return null;
-    if (addedSkills.length === 0) return baseline;
-    const mergedSkills = Array.from(new Set([...baseline.parsed.skills, ...addedSkills]));
-    const augmented: CandidateResume = {
-      ...baseline.parsed,
-      skills: mergedSkills,
-    };
-    return { parsed: augmented, ...computeReadiness(augmented, jobs) };
-  }, [baseline, addedSkills, jobs]);
+    const preferredSet = new Set(FEATURED_COMPANIES.map((c) => c.toLowerCase()));
+    let bestPreferred = null as ReturnType<typeof scoreJobAgainstResume> | null;
+    let bestFallback = null as ReturnType<typeof scoreJobAgainstResume> | null;
 
-  if (!baseline || !active) return null;
+    for (const job of jobs) {
+      if (!job.skills || job.skills.length < 3) continue;
+      const scored = scoreJobAgainstResume(job, sampleCandidate, job.skills);
+      const hasRichOverlap = scored.matchedSkills.length >= 2 && scored.missingSkills.length >= 1 && scored.missingSkills.length <= 3;
+      if (!hasRichOverlap) continue;
 
-  const toggleableSkills = baseline.report.topMissingSkills.slice(0, 3).map((g) => g.skill);
-  const readinessDelta = active.readiness - baseline.readiness;
-  const strongDelta = active.report.strongFitCount - baseline.report.strongFitCount;
-  const topMatches = active.report.matches.slice(0, 3);
+      if (preferredSet.has(job.company.toLowerCase())) {
+        if (!bestPreferred || scored.matchedSkills.length > bestPreferred.matchedSkills.length) {
+          bestPreferred = scored;
+        }
+      } else if (!bestFallback || scored.matchedSkills.length > bestFallback.matchedSkills.length) {
+        bestFallback = scored;
+      }
+    }
 
-  const handleSelectProfile = (idx: number) => {
-    setSelectedIdx(idx);
-    setAddedSkills([]);
+    if (bestPreferred) return bestPreferred;
+    if (bestFallback) return bestFallback;
+
+    const firstWithSkills = jobs.find((j) => (j.skills?.length ?? 0) >= 2) ?? jobs[0];
+    return firstWithSkills ? scoreJobAgainstResume(firstWithSkills, sampleCandidate, firstWithSkills.skills) : null;
+  }, [jobs, sampleCandidate]);
+
+  if (!featuredMatch) return null;
+
+  const { job, matchedSkills, missingSkills } = featuredMatch;
+  const companySlug = job.company.toLowerCase().replace(/[^a-z0-9]/g, '') || 'startup';
+  const pitchEmail = job.contactEmail || `engineering@${companySlug}.com`;
+  const pitchSubject = `${job.title} — ${matchedSkills.slice(0, 2).join(' & ')} latency work`;
+  const pitchBody = [
+    `Hi ${job.company} team,`,
+    '',
+    `Saw you're hiring for ${job.title}. Over the past 3 years I built a ${matchedSkills.slice(0, 3).join(', ')} reconciliation workspace used by 14,000 teams and cut p95 query latency by 58%.`,
+    '',
+    missingSkills.length > 0
+      ? `I noticed ${missingSkills[0]} on the posting — happy to share a quick repo walkthrough alongside my resume if helpful.`
+      : `Happy to send a 2-minute walkthrough of the architecture alongside my resume if helpful.`,
+    '',
+    `Best,\nRohan`,
+  ].join('\n');
+
+  const handleCopyPitch = async () => {
+    try {
+      await navigator.clipboard.writeText(`Subject: ${pitchSubject}\n\n${pitchBody}`);
+      setCopiedPitch(true);
+      window.setTimeout(() => setCopiedPitch(false), 2000);
+    } catch {
+      // clipboard blocked in non-secure context
+    }
   };
 
-  const handleToggleSkill = (skill: string) => {
-    setAddedSkills((prev) =>
-      prev.includes(skill) ? prev.filter((s) => s !== skill) : [...prev, skill],
-    );
-  };
+  const tabs: { id: ArtifactTab; label: string; icon: React.FC<{ className?: string }> }[] = [
+    { id: 'fit', label: 'Skill Fit', icon: Sparkles },
+    { id: 'diff', label: 'Bullet Diff', icon: GitCompare },
+    { id: 'pitch', label: 'Cold Pitch', icon: Mail },
+  ];
+
+  const matchedLower = new Set(matchedSkills.map((s) => s.toLowerCase()));
 
   return (
     <section
       id="examples"
       className="scroll-mt-20 max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 pt-24 pb-20 sm:pt-32 sm:pb-28"
-      aria-label="Live interactive match preview"
+      aria-label="Example output artifacts from JobPilot"
     >
-      {/* Clean editorial section header — zero eyebrow kicker */}
+      {/* Clean editorial section header — zero eyebrow kicker, zero score hype */}
       <div className="max-w-2xl space-y-3 mb-10 sm:mb-12">
         <h2
           className="font-editorial text-[clamp(26px,3vw,40px)] font-bold leading-[1.1] tracking-[-0.03em] text-balance"
           style={{ color: 'var(--text-primary)' }}
         >
-          See your real standing in two seconds.
+          What you actually get back.
         </h2>
         <p className="text-sm sm:text-base leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-          Switch profiles or toggle a missing skill below. Every match score, company rank, and demand bar
-          recalculates live in your tab against today&apos;s {jobs.length.toLocaleString()} open roles.
+          No arbitrary compatibility scores. Drop a CV to see exact skill overlap, a fact-locked bullet rewrite,
+          and a direct outreach note for any open startup role.
         </p>
       </div>
 
-      {/* Single unified app-frame — crisp hairline dividers, zero nested floating boxes */}
+      {/* Unified zero-score product artifact frame */}
       <div
         className="rounded-2xl border overflow-hidden"
         style={{
@@ -113,41 +158,52 @@ export const LiveProductStage: React.FC<LiveProductStageProps> = ({
           boxShadow: '0 20px 50px -24px rgba(15, 23, 42, 0.14)',
         }}
       >
-        {/* App-frame top control bar: Profile Switcher + Live What-If Skill Toggles */}
+        {/* Top bar: Live ATS role context + 3 Artifact Mode Tabs */}
         <div
-          className="px-4 py-3.5 sm:px-6 border-b flex flex-col lg:flex-row lg:items-center justify-between gap-3.5"
+          className="px-4 py-3.5 sm:px-6 border-b flex flex-col md:flex-row md:items-center justify-between gap-3.5"
           style={{
             backgroundColor: 'var(--bg-recessed)',
             borderColor: 'var(--border-subtle)',
           }}
         >
-          {/* Segmented profile switcher */}
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: 'var(--ok-fg)' }} />
+            <span className="font-editorial text-sm font-bold shrink-0" style={{ color: 'var(--text-primary)' }}>
+              {job.company}
+            </span>
+            <span style={{ color: 'var(--border-strong)' }}>/</span>
+            <span className="text-xs sm:text-sm truncate" style={{ color: 'var(--text-secondary)' }}>
+              {job.title}
+            </span>
+          </div>
+
           <div
             role="tablist"
-            aria-label="Sample candidate profiles"
-            className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl border self-start"
+            aria-label="Output artifact views"
+            className="inline-flex items-center gap-1 p-1 rounded-xl border self-start md:self-auto"
             style={{
               backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border-subtle)',
             }}
           >
-            {SAMPLE_RESUMES.map((sample, idx) => {
-              const isSelected = idx === selectedIdx;
+            {tabs.map((tab) => {
+              const Icon = tab.icon;
+              const isSelected = activeTab === tab.id;
               return (
                 <button
-                  key={sample.id}
+                  key={tab.id}
                   type="button"
                   role="tab"
                   aria-selected={isSelected}
-                  onClick={() => handleSelectProfile(idx)}
-                  className="relative px-3 py-1.5 rounded-lg text-xs font-medium transition-colors"
+                  onClick={() => setActiveTab(tab.id)}
+                  className="relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors"
                   style={{
                     color: isSelected ? 'var(--text-primary)' : 'var(--text-secondary)',
                   }}
                 >
                   {isSelected && (
                     <motion.span
-                      layoutId="live-stage-profile-pill"
+                      layoutId="artifact-tab-pill"
                       transition={
                         prefersReducedMotion
                           ? { duration: 0 }
@@ -160,283 +216,358 @@ export const LiveProductStage: React.FC<LiveProductStageProps> = ({
                       }}
                     />
                   )}
-                  <span className="relative z-10">{sample.label}</span>
+                  <Icon className="relative z-10 w-3.5 h-3.5" />
+                  <span className="relative z-10">{tab.label}</span>
                 </button>
               );
             })}
-          </div>
-
-          {/* Interactive what-if skill toggles */}
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-medium mr-0.5" style={{ color: 'var(--text-muted)' }}>
-              Test adding a skill:
-            </span>
-            {toggleableSkills.map((skill) => {
-              const activeChip = addedSkills.includes(skill);
-              return (
-                <button
-                  key={skill}
-                  type="button"
-                  onClick={() => handleToggleSkill(skill)}
-                  aria-pressed={activeChip}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border font-mono-data text-[11.5px] font-medium transition-all active:scale-[0.97]"
-                  style={
-                    activeChip
-                      ? {
-                          backgroundColor: 'var(--accent)',
-                          borderColor: 'var(--accent)',
-                          color: '#FFFFFF',
-                        }
-                      : {
-                          backgroundColor: 'var(--bg-surface)',
-                          borderColor: 'var(--border-default)',
-                          color: 'var(--text-primary)',
-                        }
-                  }
-                >
-                  {activeChip ? <Check className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
-                  <span>{skill}</span>
-                </button>
-              );
-            })}
-            {addedSkills.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setAddedSkills([])}
-                className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium hover:underline"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                <RotateCcw className="w-3 h-3" />
-                <span>Reset</span>
-              </button>
-            )}
           </div>
         </div>
 
-        {/* App-frame main workspace: 12-col hairline-divided split */}
+        {/* Asymmetric 12-col hairline-divided artifact workspace */}
         <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-[var(--border-subtle)]">
-          {/* LEFT 7 COLS: Ranked Live Matches */}
-          <div className="lg:col-span-7 flex flex-col justify-between">
-            <div>
-              <div
-                className="px-5 py-3.5 sm:px-6 border-b flex items-center justify-between gap-3"
-                style={{ borderColor: 'var(--border-subtle)' }}
-              >
-                <span className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
-                  Top ranked startup matches
+          {/* LEFT 5 COLS: Pinned Resume Source Excerpt */}
+          <div className="lg:col-span-5 p-5 sm:p-7 flex flex-col justify-between gap-6">
+            <div className="space-y-5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-2 text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  <FileText className="w-3.5 h-3.5" style={{ color: 'var(--text-muted)' }} />
+                  <span>Source CV excerpt</span>
                 </span>
                 <span className="font-mono-data text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  {active.report.strongFitCount.toLocaleString()} strong · {active.report.goodFitCount.toLocaleString()} good
-                  {strongDelta > 0 && (
-                    <span className="ml-1.5 font-semibold" style={{ color: 'var(--ok-fg)' }}>
-                      (+{strongDelta} strong)
-                    </span>
-                  )}
+                  Parsed locally
                 </span>
               </div>
 
-              <div className="divide-y divide-[var(--border-subtle)]">
-                {topMatches.map((match, idx) => (
-                  <button
-                    key={`${match.job.id}-${idx}`}
-                    type="button"
-                    onClick={() => onFilterCompany?.(match.job.company)}
-                    className="w-full text-left px-5 py-4 sm:px-6 transition-colors hover:bg-[var(--bg-hover)] flex items-start justify-between gap-4 group"
-                  >
-                    <div className="min-w-0 space-y-1.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span
-                          className="font-editorial text-sm sm:text-[15px] font-bold"
-                          style={{ color: 'var(--text-primary)' }}
-                        >
-                          {match.job.company}
-                        </span>
-                        <span style={{ color: 'var(--border-strong)' }}>·</span>
-                        <span
-                          className="text-xs sm:text-sm font-medium truncate"
-                          style={{ color: 'var(--text-secondary)' }}
-                        >
-                          {match.job.title}
-                        </span>
-                      </div>
+              <div className="space-y-1">
+                <div className="font-editorial text-base font-bold" style={{ color: 'var(--text-primary)' }}>
+                  {RESUME_EXCERPT.name}
+                </div>
+                <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                  {RESUME_EXCERPT.headline}
+                </div>
+              </div>
 
-                      <p className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>
-                        {match.reasonLine}
-                      </p>
+              {/* Highlighted resume bullet responding contextually to the active right-hand tab */}
+              <div className="space-y-2.5 text-xs sm:text-[13px] leading-relaxed">
+                <div
+                  className="rounded-lg border px-3.5 py-2.5 transition-colors"
+                  style={
+                    activeTab === 'diff'
+                      ? {
+                          backgroundColor: 'var(--warn-bg)',
+                          borderColor: 'var(--warn-border)',
+                          color: 'var(--text-primary)',
+                        }
+                      : {
+                          backgroundColor: 'var(--bg-recessed)',
+                          borderColor: 'var(--border-subtle)',
+                          color: 'var(--text-secondary)',
+                        }
+                  }
+                >
+                  &ldquo;{RESUME_EXCERPT.originalBullet}&rdquo;
+                </div>
+                <div
+                  className="rounded-lg border px-3.5 py-2.5 transition-colors"
+                  style={
+                    activeTab === 'pitch'
+                      ? {
+                          backgroundColor: 'var(--accent-soft)',
+                          borderColor: 'var(--accent-border)',
+                          color: 'var(--text-primary)',
+                        }
+                      : {
+                          backgroundColor: 'var(--bg-recessed)',
+                          borderColor: 'var(--border-subtle)',
+                          color: 'var(--text-secondary)',
+                        }
+                  }
+                >
+                  Verified metrics: {RESUME_EXCERPT.proofHighlight}
+                </div>
+              </div>
 
-                      <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                        {match.matchedSkills.slice(0, 4).map((sk) => (
-                          <span
-                            key={sk}
-                            className="font-mono-data text-[10.5px] px-1.5 py-0.5 rounded-[4px]"
-                            style={{
-                              backgroundColor: 'var(--ok-bg)',
-                              color: 'var(--ok-fg)',
-                            }}
-                          >
-                            {sk}
-                          </span>
-                        ))}
-                        {match.missingSkills.slice(0, 2).map((sk) => (
-                          <span
-                            key={sk}
-                            className="font-mono-data text-[10.5px] px-1.5 py-0.5 rounded-[4px]"
-                            style={{
-                              backgroundColor: 'var(--bg-recessed)',
-                              color: 'var(--text-muted)',
-                            }}
-                          >
-                            Missing: {sk}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="shrink-0 flex flex-col items-end gap-1">
+              {/* Extracted stack tags — matched tags illuminate cleanly on Skill Fit */}
+              <div className="space-y-2">
+                <div className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
+                  Extracted stack
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {RESUME_EXCERPT.skills.map((skill) => {
+                    const isMatched = activeTab === 'fit' && matchedLower.has(skill.toLowerCase());
+                    return (
                       <span
-                        className="font-mono-data text-base sm:text-lg font-bold tabular-nums"
-                        style={{ color: match.score >= 70 ? 'var(--ok-fg)' : 'var(--text-primary)' }}
+                        key={skill}
+                        className="font-mono-data text-[11px] px-2 py-0.5 rounded-[5px] border transition-colors"
+                        style={
+                          isMatched
+                            ? {
+                                backgroundColor: 'var(--ok-bg)',
+                                borderColor: 'var(--ok-border)',
+                                color: 'var(--ok-fg)',
+                              }
+                            : {
+                                backgroundColor: 'var(--bg-recessed)',
+                                borderColor: 'var(--border-subtle)',
+                                color: 'var(--text-secondary)',
+                              }
+                        }
                       >
-                        {match.score}%
+                        {skill}
                       </span>
-                      <span
-                        className="text-[11px] font-medium inline-flex items-center gap-0.5 opacity-70 group-hover:opacity-100 transition-opacity"
-                        style={{ color: 'var(--accent-text)' }}
-                      >
-                        <span>Filter</span>
-                        <ArrowRight className="w-3 h-3 transition-transform group-hover:translate-x-0.5" />
-                      </span>
-                    </div>
-                  </button>
-                ))}
+                    );
+                  })}
+                </div>
               </div>
             </div>
 
-            {/* Bottom bar inside left pane */}
-            <div
-              className="px-5 py-3.5 sm:px-6 border-t flex flex-wrap items-center justify-between gap-3"
-              style={{
-                backgroundColor: 'var(--bg-recessed)',
-                borderColor: 'var(--border-subtle)',
-              }}
-            >
-              <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-                Stack parsed: <strong style={{ color: 'var(--text-primary)' }}>{active.parsed.skills.length} skills</strong>
-                {' · '}
-                {preset.subtitle}
+            <div className="pt-4 border-t flex items-center justify-between gap-3" style={{ borderColor: 'var(--border-subtle)' }}>
+              <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                Want to test this sample live?
               </span>
-              <TactileButton
-                size="sm"
-                flashSuccessMs={360}
-                successLabel="Opening…"
-                onClick={() => {
-                  window.setTimeout(() => onLoadFullSample(active.parsed), 180);
-                }}
+              <button
+                type="button"
+                onClick={() => onLoadFullSample(sampleCandidate)}
+                className="inline-flex items-center gap-1 text-xs font-semibold hover:underline underline-offset-4"
+                style={{ color: 'var(--accent-text)' }}
               >
-                <span>Open full report</span>
+                <span>Run sample CV</span>
                 <ArrowRight className="w-3.5 h-3.5" />
-              </TactileButton>
+              </button>
             </div>
           </div>
 
-          {/* RIGHT 5 COLS: Live Readiness + Ranked Missing Skill Demand */}
-          <div className="lg:col-span-5 p-5 sm:p-6 flex flex-col justify-between gap-6">
-            {/* Clean inline metrics strip — no nested cards */}
-            <div
-              className="pb-5 border-b flex items-end justify-between gap-4"
-              style={{ borderColor: 'var(--border-subtle)' }}
-            >
-              <div>
-                <div className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
-                  Market readiness
-                </div>
-                <div className="flex items-baseline gap-2 mt-1">
-                  <span
-                    className="font-mono-data text-4xl font-bold tracking-tight tabular-nums"
-                    style={{ color: 'var(--text-primary)' }}
-                  >
-                    {active.readiness}
-                  </span>
-                  <span className="font-mono-data text-sm" style={{ color: 'var(--text-muted)' }}>
-                    /100
-                  </span>
-                  {readinessDelta > 0 && (
-                    <span
-                      className="font-mono-data text-xs font-semibold px-1.5 py-0.5 rounded-[4px]"
-                      style={{ backgroundColor: 'var(--ok-bg)', color: 'var(--ok-fg)' }}
-                    >
-                      +{readinessDelta} pts
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              <div className="text-right">
-                <div className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
-                  Relevant pool
-                </div>
-                <div
-                  className="font-mono-data text-xl font-bold tabular-nums mt-1"
-                  style={{ color: 'var(--text-primary)' }}
+          {/* RIGHT 7 COLS: Active Output Artifact */}
+          <div className="lg:col-span-7 p-5 sm:p-7 flex flex-col justify-between">
+            <AnimatePresence mode="wait">
+              {activeTab === 'fit' && (
+                <motion.div
+                  key="fit"
+                  initial={prefersReducedMotion ? false : { opacity: 0, filter: 'blur(4px)', y: 4 }}
+                  animate={{ opacity: 1, filter: 'blur(0px)', y: 0 }}
+                  exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, filter: 'blur(4px)', y: -4 }}
+                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                  className="space-y-6 flex-1 flex flex-col justify-between"
                 >
-                  {active.report.relevantPoolCount.toLocaleString()}
-                </div>
-              </div>
-            </div>
-
-            {/* Ranked Missing Skills Demand Bars */}
-            <div className="space-y-4 flex-1">
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
-                  Highest-leverage missing skills
-                </span>
-                <span className="font-mono-data text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  Live ATS demand
-                </span>
-              </div>
-
-              <div className="space-y-3.5">
-                {active.report.topMissingSkills.slice(0, 4).map((gap, idx) => (
-                  <div key={gap.skill} className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs gap-2">
-                      <span className="font-mono-data font-semibold" style={{ color: 'var(--text-primary)' }}>
-                        {gap.skill}
-                      </span>
-                      <span className="font-mono-data text-[11px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>
-                        {gap.demandPct}% · {gap.demandCount.toLocaleString()} roles
-                      </span>
+                  <div className="space-y-5">
+                    <div className="space-y-1">
+                      <h3 className="font-editorial text-lg sm:text-xl font-bold tracking-[-0.02em]" style={{ color: 'var(--text-primary)' }}>
+                        Exact skill overlap for {job.company}
+                      </h3>
+                      <p className="text-xs sm:text-sm" style={{ color: 'var(--text-secondary)' }}>
+                        {job.location || 'Remote'} · Pulled directly from {job.company}&apos;s public ATS posting.
+                      </p>
                     </div>
-                    <div
-                      className="w-full h-2 rounded-full overflow-hidden"
-                      style={{ backgroundColor: 'var(--bg-recessed)' }}
+
+                    <div className="divide-y divide-[var(--border-subtle)] border-y border-[var(--border-subtle)]">
+                      <div className="py-4 space-y-2.5">
+                        <div className="text-xs font-semibold" style={{ color: 'var(--ok-fg)' }}>
+                          Already on your CV
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {matchedSkills.map((sk) => (
+                            <span
+                              key={sk}
+                              className="inline-flex items-center gap-1 font-mono-data text-xs px-2.5 py-1 rounded-md border"
+                              style={{
+                                backgroundColor: 'var(--ok-bg)',
+                                borderColor: 'var(--ok-border)',
+                                color: 'var(--ok-fg)',
+                              }}
+                            >
+                              <Check className="w-3 h-3" />
+                              <span>{sk}</span>
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="py-4 space-y-2.5">
+                        <div className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                          Asked in the role, missing from your CV
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {missingSkills.length > 0 ? (
+                            missingSkills.map((sk) => (
+                              <span
+                                key={sk}
+                                className="font-mono-data text-xs px-2.5 py-1 rounded-md border"
+                                style={{
+                                  backgroundColor: 'var(--warn-bg)',
+                                  borderColor: 'var(--warn-border)',
+                                  color: 'var(--warn-fg)',
+                                }}
+                              >
+                                {sk}
+                              </span>
+                            ))
+                          ) : (
+                            <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                              Every listed requirement is already covered on this CV.
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <p className="text-xs sm:text-[13.5px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                      <strong style={{ color: 'var(--text-primary)' }}>Takeaway:</strong>{' '}
+                      Lead with your shipped {matchedSkills.slice(0, 2).join(' and ')} production metrics
+                      {missingSkills.length > 0
+                        ? `, and address ${missingSkills[0]} directly in your application note rather than leaving it unmentioned.`
+                        : ' — your stack maps cleanly to the posting.'}
+                    </p>
+                  </div>
+
+                  <div className="pt-4 border-t flex flex-wrap items-center justify-between gap-3" style={{ borderColor: 'var(--border-subtle)' }}>
+                    <button
+                      type="button"
+                      onClick={() => onFilterCompany?.(job.company)}
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold hover:underline underline-offset-4"
+                      style={{ color: 'var(--text-secondary)' }}
                     >
-                      <motion.div
-                        layout
-                        initial={prefersReducedMotion ? false : { width: 0 }}
-                        animate={{ width: `${Math.max(8, Math.min(100, gap.demandPct))}%` }}
-                        transition={
-                          prefersReducedMotion
-                            ? { duration: 0 }
-                            : { duration: 0.45, ease: [0.22, 1, 0.36, 1] }
-                        }
-                        className="h-full rounded-full"
-                        style={{
-                          backgroundColor: idx === 0 ? 'var(--accent)' : 'var(--text-primary)',
-                        }}
-                      />
+                      <span>See all open roles at {job.company}</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                    <TactileButton size="sm" onClick={() => setActiveTab('diff')}>
+                      <span>Inspect bullet diff</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </TactileButton>
+                  </div>
+                </motion.div>
+              )}
+
+              {activeTab === 'diff' && (
+                <motion.div
+                  key="diff"
+                  initial={prefersReducedMotion ? false : { opacity: 0, filter: 'blur(4px)', y: 4 }}
+                  animate={{ opacity: 1, filter: 'blur(0px)', y: 0 }}
+                  exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, filter: 'blur(4px)', y: -4 }}
+                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                  className="space-y-6 flex-1 flex flex-col justify-between"
+                >
+                  <div className="space-y-5">
+                    <div className="space-y-1">
+                      <h3 className="font-editorial text-lg sm:text-xl font-bold tracking-[-0.02em]" style={{ color: 'var(--text-primary)' }}>
+                        Fact-locked ATS bullet rewrite
+                      </h3>
+                      <p className="text-xs sm:text-sm" style={{ color: 'var(--text-secondary)' }}>
+                        Tightens vague phrasing using only metrics and tools already verified in your source CV.
+                      </p>
+                    </div>
+
+                    {/* Code-review style red/green diff */}
+                    <div
+                      className="rounded-xl border overflow-hidden divide-y divide-[var(--border-subtle)] text-xs sm:text-[13.5px] leading-relaxed"
+                      style={{ borderColor: 'var(--border-default)' }}
+                    >
+                      <div
+                        className="px-4 py-3.5 flex items-start gap-3"
+                        style={{ backgroundColor: 'var(--danger-bg)', color: 'var(--danger-fg)' }}
+                      >
+                        <span className="font-mono-data font-bold select-none shrink-0">−</span>
+                        <span className="line-through opacity-85">{RESUME_EXCERPT.originalBullet}</span>
+                      </div>
+                      <div
+                        className="px-4 py-4 flex items-start gap-3"
+                        style={{ backgroundColor: 'var(--ok-bg)', color: 'var(--text-primary)' }}
+                      >
+                        <span className="font-mono-data font-bold select-none shrink-0" style={{ color: 'var(--ok-fg)' }}>
+                          +
+                        </span>
+                        <span className="font-medium">{RESUME_EXCERPT.rewrittenBullet}</span>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs" style={{ color: 'var(--text-muted)' }}>
+                      <span className="inline-flex items-center gap-1.5">
+                        <Check className="w-3.5 h-3.5" style={{ color: 'var(--ok-fg)' }} />
+                        <span>Zero invented skills or inflated numbers</span>
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <Check className="w-3.5 h-3.5" style={{ color: 'var(--ok-fg)' }} />
+                        <span>Exports as single-column ATS PDF</span>
+                      </span>
                     </div>
                   </div>
-                ))}
-              </div>
-            </div>
 
-            {/* Transparent scoring formula line */}
-            <div
-              className="pt-4 border-t font-mono-data text-[11px] leading-relaxed"
-              style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
-            >
-              Formula: 72 pts skill overlap + 18 pts role match + 8 pts stack depth. Zero black-box weights.
-            </div>
+                  <div className="pt-4 border-t flex flex-wrap items-center justify-between gap-3" style={{ borderColor: 'var(--border-subtle)' }}>
+                    <button
+                      type="button"
+                      onClick={() => onOpenTailorForJob?.(job.id)}
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold hover:underline underline-offset-4"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
+                      <span>Open ATS Resume Tailor</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                    <TactileButton size="sm" onClick={() => setActiveTab('pitch')}>
+                      <span>Preview cold pitch</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </TactileButton>
+                  </div>
+                </motion.div>
+              )}
+
+              {activeTab === 'pitch' && (
+                <motion.div
+                  key="pitch"
+                  initial={prefersReducedMotion ? false : { opacity: 0, filter: 'blur(4px)', y: 4 }}
+                  animate={{ opacity: 1, filter: 'blur(0px)', y: 0 }}
+                  exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, filter: 'blur(4px)', y: -4 }}
+                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                  className="space-y-6 flex-1 flex flex-col justify-between"
+                >
+                  <div className="space-y-4">
+                    <div className="space-y-1">
+                      <h3 className="font-editorial text-lg sm:text-xl font-bold tracking-[-0.02em]" style={{ color: 'var(--text-primary)' }}>
+                        Direct outreach draft
+                      </h3>
+                      <p className="text-xs sm:text-sm" style={{ color: 'var(--text-secondary)' }}>
+                        Short enough for a hiring manager to read in ten seconds, anchored in real work.
+                      </p>
+                    </div>
+
+                    <div
+                      className="rounded-xl border overflow-hidden"
+                      style={{
+                        backgroundColor: 'var(--bg-recessed)',
+                        borderColor: 'var(--border-default)',
+                      }}
+                    >
+                      <div
+                        className="px-4 py-2.5 border-b font-mono-data text-[11px] space-y-1"
+                        style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
+                      >
+                        <div>
+                          To: <span style={{ color: 'var(--text-primary)' }}>{pitchEmail}</span>
+                        </div>
+                        <div className="truncate">
+                          Subject: <span style={{ color: 'var(--text-primary)' }}>{pitchSubject}</span>
+                        </div>
+                      </div>
+                      <pre
+                        className="px-4 py-4 font-sans text-xs sm:text-[13.5px] leading-relaxed whitespace-pre-wrap"
+                        style={{ color: 'var(--text-primary)' }}
+                      >
+                        {pitchBody}
+                      </pre>
+                    </div>
+                  </div>
+
+                  <div className="pt-4 border-t flex flex-wrap items-center justify-between gap-3" style={{ borderColor: 'var(--border-subtle)' }}>
+                    <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                      Generated locally for any saved or matched role.
+                    </span>
+                    <TactileButton size="sm" onClick={handleCopyPitch}>
+                      {copiedPitch ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                      <span>{copiedPitch ? 'Copied draft' : 'Copy outreach draft'}</span>
+                    </TactileButton>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
         </div>
       </div>

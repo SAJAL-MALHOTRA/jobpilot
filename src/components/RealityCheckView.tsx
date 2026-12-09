@@ -592,10 +592,11 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
           />
         </div>
 
-        {/* 4. LIVE INTERACTIVE PRODUCT STAGE (#examples — REAL DATA, REAL SKILL TOGGLES) */}
+        {/* 4. ZERO-SCORE OUTPUT ARTIFACT SHOWCASE (#examples — SKILL FIT, BULLET DIFF, COLD PITCH) */}
         <LiveProductStage
           jobs={jobs}
           onFilterCompany={onFilterCompany}
+          onOpenTailorForJob={onOpenTailorForJob}
           onLoadFullSample={(parsed) => {
             trackEvent('resume_uploaded', { method: 'sample', skills: parsed.skills.length });
             trackEvent('report_viewed', { skills: parsed.skills.length });
