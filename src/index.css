@@ -834,6 +834,53 @@ html.dark .jp-hero-horizon {
   animation: jpLivePing 2.4s cubic-bezier(0, 0, 0.2, 1) infinite;
 }
 
+/* Precision geometric circuit trace pulse for LocalPipelineDiagram */
+@keyframes jpTracePulse {
+  0% {
+    stroke-dashoffset: 220;
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: -120;
+    opacity: 0;
+  }
+}
+
+.jp-trace-pulse {
+  stroke-dasharray: 28 240;
+  stroke-dashoffset: 220;
+  animation: jpTracePulse 2.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.jp-trace-pulse-d1 {
+  animation-delay: 0.45s;
+}
+
+.jp-trace-pulse-d2 {
+  animation-delay: 0.65s;
+}
+
+.jp-trace-pulse-d3 {
+  animation-delay: 0.85s;
+}
+
+/* High-contrast closing bookend echoing the hero horizon */
+.jp-closing-band {
+  background-color: #060911;
+  background-image: radial-gradient(
+    90% 110% at 50% 120%,
+    rgba(29, 78, 216, 0.48) 0%,
+    rgba(15, 36, 92, 0.22) 45%,
+    rgba(6, 9, 17, 0) 78%
+  );
+}
+
 /* Calm reveals */
 @keyframes paperReveal {
   from {
@@ -1009,7 +1056,8 @@ html.dark .bg-gradient-to-b {
   }
 
   .jp-shimmer-sweep,
-  .jp-live-ping {
+  .jp-live-ping,
+  .jp-trace-pulse {
     animation: none !important;
     display: none !important;
   }

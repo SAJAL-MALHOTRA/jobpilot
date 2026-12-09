@@ -5,7 +5,6 @@ import { BorderBeam as LibrariesBorderBeam } from 'border-beam';
 import type { CandidateResume, FeedStats, JobMatchResult, RealJob, RealityCheckReport } from '../types';
 import { extractTextFromFile } from '../lib/pdfParser';
 import { ALL_CANONICAL_SKILLS, buildCandidateResume, extractSkillsFromText } from '../lib/resumeDetector';
-import { generateRealityCheck, SAMPLE_RESUMES } from '../lib/realityCheck';
 import { downloadShareCard, renderShareCardBlob } from '../lib/shareCardCanvas';
 import { trackEvent } from '../lib/analytics';
 import { createShareLink } from '../lib/platformClient';
@@ -14,14 +13,11 @@ import { SignalGauge } from './SignalGauge';
 import { MatchBreakdown } from './MatchBreakdown';
 import { VerifiedCompaniesStrip } from './VerifiedCompaniesStrip';
 import { BlueprintReveal } from './BlueprintReveal';
+import { LiveProductStage } from './LiveProductStage';
+import { LocalPipelineDiagram } from './LocalPipelineDiagram';
 import { AgentThinkingLine, MatrixDotLoader, TextSwapLabel } from './ChatAgentTransitions';
 import { Button, Card, Chip, TactileButton, Tooltip, TooltipContent, TooltipTrigger } from './ui';
-import {
-  BorderBeam,
-  Marquee,
-  NumberTicker,
-  SpotlightCard,
-} from './magicui';
+import { NumberTicker } from './magicui';
 import {
   Upload,
   Lock,
@@ -62,24 +58,12 @@ interface RealityCheckViewProps {
   onOpenPrivacy?: () => void;
 }
 
-function formatAgeShort(iso: string, refIso: string): string {
-  const posted = Date.parse(iso);
-  const ref = refIso ? Date.parse(refIso) : posted;
-  if (Number.isNaN(posted) || Number.isNaN(ref)) return '';
-  const days = Math.max(0, Math.floor((ref - posted) / 86_400_000));
-  if (days === 0) return 'today';
-  if (days < 30) return `${days}d ago`;
-  const months = Math.floor(days / 30);
-  return `${months}mo ago`;
-}
-
 export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
   candidate,
   report,
   jobs,
   totalJobs,
   feedStats,
-  fetchedAt,
   onSetCandidate,
   onAddSkill,
   onRemoveSkill,
@@ -156,55 +140,6 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
     () => (pasteText.trim().length > 1 ? extractSkillsFromText(pasteText) : []),
     [pasteText],
   );
-
-  const formattedUpdated = fetchedAt
-    ? new Date(fetchedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-    : 'latest snapshot';
-
-  // Live sample result computed directly from public/jobs.json for the hero specimen card
-  const heroSample = useMemo(() => {
-    if (candidate || jobs.length === 0) return null;
-    const preset = SAMPLE_RESUMES[0];
-    const parsed = buildCandidateResume(preset.text, preset.label);
-    const sampleReport = generateRealityCheck(parsed, jobs);
-    const passed = sampleReport.signalAudit.filter((s) => s.passed).length;
-    const relevantPool = Math.max(1, sampleReport.relevantPoolCount);
-    const directEmailPool = Math.max(1, sampleReport.matches.filter((m) => Boolean(m.job.contactEmail)).length);
-    const reach = Math.min(
-      100,
-      Math.round(((sampleReport.strongFitCount + sampleReport.goodFitCount * 0.5) / Math.max(1, relevantPool * 0.25)) * 100),
-    );
-    const proof = Math.round((passed / sampleReport.signalAudit.length) * 100);
-    const stack = Math.min(100, Math.round((parsed.skills.length / 10) * 100));
-    const access = Math.min(
-      100,
-      Math.round((sampleReport.directEmailFitCount / Math.max(1, directEmailPool * 0.35)) * 100),
-    );
-    const readiness = Math.round(reach * 0.4 + proof * 0.3 + stack * 0.2 + access * 0.1);
-    return {
-      preset,
-      parsed,
-      report: sampleReport,
-      readiness,
-      topMatch: sampleReport.matches[0] ?? null,
-    };
-  }, [candidate, jobs]);
-
-  // Quiet strip of real, diverse recent roles directly from public/jobs.json
-  const liveRoleStrip = useMemo(() => {
-    if (candidate || jobs.length === 0) return [];
-    const seenCompany = new Set<string>();
-    const picked: RealJob[] = [];
-    for (const job of jobs) {
-      const key = job.company.trim().toLowerCase();
-      if (!key || seenCompany.has(key)) continue;
-      if (!job.skills || job.skills.length < 2) continue;
-      seenCompany.add(key);
-      picked.push(job);
-      if (picked.length >= 16) break;
-    }
-    return picked;
-  }, [candidate, jobs]);
 
   const handleFile = async (file: File) => {
     setParseError(null);
@@ -362,49 +297,19 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
     : [];
 
   // =========================================================================
-  // STATE A: MAGIC UI + ACETERNITY LANDING — CENTERED HOOK + DROP ZONE
+  // STATE A: LANDING — APPROVED HORIZON HERO + ANTI-SLOP PRODUCT SHOWCASE
   // =========================================================================
   if (!candidate || !report) {
     const formattedJobs = totalJobs.toLocaleString();
     const atsBoards = feedStats?.atsBoardsActive ?? 160;
-    const indiaCount = feedStats?.indiaCount ?? jobs.filter((j) => j.indiaOnSite).length;
-    const roleRowTop = liveRoleStrip.slice(0, 8);
-    const roleRowBottom = liveRoleStrip.slice(8, 16);
+    const firstJobId = jobs[0]?.id ?? '';
 
-    const loadSamplePreset = (presetIdx: number) => {
-      const sample = SAMPLE_RESUMES[presetIdx];
-      if (!sample) return;
-      const parsed = buildCandidateResume(sample.text, sample.label);
-      trackEvent('resume_uploaded', { method: 'sample', sampleId: sample.id });
-      trackEvent('report_viewed', { skills: parsed.skills.length });
-      onSetCandidate(parsed);
+    const handleScrollToComposer = () => {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      window.setTimeout(() => {
+        chatInputRef.current?.focus();
+      }, 420);
     };
-
-    const renderRoleCard = (job: RealJob) => (
-      <button
-        key={job.id}
-        type="button"
-        onClick={() => (onFilterCompany ? onFilterCompany(job.company) : onGoToFeed())}
-        className="jp-card px-3.5 py-2.5 text-left hover:border-[var(--border-strong)] transition-colors shrink-0 w-72 space-y-1.5"
-      >
-        <div className="flex items-center justify-between gap-2">
-          <span className="font-mono-data text-[11px] font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
-            {job.company}
-          </span>
-          <span className="font-mono-data text-[10px] shrink-0" style={{ color: 'var(--text-muted)' }}>
-            {formatAgeShort(job.postedAt, fetchedAt)}
-          </span>
-        </div>
-        <div className="text-xs font-medium truncate" style={{ color: 'var(--text-secondary)' }}>
-          {job.title}
-        </div>
-        <div className="flex items-center gap-1 overflow-hidden">
-          {(job.skills ?? []).slice(0, 3).map((sk) => (
-            <Chip key={sk} className="whitespace-nowrap shrink-0">{sk}</Chip>
-          ))}
-        </div>
-      </button>
-    );
 
     return (
       <div className="overflow-x-clip">
@@ -484,14 +389,6 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                         '0 4px 12px rgba(5, 7, 12, 0.14), 0 24px 56px -18px rgba(15, 36, 84, 0.34)',
                     }}
                   >
-                  <BorderBeam
-                    size={170}
-                    duration={9}
-                    borderWidth={1.5}
-                    colorFrom="#93C5FD"
-                    colorTo="#1D4ED8"
-                  />
-
                   <input
                     ref={fileInputRef}
                     type="file"
@@ -683,272 +580,191 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
           </div>
         </div>
 
-        {/* FULL-BLEED MARQUEES (EDGE-TO-EDGE — ZERO EMPTY SIDE MARGINS ON WIDE MONITORS) */}
-        <div className="w-full pt-2 pb-8 sm:pt-4 sm:pb-10 space-y-8">
-          {/* 3. VERIFIED HIRING STARTUPS MARQUEE (FULL-BLEED) */}
+        {/* 3. SINGLE QUIET VERIFIED STARTUPS STRIP (FULL-BLEED, ZERO STACKED MARQUEE CLUTTER) */}
+        <div
+          className="w-full py-10 sm:py-12 border-b"
+          style={{ borderColor: 'var(--border-subtle)' }}
+        >
           <VerifiedCompaniesStrip
             jobs={jobs}
             onFilterCompany={onFilterCompany}
             onGoToFeed={onGoToFeed}
           />
+        </div>
 
-          {/* 4. DUAL-ROW OPPOSING MAGIC UI MARQUEE OF REAL ROLES (FULL-BLEED) */}
-          {liveRoleStrip.length > 0 && (
-            <section className="space-y-3" aria-label="Recent roles from the live feed">
-              <div className="max-w-[1600px] mx-auto px-4 sm:px-8 lg:px-12 flex flex-wrap items-center justify-between gap-2">
-                <div className="font-mono-data text-[11px] uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-                  Actual roles in current feed snapshot ({formattedUpdated}) · click to filter
+        {/* 4. LIVE INTERACTIVE PRODUCT STAGE (#examples — REAL DATA, REAL SKILL TOGGLES) */}
+        <LiveProductStage
+          jobs={jobs}
+          onFilterCompany={onFilterCompany}
+          onLoadFullSample={(parsed) => {
+            trackEvent('resume_uploaded', { method: 'sample', skills: parsed.skills.length });
+            trackEvent('report_viewed', { skills: parsed.skills.length });
+            onSetCandidate(parsed);
+          }}
+        />
+
+        {/* 5. ARCHITECTURAL LOCAL-FIRST PIPELINE SPLIT (#how-it-works — CONTRASTING RECESSED BAND) */}
+        <section
+          id="how-it-works"
+          className="scroll-mt-20 border-y py-20 sm:py-28"
+          style={{
+            backgroundColor: 'var(--bg-recessed)',
+            borderColor: 'var(--border-subtle)',
+          }}
+          aria-label="How JobPilot matches locally"
+        >
+          <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center">
+            <div className="lg:col-span-5 space-y-6">
+              <div className="space-y-3">
+                <h2
+                  className="font-editorial text-[clamp(26px,3vw,40px)] font-bold leading-[1.1] tracking-[-0.03em] text-balance"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  Your resume never leaves your tab.
+                </h2>
+                <p className="text-sm sm:text-base leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                  Most job boards upload your PDF to third-party servers, recycle stale listings, and hide how
+                  matches are ranked. JobPilot parses your resume locally and scores it with an open formula.
+                </p>
+              </div>
+
+              <dl className="divide-y divide-[var(--border-subtle)] border-t border-[var(--border-subtle)]">
+                {[
+                  {
+                    term: 'Zero server uploads',
+                    detail: 'PDF and text parsing run inside a local browser worker. Inspect the Network tab to verify.',
+                  },
+                  {
+                    term: 'Direct ATS boards',
+                    detail: `Openings pulled straight from ${atsBoards} public Greenhouse, Lever, Ashby, and Hacker News boards.`,
+                  },
+                  {
+                    term: 'Inspectable scoring',
+                    detail: 'Every match explains exact matched skills, missing requirements, and points earned — zero black-box AI.',
+                  },
+                ].map((row) => (
+                  <div key={row.term} className="py-4 space-y-1">
+                    <dt className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+                      {row.term}
+                    </dt>
+                    <dd className="text-xs sm:text-[13.5px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                      {row.detail}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+
+            <div className="lg:col-span-7">
+              <LocalPipelineDiagram totalJobs={totalJobs} atsBoards={atsBoards} />
+            </div>
+          </div>
+        </section>
+
+        {/* 6. BUILT-IN WORKSPACE STUDIOS — CRISP FULL-WIDTH HAIRLINE ROWS (NO GENERIC 3-CARD GRID) */}
+        <section
+          className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 py-20 sm:py-28"
+          aria-label="Workspace studios after matching"
+        >
+          <div className="max-w-2xl space-y-3 mb-10 sm:mb-12">
+            <h2
+              className="font-editorial text-[clamp(26px,3vw,40px)] font-bold leading-[1.1] tracking-[-0.03em] text-balance"
+              style={{ color: 'var(--text-primary)' }}
+            >
+              Everything after the match, in one workspace.
+            </h2>
+            <p className="text-sm sm:text-base leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+              Once you spot roles worth applying to, tailor your bullets, drill missing topics, and benchmark
+              offers without leaving the browser.
+            </p>
+          </div>
+
+          <div className="border-t border-b border-[var(--border-subtle)] divide-y divide-[var(--border-subtle)]">
+            {[
+              {
+                name: 'ATS Resume Tailor',
+                summary:
+                  'Rewrites role bullets fact-locked to your real experience and exports a crisp single-column PDF ready for startup ATS parsers.',
+                action: 'Open Tailor',
+                onClick: () => firstJobId && onOpenTailorForJob(firstJobId),
+              },
+              {
+                name: 'Interview Prep',
+                summary:
+                  '62 targeted engineering drills across 28 backend, frontend, distributed systems, and AI domains prioritized by your gaps.',
+                action: 'Open Drills',
+                onClick: () => firstJobId && onOpenPrepForJob(firstJobId),
+              },
+              {
+                name: 'Offer & ESOP Calculator',
+                summary:
+                  'Compare INR and USD base cash against diluted startup equity scenarios, vesting cliffs, and exit multiples before negotiating.',
+                action: 'Open Calculator',
+                onClick: onOpenOfferLab,
+              },
+            ].map((studio) => (
+              <button
+                key={studio.name}
+                type="button"
+                onClick={studio.onClick}
+                className="w-full text-left py-6 sm:py-7 px-3 sm:px-5 -mx-3 sm:-mx-5 rounded-xl transition-colors hover:bg-[var(--bg-hover)] grid grid-cols-1 md:grid-cols-12 gap-3 md:gap-6 items-center group"
+              >
+                <div className="md:col-span-4">
+                  <span
+                    className="font-editorial text-lg sm:text-xl font-bold tracking-[-0.02em]"
+                    style={{ color: 'var(--text-primary)' }}
+                  >
+                    {studio.name}
+                  </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={onGoToFeed}
-                  className="font-mono-data text-[11px] hover:underline"
+                <p
+                  className="md:col-span-6 text-xs sm:text-sm leading-relaxed"
                   style={{ color: 'var(--text-secondary)' }}
                 >
-                  View all {formattedJobs} →
-                </button>
-              </div>
-
-              <div className="w-full space-y-2.5">
-                <Marquee durationSeconds={46} pauseOnHover>
-                  {roleRowTop.map(renderRoleCard)}
-                </Marquee>
-                {roleRowBottom.length > 0 && (
-                  <Marquee durationSeconds={50} reverse pauseOnHover>
-                    {roleRowBottom.map(renderRoleCard)}
-                  </Marquee>
-                )}
-              </div>
-            </section>
-          )}
-        </div>
-
-        {/* LOWER CONTENT — WIDE FLUID max-w-[1600px] GRID ALIGNED WITH HEADER & FOOTER */}
-        <div className="max-w-[1600px] mx-auto px-4 sm:px-8 lg:px-12 pt-2 pb-12 sm:pb-16 space-y-10">
-
-          {/* 4B. HOW IT WORKS — HONEST 3-STEP LOCAL PIPELINE (UNIFIED max-w-6xl GRID) */}
-          <section id="how-it-works" className="scroll-mt-20 space-y-4" aria-label="How JobPilot works">
-            <div className="space-y-1">
-              <div className="font-mono-data text-[11px] uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-                How it works
-              </div>
-              <h2 className="font-editorial text-xl sm:text-2xl font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>
-                Three deterministic steps. Zero server uploads.
-              </h2>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {[
-                {
-                  step: '01',
-                  title: 'Chat your stack or drop a PDF',
-                  body: 'Type your stack, paste your CV, or drop a PDF. pdfjs-dist extracts text inside a local browser Web Worker — 0 KB ever leaves your tab.',
-                },
-                {
-                  step: '02',
-                  title: 'Score against live ATS boards',
-                  body: `Your skills and role focus are scored transparently against ${formattedJobs} real openings from ${atsBoards} public Greenhouse, Lever, Ashby, and HN boards.`,
-                },
-                {
-                  step: '03',
-                  title: 'Close gaps & reach teams directly',
-                  body: 'See missing skills ranked by live demand, tailor a fact-locked single-column ATS resume, drill interview gaps, and copy direct outreach drafts.',
-                },
-              ].map((item) => (
-                <SpotlightCard key={item.step} spotlightRadius={240} className="p-5 space-y-2">
-                  <div className="font-mono-data text-xs font-semibold" style={{ color: 'var(--accent-text)' }}>
-                    {item.step}
-                  </div>
-                  <h3 className="font-editorial text-base font-bold" style={{ color: 'var(--text-primary)' }}>
-                    {item.title}
-                  </h3>
-                  <p className="text-xs sm:text-[13px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                    {item.body}
-                  </p>
-                </SpotlightCard>
-              ))}
-            </div>
-          </section>
-
-          {/* 5. REAL-DATA LIVE SAMPLE RESULT CARD (UNIFIED max-w-6xl GRID RAIL) */}
-          {heroSample && (
-            <section id="examples" className="scroll-mt-20" aria-label="Sample match output from live feed">
-              <SpotlightCard className="p-5 sm:p-6">
-                <div className="space-y-5">
-                  <div
-                    className="flex flex-wrap items-center justify-between gap-2 pb-3.5 border-b"
-                    style={{ borderColor: 'var(--border-subtle)' }}
+                  {studio.summary}
+                </p>
+                <div className="md:col-span-2 flex md:justify-end">
+                  <span
+                    className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold"
+                    style={{ color: 'var(--accent-text)' }}
                   >
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono-data text-[11px] uppercase tracking-wider font-semibold" style={{ color: 'var(--text-muted)' }}>
-                        What you get in 2 seconds · Live sample output
-                      </span>
-                      <Chip>{heroSample.preset.label}</Chip>
-                    </div>
-                    <TactileButton
-                      size="sm"
-                      flashSuccessMs={450}
-                      successLabel="Success"
-                      onClick={() => {
-                        window.setTimeout(() => loadSamplePreset(0), 260);
-                      }}
-                    >
-                      <span>Inspect full sample report</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </TactileButton>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
-                    {/* Left 6 cols: Fit summary + #1 live match */}
-                    <div className="md:col-span-6 space-y-3.5">
-                      <div className="grid grid-cols-3 gap-2">
-                        <div
-                          className="rounded-md border p-3"
-                          style={{ backgroundColor: 'var(--bg-recessed)', borderColor: 'var(--border-subtle)' }}
-                        >
-                          <div className="font-mono-data text-[10px] uppercase" style={{ color: 'var(--text-muted)' }}>
-                            Readiness
-                          </div>
-                          <div className="font-mono-data text-xl font-bold mt-0.5" style={{ color: 'var(--text-primary)' }}>
-                            <NumberTicker value={heroSample.readiness} />
-                            <span className="text-xs font-normal" style={{ color: 'var(--text-muted)' }}>/100</span>
-                          </div>
-                        </div>
-                        <div
-                          className="rounded-md border p-3"
-                          style={{ backgroundColor: 'var(--ok-bg)', borderColor: 'var(--ok-border)' }}
-                        >
-                          <div className="font-mono-data text-[10px] uppercase" style={{ color: 'var(--ok-fg)' }}>
-                            Strong fit
-                          </div>
-                          <div className="font-mono-data text-xl font-bold mt-0.5" style={{ color: 'var(--ok-fg)' }}>
-                            <NumberTicker value={heroSample.report.strongFitCount} delay={0.08} />
-                          </div>
-                        </div>
-                        <div
-                          className="rounded-md border p-3"
-                          style={{ backgroundColor: 'var(--bg-recessed)', borderColor: 'var(--border-subtle)' }}
-                        >
-                          <div className="font-mono-data text-[10px] uppercase" style={{ color: 'var(--text-muted)' }}>
-                            Good fit
-                          </div>
-                          <div className="font-mono-data text-xl font-bold mt-0.5" style={{ color: 'var(--text-primary)' }}>
-                            <NumberTicker value={heroSample.report.goodFitCount} delay={0.14} />
-                          </div>
-                        </div>
-                      </div>
-
-                      {heroSample.topMatch && (
-                        <div
-                          className="rounded-md border p-3.5 space-y-1"
-                          style={{ backgroundColor: 'var(--bg-recessed)', borderColor: 'var(--border-subtle)' }}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-mono-data text-[10px] uppercase" style={{ color: 'var(--text-muted)' }}>
-                              #1 Match Today
-                            </span>
-                            <Chip variant="ok">{heroSample.topMatch.score}% fit</Chip>
-                          </div>
-                          <div className="text-xs font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
-                            {heroSample.topMatch.job.company} · {heroSample.topMatch.job.title}
-                          </div>
-                          <div className="font-mono-data text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
-                            {heroSample.topMatch.reasonLine}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Right 6 cols: Top 3 missing skills ranked by live demand */}
-                    <div className="md:col-span-6 space-y-3">
-                      <div className="flex items-baseline justify-between gap-2">
-                        <span className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
-                          Top missing skills by live demand
-                        </span>
-                        <span className="font-mono-data text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                          n = {heroSample.report.relevantPoolCount.toLocaleString()} relevant roles
-                        </span>
-                      </div>
-
-                      <div className="space-y-3">
-                        {heroSample.report.topMissingSkills.map((gap, idx) => (
-                          <div key={gap.skill} className="space-y-1.5">
-                            <div className="flex items-center justify-between text-xs">
-                              <span className="font-mono-data font-medium" style={{ color: 'var(--text-primary)' }}>
-                                {gap.skill}
-                              </span>
-                              <span className="font-mono-data text-[11px]" style={{ color: 'var(--text-secondary)' }}>
-                                {gap.demandPct}% ({gap.demandCount.toLocaleString()} roles)
-                              </span>
-                            </div>
-                            <div
-                              className="w-full h-1.5 rounded-xs overflow-hidden"
-                              style={{ backgroundColor: 'var(--bg-recessed)' }}
-                            >
-                              <motion.div
-                                initial={{ scaleX: 0 }}
-                                whileInView={{ scaleX: 1 }}
-                                viewport={{ once: true, margin: '-20px' }}
-                                transition={{ duration: 0.65, delay: idx * 0.08, ease: [0.16, 1, 0.3, 1] }}
-                                className="h-full origin-left"
-                                style={{
-                                  width: `${Math.max(8, Math.min(100, gap.demandPct))}%`,
-                                  backgroundColor: idx === 0 ? 'var(--accent)' : 'var(--text-primary)',
-                                }}
-                              />
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
+                    <span>{studio.action}</span>
+                    <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
+                  </span>
                 </div>
-              </SpotlightCard>
-            </section>
-          )}
+              </button>
+            ))}
+          </div>
+        </section>
 
-          {/* 6. 4-CELL SPOTLIGHT BENTO SPEC STRIP (UNIFIED max-w-6xl GRID RAIL) */}
-          <section aria-label="Feed snapshot specifications">
-            <dl className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-              <SpotlightCard spotlightRadius={210} className="p-4">
-                <dt className="font-mono-data text-[10.5px] uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-                  Roles in snapshot
-                </dt>
-                <dd className="font-mono-data text-xl sm:text-2xl font-bold mt-1" style={{ color: 'var(--text-primary)' }}>
-                  <NumberTicker value={totalJobs} />
-                </dd>
-              </SpotlightCard>
-
-              <SpotlightCard spotlightRadius={210} className="p-4">
-                <dt className="font-mono-data text-[10.5px] uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-                  Public ATS boards
-                </dt>
-                <dd className="font-mono-data text-xl sm:text-2xl font-bold mt-1" style={{ color: 'var(--text-primary)' }}>
-                  <NumberTicker value={atsBoards} delay={0.06} />
-                  <span className="text-sm font-medium ml-1" style={{ color: 'var(--text-muted)' }}>+ HN</span>
-                </dd>
-              </SpotlightCard>
-
-              <SpotlightCard spotlightRadius={210} className="p-4">
-                <dt className="font-mono-data text-[10.5px] uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-                  India on-site roles
-                </dt>
-                <dd className="font-mono-data text-xl sm:text-2xl font-bold mt-1" style={{ color: 'var(--text-primary)' }}>
-                  <NumberTicker value={indiaCount} delay={0.12} />
-                </dd>
-              </SpotlightCard>
-
-              <SpotlightCard spotlightRadius={210} className="p-4">
-                <dt className="font-mono-data text-[10.5px] uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-                  Resume bytes uploaded
-                </dt>
-                <dd className="font-mono-data text-xl sm:text-2xl font-bold mt-1" style={{ color: 'var(--ok-fg)' }}>
-                  0 KB
-                </dd>
-              </SpotlightCard>
-            </dl>
-          </section>
-        </div>
+        {/* 7. HIGH-CONTRAST CLOSING BOOKEND ECHOING THE HERO HORIZON */}
+        <section
+          className="jp-closing-band py-20 sm:py-28 px-4 sm:px-8 lg:px-12 text-center"
+          aria-label="Start matching your resume"
+        >
+          <div className="max-w-2xl mx-auto space-y-6">
+            <h2 className="font-editorial text-[clamp(28px,3.6vw,46px)] font-bold leading-[1.08] tracking-[-0.03em] text-white text-balance">
+              Know where you stand before you apply.
+            </h2>
+            <p className="text-sm sm:text-base leading-relaxed max-w-lg mx-auto text-white/75">
+              Drop your PDF or type your stack once. Get ranked startup fits and exact skill gaps in under two seconds.
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-4 pt-2">
+              <TactileButton size="md" onClick={handleScrollToComposer}>
+                <span>Drop your CV</span>
+                <ArrowUp className="w-4 h-4" />
+              </TactileButton>
+              <button
+                type="button"
+                onClick={onGoToFeed}
+                className="inline-flex items-center gap-1.5 text-sm font-medium text-white/80 hover:text-white transition-colors px-2 py-2"
+              >
+                <span>Browse all {formattedJobs} roles</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        </section>
       </div>
     );
   }

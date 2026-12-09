@@ -1032,73 +1032,137 @@ export function App() {
             )}
           </main>
 
-          {/* HAIRLINE SPEC-SHEET FOOTER */}
+          {/* STRUCTURED ARCHITECTURAL FOOTER */}
           <footer
-            className="border-t mt-12 no-print"
+            className={`border-t no-print ${isHeroLanding ? 'mt-0' : 'mt-12'}`}
             style={{
-              borderColor: 'var(--border-subtle)',
-              backgroundColor: 'var(--bg-surface)',
+              borderColor: isHeroLanding ? 'rgba(255, 255, 255, 0.08)' : 'var(--border-subtle)',
+              backgroundColor: isHeroLanding ? '#05070C' : 'var(--bg-surface)',
+              color: isHeroLanding ? 'rgba(255, 255, 255, 0.65)' : 'var(--text-muted)',
             }}
           >
-            <div
-              className="max-w-[1600px] mx-auto px-4 sm:px-8 lg:px-12 py-6 flex flex-wrap items-center justify-between gap-4 text-xs"
-              style={{ color: 'var(--text-muted)' }}
-            >
-              <div className="flex items-center gap-2">
-                <span style={{ color: 'var(--accent-text)' }}>
-                  <BrandMark size={18} />
-                </span>
-                <span className="font-editorial font-bold" style={{ color: 'var(--text-primary)' }}>
-                  JobPilot
-                </span>
-                <span>·</span>
-                <span className="font-mono-data text-[11px]">
-                  Client-side PDF matching · 0 KB uploaded
-                </span>
+            <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 py-12 sm:py-14">
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-10 pb-10 border-b" style={{ borderColor: isHeroLanding ? 'rgba(255, 255, 255, 0.08)' : 'var(--border-subtle)' }}>
+                {/* Brand Column */}
+                <div className="md:col-span-5 space-y-3">
+                  <div className="flex items-center gap-2">
+                    <span style={{ color: isHeroLanding ? '#60A5FA' : 'var(--accent-text)' }}>
+                      <BrandMark size={20} />
+                    </span>
+                    <span
+                      className="font-editorial text-base font-bold tracking-[-0.02em]"
+                      style={{ color: isHeroLanding ? '#FFFFFF' : 'var(--text-primary)' }}
+                    >
+                      JobPilot
+                    </span>
+                  </div>
+                  <p className="text-xs sm:text-[13px] leading-relaxed max-w-xs">
+                    Private startup job matching for engineers. Resume parsing and role scoring run locally in your browser with zero server uploads.
+                  </p>
+                </div>
+
+                {/* Product Links */}
+                <div className="md:col-span-2 space-y-2.5 text-xs">
+                  <div
+                    className="font-semibold"
+                    style={{ color: isHeroLanding ? '#FFFFFF' : 'var(--text-primary)' }}
+                  >
+                    Product
+                  </div>
+                  <ul className="space-y-2">
+                    <li>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigateTo('CHECK');
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className="hover:underline"
+                      >
+                        Match CV
+                      </button>
+                    </li>
+                    <li>
+                      <button type="button" onClick={() => navigateTo('FEED')} className="hover:underline">
+                        Live Roles
+                      </button>
+                    </li>
+                    <li>
+                      <button type="button" onClick={() => navigateTo('INDEX')} className="hover:underline">
+                        Hiring Trends
+                      </button>
+                    </li>
+                    <li>
+                      <button type="button" onClick={() => setIsPricingOpen(true)} className="hover:underline">
+                        {hasCheckout ? 'Pricing' : 'Free Build'}
+                      </button>
+                    </li>
+                  </ul>
+                </div>
+
+                {/* Studios Links */}
+                <div className="md:col-span-2 space-y-2.5 text-xs">
+                  <div
+                    className="font-semibold"
+                    style={{ color: isHeroLanding ? '#FFFFFF' : 'var(--text-primary)' }}
+                  >
+                    Studios
+                  </div>
+                  <ul className="space-y-2">
+                    <li>
+                      <button type="button" onClick={() => navigateTo('TAILOR')} className="hover:underline">
+                        ATS Resume Tailor
+                      </button>
+                    </li>
+                    <li>
+                      <button type="button" onClick={() => navigateTo('PREP')} className="hover:underline">
+                        Interview Prep
+                      </button>
+                    </li>
+                    <li>
+                      <button type="button" onClick={() => navigateTo('OFFERS')} className="hover:underline">
+                        Offer &amp; ESOP Math
+                      </button>
+                    </li>
+                  </ul>
+                </div>
+
+                {/* Resources Links */}
+                <div className="md:col-span-3 space-y-2.5 text-xs">
+                  <div
+                    className="font-semibold"
+                    style={{ color: isHeroLanding ? '#FFFFFF' : 'var(--text-primary)' }}
+                  >
+                    Resources
+                  </div>
+                  <ul className="space-y-2">
+                    <li>
+                      <button type="button" onClick={() => navigateTo('FOUNDERS')} className="hover:underline">
+                        For Founders
+                      </button>
+                    </li>
+                    <li>
+                      <a
+                        href="https://github.com/SAJAL-MALHOTRA/jobpilot/tree/master/extension"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="hover:underline"
+                      >
+                        Chrome Extension
+                      </a>
+                    </li>
+                    <li>
+                      <button type="button" onClick={() => setIsPrivacyOpen(true)} className="hover:underline">
+                        Privacy &amp; Sources
+                      </button>
+                    </li>
+                  </ul>
+                </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-                <button
-                  type="button"
-                  onClick={() => setIsPricingOpen(true)}
-                  className="hover:underline"
-                  style={{ color: 'var(--text-secondary)' }}
-                >
-                  {hasCheckout ? 'Pricing' : 'Free Build'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setScreen('INDEX')}
-                  className="hover:underline"
-                  style={{ color: 'var(--text-secondary)' }}
-                >
-                  Hiring Trends
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setScreen('FOUNDERS')}
-                  className="hover:underline"
-                  style={{ color: 'var(--text-secondary)' }}
-                >
-                  For Founders
-                </button>
-                <a
-                  href="https://github.com/SAJAL-MALHOTRA/jobpilot/tree/master/extension"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="hover:underline"
-                  style={{ color: 'var(--text-secondary)' }}
-                >
-                  Chrome Extension (Load Unpacked)
-                </a>
-                <button
-                  type="button"
-                  onClick={() => setIsPrivacyOpen(true)}
-                  className="hover:underline"
-                  style={{ color: 'var(--text-secondary)' }}
-                >
-                  Privacy &amp; Sources
-                </button>
+              <div className="pt-6 flex flex-wrap items-center justify-between gap-3 text-[11px] font-mono-data">
+                <span>Client-side PDF parsing · 0 KB uploaded</span>
+                <span>Direct Greenhouse · Lever · Ashby · HN feeds</span>
               </div>
             </div>
           </footer>

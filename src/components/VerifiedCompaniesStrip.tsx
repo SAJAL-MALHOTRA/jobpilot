@@ -184,13 +184,13 @@ export const VerifiedCompaniesStrip: React.FC<VerifiedCompaniesStripProps> = ({
   if (verifiedCompanies.length === 0) return null;
 
   return (
-    <section className="space-y-2.5" aria-label="Verified startups hiring in current feed">
-      <div className="text-center">
+    <section className="space-y-3" aria-label="Verified startups hiring in current feed">
+      <div className="text-center px-4">
         <span
-          className="font-mono-data text-[10.5px] uppercase tracking-[0.14em]"
+          className="text-xs font-medium tracking-[-0.01em]"
           style={{ color: 'var(--text-muted)' }}
         >
-          Direct ATS boards actively hiring in today&apos;s snapshot · click any startup to filter
+          Pulled directly from public ATS boards — click any company to filter open roles
         </span>
       </div>
 
