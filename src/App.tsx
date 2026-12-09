@@ -444,13 +444,13 @@ export function App() {
               <button
                 type="button"
                 onClick={() => navigateTo('CHECK')}
-                className="flex items-center gap-2 shrink-0 py-1"
+                className="flex items-center gap-2.5 shrink-0 py-1"
               >
-                <span style={{ color: 'var(--accent-text)' }}>
-                  <BrandMark size={22} />
+                <span style={{ color: 'var(--accent)' }}>
+                  <BrandMark size={26} />
                 </span>
                 <span
-                  className="font-editorial text-base font-bold tracking-tight"
+                  className="font-editorial text-[17px] font-bold tracking-[-0.025em]"
                   style={{ color: 'var(--text-primary)' }}
                 >
                   JobPilot
@@ -941,8 +941,8 @@ export function App() {
               style={{ color: 'var(--text-muted)' }}
             >
               <div className="flex items-center gap-2">
-                <span style={{ color: 'var(--accent-text)' }}>
-                  <BrandMark size={16} />
+                <span style={{ color: 'var(--accent)' }}>
+                  <BrandMark size={18} />
                 </span>
                 <span className="font-editorial font-bold" style={{ color: 'var(--text-primary)' }}>
                   JobPilot

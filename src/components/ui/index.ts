@@ -1,5 +1,6 @@
 export { buttonVariants, badgeVariants } from './variants';
 export { Button, type ButtonProps } from './button';
+export { TactileButton, type TactileButtonProps } from './tactile-button';
 export { Badge, Chip, type BadgeProps } from './badge';
 export { Card, type CardProps } from './card';
 export {
