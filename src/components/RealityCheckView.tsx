@@ -352,27 +352,9 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
       </button>
     );
 
-    const QUICK_PROMPTS = [
-      {
-        label: 'Full-Stack · 3 yrs TypeScript & React',
-        prompt:
-          'Full-Stack Engineer, 3 years experience with TypeScript, React, Next.js, Node.js, PostgreSQL, Redis, GraphQL. Built real-time billing dashboard cutting p95 latency by 58%. Looking for startup roles in Bengaluru or Remote.',
-      },
-      {
-        label: 'Backend & AI · 4 yrs Python & AWS',
-        prompt:
-          'Backend & AI Engineer, 4 years experience with Python, FastAPI, PostgreSQL, Kafka, Docker, Kubernetes, AWS, LLM / AI, PyTorch. Shipped evaluation pipelines handling 12M requests/day. Open to remote or hybrid.',
-      },
-      {
-        label: 'Early-Career SWE · 1 yr JS & Go',
-        prompt:
-          'Software Engineer, 1 year experience with JavaScript, TypeScript, Go, React, SQL, Docker, Linux. Shipped open-source developer tools and API services. Looking for seed or Series A startups.',
-      },
-    ];
-
     return (
       <div className="overflow-x-clip">
-        <div className="max-w-5xl mx-auto px-4 sm:px-8 pt-10 pb-16 sm:pt-14 sm:pb-20 space-y-12 animate-paper-reveal">
+        <div className="max-w-6xl mx-auto px-4 sm:px-8 pt-10 pb-16 sm:pt-14 sm:pb-20 space-y-12 animate-paper-reveal">
           {/* 1. CLEAN CENTERED ROOBERT HEADLINE — NO SLOP BADGES, NO BACKGROUND GRID */}
           <section className="text-center space-y-4 max-w-3xl mx-auto">
             <h1
@@ -542,29 +524,6 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
               </div>
             </div>
 
-            {/* Quiet starter prompts + direct browse link (no slop pills) */}
-            <div className="flex flex-wrap items-center justify-center gap-2 text-xs">
-              {QUICK_PROMPTS.map((item) => (
-                <button
-                  key={item.label}
-                  type="button"
-                  onClick={() => {
-                    setPasteText(item.prompt);
-                    setParseError(null);
-                    chatInputRef.current?.focus();
-                  }}
-                  className="px-3 py-1.5 rounded-lg border text-xs transition-colors hover:border-[var(--border-strong)]"
-                  style={{
-                    backgroundColor: 'var(--bg-surface)',
-                    borderColor: 'var(--border-subtle)',
-                    color: 'var(--text-secondary)',
-                  }}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-
             <div className="text-center">
               <button
                 type="button"
@@ -630,9 +589,9 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
             </section>
           )}
 
-          {/* 5. REAL-DATA LIVE SAMPLE RESULT CARD (ACETERNITY SPOTLIGHTCARD + NUMBERTICKER) */}
+          {/* 5. REAL-DATA LIVE SAMPLE RESULT CARD (UNIFIED max-w-6xl GRID RAIL) */}
           {heroSample && (
-            <section className="max-w-4xl mx-auto" aria-label="Sample match output from live feed">
+            <section aria-label="Sample match output from live feed">
               <SpotlightCard className="p-5 sm:p-6">
                 <div className="space-y-5">
                   <div
@@ -767,9 +726,9 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
             </section>
           )}
 
-          {/* 6. 4-CELL SPOTLIGHT BENTO SPEC STRIP WITH LIVE NUMBER TICKERS */}
-          <section className="max-w-4xl mx-auto" aria-label="Feed snapshot specifications">
-            <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          {/* 6. 4-CELL SPOTLIGHT BENTO SPEC STRIP (UNIFIED max-w-6xl GRID RAIL) */}
+          <section aria-label="Feed snapshot specifications">
+            <dl className="grid grid-cols-2 sm:grid-cols-4 gap-4">
               <SpotlightCard spotlightRadius={210} className="p-4">
                 <dt className="font-mono-data text-[10.5px] uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
                   Roles in snapshot
