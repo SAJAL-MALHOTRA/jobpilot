@@ -584,12 +584,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                               onClick={() => fileInputRef.current?.click()}
                               disabled={isParsing || chatStatus !== 'idle'}
                               aria-label="Attach PDF or TXT resume"
-                              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border transition-all hover:scale-[1.05] active:scale-[0.96] disabled:opacity-50"
-                              style={{
-                                backgroundColor: 'var(--bg-surface)',
-                                borderColor: 'var(--border-default)',
-                                boxShadow: '0 1px 2px rgba(17, 17, 17, 0.06)',
-                              }}
+                              className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-transparent transition-transform hover:scale-[1.08] active:scale-[0.94] disabled:opacity-50"
                             >
                               <svg
                                 xmlns="http://www.w3.org/2000/svg"
