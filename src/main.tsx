@@ -1,6 +1,7 @@
 import { StrictMode, Suspense, lazy } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
+import './styles/transitions-dev.css';
 import App from './App.tsx';
 
 const DevAgentation = import.meta.env.DEV

@@ -63,10 +63,10 @@ export const TactileButton = React.forwardRef<HTMLButtonElement, TactileButtonPr
     const motionSpec = prefersReducedMotion
       ? { initial: { opacity: 1 }, animate: { opacity: 1 }, exit: { opacity: 0 }, transition: { duration: 0.08 } }
       : {
-          initial: { opacity: 0, y: 5, filter: 'blur(4px)' },
+          initial: { opacity: 0, y: 4, filter: 'blur(3px)' },
           animate: { opacity: 1, y: 0, filter: 'blur(0px)' },
-          exit: { opacity: 0, y: -5, filter: 'blur(4px)' },
-          transition: { duration: 0.22, ease: [0.22, 1, 0.36, 1] as const },
+          exit: { opacity: 0, y: -4, filter: 'blur(3px)' },
+          transition: { duration: 0.16, ease: [0.22, 1, 0.36, 1] as const },
         };
 
     return (

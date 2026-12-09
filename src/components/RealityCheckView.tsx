@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { toast } from 'sonner';
+import { BorderBeam as LibrariesBorderBeam } from 'border-beam';
 import type { CandidateResume, FeedStats, JobMatchResult, RealJob, RealityCheckReport } from '../types';
 import { extractTextFromFile } from '../lib/pdfParser';
 import { ALL_CANONICAL_SKILLS, buildCandidateResume, extractSkillsFromText } from '../lib/resumeDetector';
@@ -12,7 +13,8 @@ import { BulletRewriteModal } from './BulletRewriteModal';
 import { SignalGauge } from './SignalGauge';
 import { MatchBreakdown } from './MatchBreakdown';
 import { VerifiedCompaniesStrip } from './VerifiedCompaniesStrip';
-import { Button, Card, Chip, TactileButton } from './ui';
+import { AgentThinkingLine, MatrixDotLoader, TextSwapLabel } from './ChatAgentTransitions';
+import { Button, Card, Chip, TactileButton, Tooltip, TooltipContent, TooltipTrigger } from './ui';
 import {
   BorderBeam,
   Marquee,
@@ -21,7 +23,6 @@ import {
 } from './magicui';
 import {
   Upload,
-  Paperclip,
   Lock,
   ArrowRight,
   ArrowUp,
@@ -87,7 +88,6 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
   onOpenTailorForJob,
   onOpenPrepForJob,
   onOpenOfferLab,
-  onOpenPrivacy,
 }) => {
   const [isDragging, setIsDragging] = useState(false);
   const [isParsing, setIsParsing] = useState(false);
@@ -103,6 +103,52 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
   const [isBulletLabOpen, setIsBulletLabOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const chatInputRef = useRef<HTMLTextAreaElement>(null);
+  const chatWrapRef = useRef<HTMLDivElement>(null);
+  const chatBoxRef = useRef<HTMLDivElement>(null);
+  const shakeRevertRef = useRef<number | null>(null);
+
+  const clearChatErrorState = () => {
+    if (shakeRevertRef.current !== null) {
+      window.clearTimeout(shakeRevertRef.current);
+      shakeRevertRef.current = null;
+    }
+    chatWrapRef.current?.classList.remove('is-error');
+    chatBoxRef.current?.classList.remove('is-error', 'is-shaking');
+  };
+
+  /** transitions.dev Recipe 12 — Error state shake with reflow replay & auto-revert */
+  const triggerChatShake = (message: string) => {
+    setParseError(message);
+    const wrap = chatWrapRef.current;
+    const box = chatBoxRef.current;
+    if (!wrap || !box) return;
+
+    wrap.classList.add('is-error');
+    box.classList.add('is-error');
+    box.classList.remove('is-shaking');
+    void box.offsetWidth; // force reflow so shake replays cleanly
+    box.classList.add('is-shaking');
+
+    const cs = getComputedStyle(document.documentElement);
+    const ms = (name: string, fb: number) => {
+      const raw = cs.getPropertyValue(name).trim();
+      const v = parseFloat(raw);
+      if (!Number.isFinite(v)) return fb;
+      if (raw.endsWith('ms')) return v;
+      if (raw.endsWith('s')) return v * 1000;
+      return v;
+    };
+    const shakeMs = ms('--shake-dur-a', 80) * 2 + ms('--shake-dur-b', 60) * 2;
+    window.setTimeout(() => box.classList.remove('is-shaking'), shakeMs + 20);
+
+    if (shakeRevertRef.current !== null) window.clearTimeout(shakeRevertRef.current);
+    const hold = ms('--revert-hold', 3000);
+    shakeRevertRef.current = window.setTimeout(() => {
+      shakeRevertRef.current = null;
+      wrap.classList.remove('is-error');
+      box.classList.remove('is-error');
+    }, shakeMs + hold);
+  };
 
   const liveDetectedSkills = useMemo(
     () => (pasteText.trim().length > 1 ? extractSkillsFromText(pasteText) : []),
@@ -209,27 +255,33 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
   };
 
   const handleAnalyzePaste = () => {
+    if (isParsing || chatStatus !== 'idle') return;
     const trimmed = pasteText.trim();
     if (trimmed.length < 6) {
-      setParseError('Enter your skills, role, or paste your resume (e.g. "3 yrs TypeScript, React, PostgreSQL").');
+      triggerChatShake('Enter your skills, role, or paste your resume (e.g. "3 yrs TypeScript, React, PostgreSQL").');
       chatInputRef.current?.focus();
       return;
     }
     const parsed = buildCandidateResume(trimmed, trimmed.length > 260 ? 'Pasted resume' : 'Chat prompt');
     if (parsed.skills.length === 0 && trimmed.length < 30) {
-      setParseError('Include a few technical skills or paste your resume (e.g. Python, React, PostgreSQL, AWS).');
+      triggerChatShake('Include a few technical skills or paste your resume (e.g. Python, React, PostgreSQL, AWS).');
       chatInputRef.current?.focus();
       return;
     }
+    clearChatErrorState();
     setParseError(null);
     setParseWarning(null);
-    setChatStatus('success');
+    setChatStatus('loading');
     trackEvent('resume_uploaded', { method: 'paste', skills: parsed.skills.length });
     trackEvent('report_viewed', { skills: parsed.skills.length });
+    // Snappy transitions.dev Thinking states + Matrix dot loader, then morph TactileButton to Success
     window.setTimeout(() => {
-      setChatStatus('idle');
-      onSetCandidate(parsed);
-    }, 420);
+      setChatStatus('success');
+      window.setTimeout(() => {
+        setChatStatus('idle');
+        onSetCandidate(parsed);
+      }, 260);
+    }, 520);
   };
 
   const handleDownloadPng = async () => {
@@ -354,203 +406,280 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
 
     return (
       <div className="overflow-x-clip">
-        <div className="max-w-6xl mx-auto px-4 sm:px-8 pt-10 pb-16 sm:pt-14 sm:pb-20 space-y-12 animate-paper-reveal">
-          {/* 1. CLEAN CENTERED ROOBERT HEADLINE — NO SLOP BADGES, NO BACKGROUND GRID */}
-          <section className="text-center space-y-4 max-w-3xl mx-auto">
-            <h1
-              className="font-editorial text-[clamp(36px,5.4vw,64px)] font-bold leading-[1.03] tracking-[-0.035em]"
-              style={{ color: 'var(--text-primary)' }}
-            >
-              <span className="block">Tell us what you build.</span>
-              <span className="block md:whitespace-nowrap">
-                See which startups{' '}
-                <span style={{ color: 'var(--accent-text)' }}>actually fit.</span>
-              </span>
-            </h1>
-
-            <p
-              className="text-sm sm:text-[16px] leading-relaxed max-w-xl mx-auto"
-              style={{ color: 'var(--text-secondary)' }}
-            >
-              Chat your stack, paste your resume, or drop a PDF. Matched locally against{' '}
-              <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
-                {formattedJobs} live roles
-              </span>{' '}
-              from {atsBoards} public ATS boards and HN — 0 KB uploaded.
-            </p>
-          </section>
-
-          {/* 2. HERO CHATBOX COMPOSER + MACHINED TACTILE SUBMIT BUTTON */}
-          <section className="max-w-2xl mx-auto space-y-4">
-            <div
-              onDragOver={(e) => {
-                e.preventDefault();
-                setIsDragging(true);
-              }}
-              onDragLeave={(e) => {
-                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-                  setIsDragging(false);
-                }
-              }}
-              onDrop={handleDrop}
-              className="relative rounded-2xl border overflow-hidden transition-colors"
-              style={{
-                backgroundColor: 'var(--bg-surface)',
-                borderColor: isDragging ? 'var(--accent)' : 'var(--border-default)',
-                boxShadow: '0 2px 6px rgba(17, 17, 17, 0.04), 0 18px 40px -22px rgba(17, 17, 17, 0.16)',
-              }}
-            >
-              <BorderBeam
-                size={170}
-                duration={9}
-                borderWidth={1.5}
-                colorFrom="#60A5FA"
-                colorTo="#1D4ED8"
-              />
-
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".pdf,.txt,.md,application/pdf,text/plain"
-                onChange={handleFileInputChange}
-                className="hidden"
-              />
-
-              {/* Drag-over overlay when dropping a PDF/TXT file onto the chatbox */}
-              {isDragging && (
-                <div
-                  className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 text-center px-6"
-                  style={{
-                    backgroundColor: 'var(--bg-surface)',
-                  }}
+        {/* FULL-BLEED CURVED HORIZON HERO: TOP BLACK -> MID BRAND BLUE -> SEAMLESS BOTTOM WHITE */}
+        <div className="jp-hero-horizon">
+          <div className="max-w-6xl mx-auto px-4 sm:px-8 pt-14 pb-20 sm:pt-20 sm:pb-24 space-y-10 animate-paper-reveal">
+            {/* 1. LIBRARIES.DEV BORDER-BEAM TOP BADGE + 3-OVER-3 ROOBERT HEADLINE */}
+            <section className="text-center space-y-5 max-w-2xl mx-auto">
+              <div className="flex justify-center">
+                <LibrariesBorderBeam
+                  size="sm"
+                  colorVariant="ice"
+                  theme="dark"
+                  borderRadius={999}
+                  duration={3.2}
+                  strength={0.9}
                 >
-                  <Upload className="w-5 h-5" style={{ color: 'var(--accent-text)' }} />
-                  <p className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-                    Drop your PDF or TXT resume to parse locally
-                  </p>
-                  <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                    Parsed in a local Web Worker · 0 KB uploaded
-                  </p>
-                </div>
-              )}
+                  <div
+                    className="inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 font-mono-data text-[11.5px]"
+                    style={{
+                      backgroundColor: '#0A0E17',
+                      border: '1px solid rgba(255, 255, 255, 0.1)',
+                      color: 'rgba(255, 255, 255, 0.88)',
+                    }}
+                  >
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#60A5FA] shrink-0" aria-hidden="true" />
+                    <span className="font-semibold text-white">
+                      <NumberTicker value={totalJobs} /> live roles
+                    </span>
+                    <span className="text-white/30" aria-hidden="true">·</span>
+                    <span className="text-white/75">{atsBoards} ATS boards + HN</span>
+                  </div>
+                </LibrariesBorderBeam>
+              </div>
 
-              {/* Chatbox text composer */}
-              <div className="px-4 pt-4 pb-2 sm:px-5 sm:pt-5">
-                <label htmlFor="hero-chatbox-input" className="sr-only">
-                  Describe your stack and experience or paste your resume
-                </label>
-                <textarea
-                  id="hero-chatbox-input"
-                  ref={chatInputRef}
-                  rows={3}
-                  value={pasteText}
-                  onChange={(e) => {
-                    setPasteText(e.target.value);
-                    if (parseError) setParseError(null);
+              <h1 className="font-editorial text-[clamp(30px,3.6vw,48px)] font-bold leading-[1.08] tracking-[-0.03em] text-white">
+                <span className="block">Drop your CV.</span>
+                <span className="block">
+                  Startups{' '}
+                  <span style={{ color: '#DBEAFE' }}>that fit.</span>
+                </span>
+              </h1>
+
+              <p
+                className="text-sm sm:text-[16px] leading-relaxed max-w-xl mx-auto"
+                style={{ color: 'rgba(255, 255, 255, 0.8)' }}
+              >
+                Chat your stack, paste your resume, or drop a PDF. Matched locally against{' '}
+                <span className="font-semibold text-white">
+                  {formattedJobs} live roles
+                </span>{' '}
+                from {atsBoards} public ATS boards and HN — 0 KB uploaded.
+              </p>
+            </section>
+
+            {/* 2. HERO CHATBOX COMPOSER + TRANSITIONS.DEV AGENT TRANSITIONS + TACTILE BUTTON */}
+            <section className="max-w-2xl mx-auto space-y-4">
+              <div ref={chatWrapRef} className="t-input-wrap space-y-2.5">
+                <div
+                  ref={chatBoxRef}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setIsDragging(true);
                   }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault();
-                      handleAnalyzePaste();
+                  onDragLeave={(e) => {
+                    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                      setIsDragging(false);
                     }
                   }}
-                  placeholder={
-                    isParsing
-                      ? 'Parsing resume locally…'
-                      : 'Describe your stack & years of experience, paste your CV, or drop a PDF here…'
-                  }
-                  disabled={isParsing}
-                  className="w-full resize-none bg-transparent text-[15px] leading-relaxed outline-none placeholder:text-[var(--text-muted)]"
-                  style={{ color: 'var(--text-primary)' }}
-                />
-              </div>
+                  onDrop={handleDrop}
+                  className="t-input relative rounded-2xl border overflow-hidden"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    borderColor: isDragging ? 'var(--accent)' : 'rgba(255, 255, 255, 0.22)',
+                    boxShadow:
+                      '0 4px 12px rgba(5, 7, 12, 0.14), 0 24px 56px -18px rgba(15, 36, 84, 0.34)',
+                  }}
+                >
+                  <BorderBeam
+                    size={170}
+                    duration={9}
+                    borderWidth={1.5}
+                    colorFrom="#93C5FD"
+                    colorTo="#1D4ED8"
+                  />
 
-              {/* Clean bottom chatbox action bar */}
-              <div
-                className="px-3.5 py-2.5 sm:px-4 border-t flex flex-wrap items-center justify-between gap-2.5"
-                style={{
-                  backgroundColor: 'var(--bg-recessed)',
-                  borderColor: 'var(--border-subtle)',
-                }}
-              >
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => fileInputRef.current?.click()}
-                    disabled={isParsing}
-                  >
-                    <Paperclip className="w-3.5 h-3.5" />
-                    <span>{isParsing ? 'Parsing…' : 'Attach PDF / TXT'}</span>
-                  </Button>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".pdf,.txt,.md,application/pdf,text/plain"
+                    onChange={handleFileInputChange}
+                    className="hidden"
+                  />
 
-                  {onOpenPrivacy && (
-                    <button
-                      type="button"
-                      onClick={onOpenPrivacy}
-                      className="inline-flex items-center gap-1.5 px-2 py-1 text-xs hover:underline underline-offset-4"
-                      style={{ color: 'var(--text-muted)' }}
+                  {/* Drag-over overlay when dropping a PDF/TXT file onto the chatbox */}
+                  {isDragging && (
+                    <div
+                      className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 text-center px-6"
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                      }}
                     >
-                      <Lock className="w-3 h-3 shrink-0" style={{ color: 'var(--ok-fg)' }} />
-                      <span>0 KB uploaded · Verify</span>
-                    </button>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-3 ml-auto">
-                  {liveDetectedSkills.length > 0 ? (
-                    <span className="font-mono-data text-[11px] hidden sm:inline" style={{ color: 'var(--ok-fg)' }}>
-                      {liveDetectedSkills.length} skill{liveDetectedSkills.length === 1 ? '' : 's'} detected
-                    </span>
-                  ) : (
-                    <span className="font-mono-data text-[11px] hidden sm:inline" style={{ color: 'var(--text-muted)' }}>
-                      Enter ↵
-                    </span>
+                      <Upload className="w-5 h-5" style={{ color: 'var(--accent-text)' }} />
+                      <p className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+                        Drop your PDF or TXT resume to parse locally
+                      </p>
+                      <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                        Parsed in a local Web Worker · 0 KB uploaded
+                      </p>
+                    </div>
                   )}
 
-                  <TactileButton
-                    size="sm"
-                    status={isParsing ? 'loading' : chatStatus}
-                    loadingLabel="Parsing…"
-                    successLabel="Success"
-                    onClick={handleAnalyzePaste}
-                    disabled={isParsing || !pasteText.trim()}
-                    aria-label="Match roles"
+                  {/* Chatbox text composer */}
+                  <div className="px-4 pt-4 pb-2 sm:px-5 sm:pt-5">
+                    <label htmlFor="hero-chatbox-input" className="sr-only">
+                      Describe your stack and experience or paste your resume
+                    </label>
+                    <textarea
+                      id="hero-chatbox-input"
+                      ref={chatInputRef}
+                      rows={3}
+                      value={pasteText}
+                      onChange={(e) => {
+                        setPasteText(e.target.value);
+                        clearChatErrorState();
+                        if (parseError) setParseError(null);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !e.shiftKey) {
+                          e.preventDefault();
+                          handleAnalyzePaste();
+                        }
+                      }}
+                      placeholder={
+                        isParsing
+                          ? 'Parsing resume locally…'
+                          : 'Describe your stack & years of experience, paste your CV, or drop a PDF here…'
+                      }
+                      disabled={isParsing || chatStatus !== 'idle'}
+                      className="w-full resize-none bg-transparent text-[15px] leading-relaxed outline-none placeholder:text-[var(--text-muted)]"
+                      style={{ color: 'var(--text-primary)' }}
+                    />
+                  </div>
+
+                  {/* Clean bottom chatbox action bar */}
+                  <div
+                    className="px-3.5 py-2.5 sm:px-4 border-t flex flex-wrap items-center justify-between gap-2.5"
+                    style={{
+                      backgroundColor: 'var(--bg-recessed)',
+                      borderColor: 'var(--border-subtle)',
+                    }}
                   >
-                    <span>Match roles</span>
-                    <ArrowUp className="w-3.5 h-3.5" />
-                  </TactileButton>
+                    {isParsing || chatStatus === 'loading' ? (
+                      <div className="flex items-center gap-2.5 py-1">
+                        <MatrixDotLoader variant="twinkle" />
+                        <AgentThinkingLine
+                          className="font-mono-data text-xs font-medium"
+                          states={
+                            isParsing
+                              ? [
+                                  'Reading PDF in local Web Worker…',
+                                  'Extracting skills & proof signals…',
+                                  `Scoring ${formattedJobs} live roles…`,
+                                ]
+                              : [
+                                  'Extracting skills locally…',
+                                  `Scoring ${formattedJobs} live startup roles…`,
+                                  'Ranking missing skills by demand…',
+                                ]
+                          }
+                        />
+                      </div>
+                    ) : (
+                      <div className="flex items-center">
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <button
+                              type="button"
+                              onClick={() => fileInputRef.current?.click()}
+                              disabled={isParsing || chatStatus !== 'idle'}
+                              aria-label="Attach PDF or TXT resume"
+                              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border transition-all hover:scale-[1.05] active:scale-[0.96] disabled:opacity-50"
+                              style={{
+                                backgroundColor: 'var(--bg-surface)',
+                                borderColor: 'var(--border-default)',
+                                boxShadow: '0 1px 2px rgba(17, 17, 17, 0.06)',
+                              }}
+                            >
+                              <svg
+                                xmlns="http://www.w3.org/2000/svg"
+                                width="20"
+                                height="20"
+                                fill="none"
+                                viewBox="0 0 24 24"
+                                aria-hidden="true"
+                                className="w-5 h-5 shrink-0"
+                              >
+                                <path
+                                  stroke="#CC0000"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  strokeWidth="2.5"
+                                  d="M18 9v7a6 6 0 0 1-12 0V6a4 4 0 1 1 8 0v10a2 2 0 1 1-4 0V7"
+                                  opacity=".45"
+                                />
+                                <path
+                                  stroke="#CC0000"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  strokeWidth="2.5"
+                                  d="M10 7v9a2 2 0 1 0 4 0V6a4 4 0 0 0-8 0"
+                                />
+                              </svg>
+                            </button>
+                          </TooltipTrigger>
+                          <TooltipContent>Attach PDF or TXT resume</TooltipContent>
+                        </Tooltip>
+                      </div>
+                    )}
+
+                    <div className="flex items-center gap-3 ml-auto">
+                      {!(isParsing || chatStatus === 'loading') && liveDetectedSkills.length > 0 && (
+                        <TextSwapLabel
+                          text={`${liveDetectedSkills.length} skill${liveDetectedSkills.length === 1 ? '' : 's'} detected`}
+                          className="font-mono-data text-[11px] hidden sm:inline-block"
+                          style={{ color: 'var(--ok-fg)' }}
+                        />
+                      )}
+
+                      <TactileButton
+                        size="sm"
+                        status={isParsing ? 'loading' : chatStatus}
+                        loadingLabel="Matching…"
+                        successLabel="Success"
+                        onClick={handleAnalyzePaste}
+                        disabled={isParsing || chatStatus !== 'idle'}
+                        aria-label="Match roles"
+                      >
+                        <span>Match roles</span>
+                        <ArrowUp className="w-3.5 h-3.5" />
+                      </TactileButton>
+                    </div>
+                  </div>
                 </div>
-              </div>
-            </div>
 
-            <div className="text-center">
-              <button
-                type="button"
-                onClick={onGoToFeed}
-                className="text-xs font-medium inline-flex items-center gap-1 hover:underline underline-offset-4"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                <span>Or browse all {formattedJobs} open roles directly</span>
-                <ArrowRight className="w-3 h-3" />
-              </button>
-            </div>
-
-            {parseError && (
-              <div
-                role="alert"
-                className="p-3.5 rounded-lg border text-xs flex items-start gap-2.5"
-                style={{
-                  backgroundColor: 'var(--warn-bg)',
-                  borderColor: 'var(--warn-border)',
-                  color: 'var(--warn-fg)',
-                }}
-              >
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>{parseError}</span>
+                {/* transitions.dev Recipe 12 — Auto-reverting error message */}
+                <p
+                  role="alert"
+                  className="t-error-msg text-center text-xs font-medium flex items-center justify-center gap-1.5 min-h-[18px]"
+                  style={{ color: 'var(--danger-fg)' }}
+                >
+                  {parseError && (
+                    <>
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{parseError}</span>
+                    </>
+                  )}
+                </p>
               </div>
-            )}
-          </section>
+
+              <div className="text-center">
+                <button
+                  type="button"
+                  onClick={onGoToFeed}
+                  className="text-xs font-medium inline-flex items-center gap-1 hover:underline underline-offset-4"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  <span>Or browse all {formattedJobs} open roles directly</span>
+                  <ArrowRight className="w-3 h-3" />
+                </button>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        {/* LOWER CONTENT ON SEAMLESS PURE WHITE / CANVAS — UNIFIED max-w-6xl GRID */}
+        <div className="max-w-6xl mx-auto px-4 sm:px-8 pt-6 pb-16 sm:pt-8 sm:pb-20 space-y-12">
 
           {/* 3. VERIFIED HIRING STARTUPS MARQUEE (REAL COMPANIES FROM public/jobs.json) */}
           <VerifiedCompaniesStrip
@@ -589,9 +718,53 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
             </section>
           )}
 
+          {/* 4B. HOW IT WORKS — HONEST 3-STEP LOCAL PIPELINE (UNIFIED max-w-6xl GRID) */}
+          <section id="how-it-works" className="scroll-mt-20 space-y-4" aria-label="How JobPilot works">
+            <div className="space-y-1">
+              <div className="font-mono-data text-[11px] uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                How it works
+              </div>
+              <h2 className="font-editorial text-xl sm:text-2xl font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>
+                Three deterministic steps. Zero server uploads.
+              </h2>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {[
+                {
+                  step: '01',
+                  title: 'Chat your stack or drop a PDF',
+                  body: 'Type your stack, paste your CV, or drop a PDF. pdfjs-dist extracts text inside a local browser Web Worker — 0 KB ever leaves your tab.',
+                },
+                {
+                  step: '02',
+                  title: 'Score against live ATS boards',
+                  body: `Your skills and role focus are scored transparently against ${formattedJobs} real openings from ${atsBoards} public Greenhouse, Lever, Ashby, and HN boards.`,
+                },
+                {
+                  step: '03',
+                  title: 'Close gaps & reach teams directly',
+                  body: 'See missing skills ranked by live demand, tailor a fact-locked single-column ATS resume, drill interview gaps, and copy direct outreach drafts.',
+                },
+              ].map((item) => (
+                <SpotlightCard key={item.step} spotlightRadius={240} className="p-5 space-y-2">
+                  <div className="font-mono-data text-xs font-semibold" style={{ color: 'var(--accent-text)' }}>
+                    {item.step}
+                  </div>
+                  <h3 className="font-editorial text-base font-bold" style={{ color: 'var(--text-primary)' }}>
+                    {item.title}
+                  </h3>
+                  <p className="text-xs sm:text-[13px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                    {item.body}
+                  </p>
+                </SpotlightCard>
+              ))}
+            </div>
+          </section>
+
           {/* 5. REAL-DATA LIVE SAMPLE RESULT CARD (UNIFIED max-w-6xl GRID RAIL) */}
           {heroSample && (
-            <section aria-label="Sample match output from live feed">
+            <section id="examples" className="scroll-mt-20" aria-label="Sample match output from live feed">
               <SpotlightCard className="p-5 sm:p-6">
                 <div className="space-y-5">
                   <div

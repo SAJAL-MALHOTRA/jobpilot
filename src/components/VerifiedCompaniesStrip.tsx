@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
 import type { RealJob } from '../types';
 import { Marquee } from './magicui';
 
@@ -146,6 +147,8 @@ export const VerifiedCompaniesStrip: React.FC<VerifiedCompaniesStripProps> = ({
   onFilterCompany,
   onGoToFeed,
 }) => {
+  const prefersReducedMotion = useReducedMotion();
+
   const verifiedCompanies = useMemo(() => {
     const counts = new Map<string, number>();
     for (const job of jobs) {
@@ -192,10 +195,22 @@ export const VerifiedCompaniesStrip: React.FC<VerifiedCompaniesStripProps> = ({
       </div>
 
       <Marquee durationSeconds={38} pauseOnHover className="py-1">
-        {verifiedCompanies.map(({ company, count }) => (
-          <button
+        {verifiedCompanies.map(({ company, count }, idx) => (
+          <motion.button
             key={company}
             type="button"
+            initial={
+              prefersReducedMotion
+                ? false
+                : { opacity: 0, x: -24, filter: 'blur(8px)' }
+            }
+            whileInView={{ opacity: 1, x: 0, filter: 'blur(0px)' }}
+            viewport={{ once: true, amount: 0.2 }}
+            transition={{
+              duration: 0.48,
+              delay: prefersReducedMotion ? 0 : Math.min(idx, 12) * 0.045,
+              ease: [0.22, 1, 0.36, 1],
+            }}
             onClick={() => (onFilterCompany ? onFilterCompany(company) : onGoToFeed())}
             className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md border transition-colors hover:border-[var(--border-strong)] shrink-0"
             style={{
@@ -220,7 +235,7 @@ export const VerifiedCompaniesStrip: React.FC<VerifiedCompaniesStripProps> = ({
             >
               {count}
             </span>
-          </button>
+          </motion.button>
         ))}
       </Marquee>
     </section>

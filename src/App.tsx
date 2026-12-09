@@ -419,9 +419,23 @@ export function App() {
 
   const inspectedMatch = inspected ? (matchById.get(inspected.jobId) ?? null) : null;
   const isToolActive = ['TAILOR', 'PREP', 'OFFERS', 'INDEX', 'FOUNDERS'].includes(screen);
+  const isHeroLanding = screen === 'CHECK' && !candidate && !sharedSnapshot;
   const navigateTo = (next: ActiveScreen) => {
     setScreen(next);
     setIsMobileMenuOpen(false);
+  };
+
+  const scrollToLandingSection = (sectionId: 'examples' | 'how-it-works') => {
+    setIsMobileMenuOpen(false);
+    if (screen !== 'CHECK' || candidate) {
+      setCandidate(null);
+      setScreen('CHECK');
+      window.setTimeout(() => {
+        document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 120);
+    } else {
+      document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
   };
 
   return (
@@ -433,78 +447,112 @@ export function App() {
         >
           {/* FLAT HAIRLINE HEADER POWERED BY RADIX DROPDOWN + TOOLTIP + SHEET */}
           <header
-            className="sticky top-0 z-40 border-b no-print"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-subtle)',
-            }}
+            className="sticky top-0 z-40 border-b no-print transition-colors"
+            style={
+              isHeroLanding
+                ? {
+                    backgroundColor: '#05070C',
+                    borderColor: 'transparent',
+                  }
+                : {
+                    backgroundColor: 'var(--bg-surface)',
+                    borderColor: 'var(--border-subtle)',
+                  }
+            }
           >
-            <div className="max-w-6xl mx-auto px-4 sm:px-8 h-14 flex items-center justify-between gap-3">
-              {/* Brand */}
-              <button
-                type="button"
-                onClick={() => navigateTo('CHECK')}
-                className="flex items-center gap-2.5 shrink-0 py-1"
-              >
-                <span style={{ color: 'var(--accent)' }}>
-                  <BrandMark size={26} />
-                </span>
-                <span
-                  className="font-editorial text-[17px] font-bold tracking-[-0.025em]"
-                  style={{ color: 'var(--text-primary)' }}
+            <div className="max-w-6xl mx-auto px-4 sm:px-8 h-14 flex md:grid md:grid-cols-[1fr_auto_1fr] items-center justify-between gap-3">
+              {/* Brand (Left Rail) */}
+              <div className="flex items-center justify-start">
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigateTo('CHECK');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className="flex items-center gap-2.5 shrink-0 py-1"
                 >
-                  JobPilot
-                </span>
-              </button>
+                  <span style={{ color: isHeroLanding ? '#2563EB' : 'var(--accent)' }}>
+                    <BrandMark size={26} />
+                  </span>
+                  <span
+                    className="font-editorial text-[17px] font-bold tracking-[-0.025em]"
+                    style={{ color: isHeroLanding ? '#FFFFFF' : 'var(--text-primary)' }}
+                  >
+                    JobPilot
+                  </span>
+                </button>
+              </div>
 
-              {/* Desktop Navigation */}
-              <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-1">
-                {(
-                  [
-                    { id: 'CHECK', label: 'Match' },
-                    { id: 'FEED', label: 'Jobs', count: jobs.length },
-                    { id: 'SAVED', label: 'Saved', badge: savedEntries.length },
-                  ] as const
-                ).map((item) => {
-                  const active = screen === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => navigateTo(item.id)}
-                      className="px-3 py-1.5 rounded-md text-sm font-medium transition-colors inline-flex items-center gap-1.5 border"
-                      style={
-                        active
-                          ? {
-                              backgroundColor: 'var(--bg-recessed)',
-                              borderColor: 'var(--border-subtle)',
-                              color: 'var(--text-primary)',
-                              fontWeight: 600,
-                            }
-                          : {
-                              backgroundColor: 'transparent',
-                              borderColor: 'transparent',
-                              color: 'var(--text-secondary)',
-                            }
-                      }
+              {/* Dead-Center Desktop Navigation: Jobs · Examples · How it works · Pricing · Tools */}
+              <nav aria-label="Primary navigation" className="hidden md:flex items-center justify-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => navigateTo('FEED')}
+                  className="px-3 py-1.5 rounded-md text-sm font-medium transition-colors inline-flex items-center gap-1.5 border"
+                  style={
+                    isHeroLanding
+                      ? {
+                          backgroundColor: 'transparent',
+                          borderColor: 'transparent',
+                          color: 'rgba(255, 255, 255, 0.78)',
+                        }
+                      : screen === 'FEED'
+                        ? {
+                            backgroundColor: 'var(--bg-recessed)',
+                            borderColor: 'var(--border-subtle)',
+                            color: 'var(--text-primary)',
+                            fontWeight: 600,
+                          }
+                        : {
+                            backgroundColor: 'transparent',
+                            borderColor: 'transparent',
+                            color: 'var(--text-secondary)',
+                          }
+                  }
+                >
+                  <span>Jobs</span>
+                  {jobs.length > 0 && (
+                    <span
+                      className="font-mono-data text-[11px]"
+                      style={{ color: isHeroLanding ? 'rgba(255, 255, 255, 0.5)' : 'var(--text-muted)' }}
                     >
-                      <span>{item.label}</span>
-                      {'count' in item && item.count > 0 && (
-                        <span
-                          className="font-mono-data text-[11px]"
-                          style={{ color: 'var(--text-muted)' }}
-                        >
-                          {item.count.toLocaleString()}
-                        </span>
-                      )}
-                      {'badge' in item && item.badge > 0 && (
-                        <Chip variant="accent" className="!py-0 !px-1.5">
-                          {item.badge}
-                        </Chip>
-                      )}
-                    </button>
-                  );
-                })}
+                      {jobs.length.toLocaleString()}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => scrollToLandingSection('examples')}
+                  className="px-3 py-1.5 rounded-md text-sm font-medium transition-colors border border-transparent hover:opacity-100"
+                  style={{
+                    color: isHeroLanding ? 'rgba(255, 255, 255, 0.78)' : 'var(--text-secondary)',
+                  }}
+                >
+                  Examples
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => scrollToLandingSection('how-it-works')}
+                  className="px-3 py-1.5 rounded-md text-sm font-medium transition-colors border border-transparent hover:opacity-100"
+                  style={{
+                    color: isHeroLanding ? 'rgba(255, 255, 255, 0.78)' : 'var(--text-secondary)',
+                  }}
+                >
+                  How it works
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setIsPricingOpen(true)}
+                  className="px-3 py-1.5 rounded-md text-sm font-medium transition-colors border border-transparent hover:opacity-100"
+                  style={{
+                    color: isHeroLanding ? 'rgba(255, 255, 255, 0.78)' : 'var(--text-secondary)',
+                  }}
+                >
+                  Pricing
+                </button>
 
                 {/* Radix DropdownMenu for Tools (full arrow-key nav, Esc, outside-click) */}
                 <DropdownMenu>
@@ -513,18 +561,24 @@ export function App() {
                       type="button"
                       className="px-3 py-1.5 rounded-md text-sm font-medium transition-colors inline-flex items-center gap-1 border"
                       style={
-                        isToolActive
+                        isHeroLanding
                           ? {
-                              backgroundColor: 'var(--bg-recessed)',
-                              borderColor: 'var(--border-subtle)',
-                              color: 'var(--text-primary)',
-                              fontWeight: 600,
-                            }
-                          : {
                               backgroundColor: 'transparent',
                               borderColor: 'transparent',
-                              color: 'var(--text-secondary)',
+                              color: 'rgba(255, 255, 255, 0.78)',
                             }
+                          : isToolActive
+                            ? {
+                                backgroundColor: 'var(--bg-recessed)',
+                                borderColor: 'var(--border-subtle)',
+                                color: 'var(--text-primary)',
+                                fontWeight: 600,
+                              }
+                            : {
+                                backgroundColor: 'transparent',
+                                borderColor: 'transparent',
+                                color: 'var(--text-secondary)',
+                              }
                       }
                     >
                       <span>Tools</span>
@@ -610,8 +664,31 @@ export function App() {
                 </DropdownMenu>
               </nav>
 
-              {/* Right Controls: Theme Toggle (Radix Tooltip) + Build/Pro Status + Mobile Sheet Trigger */}
-              <div className="flex items-center gap-2 shrink-0">
+              {/* Right Controls (Right Rail): Saved + Theme Toggle + Mobile Sheet Trigger */}
+              <div className="flex items-center justify-end gap-2 shrink-0">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => navigateTo('SAVED')}
+                  className="hidden sm:inline-flex"
+                  style={
+                    isHeroLanding
+                      ? {
+                          backgroundColor: 'rgba(255, 255, 255, 0.08)',
+                          borderColor: 'rgba(255, 255, 255, 0.14)',
+                          color: '#FFFFFF',
+                        }
+                      : undefined
+                  }
+                >
+                  <span>Saved</span>
+                  {savedEntries.length > 0 && (
+                    <span className="font-mono-data text-[11px] opacity-80">
+                      {savedEntries.length}
+                    </span>
+                  )}
+                </Button>
+
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <Button
@@ -620,6 +697,15 @@ export function App() {
                       onClick={handleToggleTheme}
                       aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
                       className="!px-2.5"
+                      style={
+                        isHeroLanding
+                          ? {
+                              backgroundColor: 'rgba(255, 255, 255, 0.08)',
+                              borderColor: 'rgba(255, 255, 255, 0.14)',
+                              color: '#FFFFFF',
+                            }
+                          : undefined
+                      }
                     >
                       {theme === 'dark' ? (
                         <Sun className="w-3.5 h-3.5" />
@@ -633,21 +719,21 @@ export function App() {
                   </TooltipContent>
                 </Tooltip>
 
-                <Button
-                  variant={hasCheckout && !isPro ? 'primary' : 'secondary'}
-                  size="sm"
-                  onClick={() => setIsPricingOpen(true)}
-                  className="hidden sm:inline-flex"
-                >
-                  {hasCheckout ? (isPro ? 'Pro Active' : 'Get Pro') : 'Free Build'}
-                </Button>
-
                 <button
                   type="button"
                   onClick={() => setIsMobileMenuOpen((v) => !v)}
                   aria-label={isMobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
                   aria-expanded={isMobileMenuOpen}
                   className="md:hidden jp-btn jp-btn-secondary !p-0 w-10 h-10"
+                  style={
+                    isHeroLanding
+                      ? {
+                          backgroundColor: 'rgba(255, 255, 255, 0.08)',
+                          borderColor: 'rgba(255, 255, 255, 0.14)',
+                          color: '#FFFFFF',
+                        }
+                      : undefined
+                  }
                 >
                   {isMobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
                 </button>

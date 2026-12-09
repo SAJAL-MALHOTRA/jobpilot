@@ -52,14 +52,14 @@
     --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
     --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
 
-    /* Neutral scale (Warm Spec-Sheet Light — WCAG AA verified) */
-    --bg-canvas: #F6F5F1;
+    /* Neutral scale (Crisp White Canvas — WCAG AA verified) */
+    --bg-canvas: #FFFFFF;
     --bg-surface: #FFFFFF;
-    --bg-recessed: #EFECE6;
-    --bg-hover: #F2F0EB;
-    --border-subtle: #E5E3DC;
-    --border-default: #D4D1C8;
-    --border-strong: #A19E95;
+    --bg-recessed: #F4F5F7;
+    --bg-hover: #F1F3F6;
+    --border-subtle: #E5E7EB;
+    --border-default: #D4D7DD;
+    --border-strong: #9CA3AF;
 
     --text-primary: #111111;
     --text-secondary: #4B4B52;
@@ -472,6 +472,56 @@ html.dark .jp-tactile-btn:hover:not(:disabled) {
 .jp-marquee-mask {
   mask-image: linear-gradient(90deg, transparent 0%, #000 4%, #000 96%, transparent 100%);
   -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 4%, #000 96%, transparent 100%);
+}
+
+/* Filmic curved horizon radial gradient: Velvety Black -> Midnight Sapphire -> Brand Cobalt -> Seamless White */
+.jp-hero-horizon {
+  background-color: #ffffff;
+  background-image:
+    radial-gradient(
+      95% 58% at 50% 46%,
+      rgba(29, 78, 216, 0.26) 0%,
+      rgba(37, 99, 235, 0.1) 48%,
+      transparent 76%
+    ),
+    radial-gradient(
+      210% 112% at 58% -15%,
+      #05070c 0%,
+      #060911 16%,
+      #080f1f 25%,
+      #0d1b3d 35%,
+      #142e73 45%,
+      #1d4ed8 56%,
+      #3b73f0 66%,
+      #78a7fb 76%,
+      #bcd6fe 84%,
+      #e5effe 91%,
+      #f7faff 96%,
+      #ffffff 100%
+    );
+}
+
+html.dark .jp-hero-horizon {
+  background-color: var(--bg-canvas);
+  background-image:
+    radial-gradient(
+      95% 58% at 50% 46%,
+      rgba(37, 99, 235, 0.28) 0%,
+      rgba(29, 78, 216, 0.1) 50%,
+      transparent 76%
+    ),
+    radial-gradient(
+      210% 112% at 58% -15%,
+      #05070c 0%,
+      #060911 16%,
+      #091124 27%,
+      #0f214d 39%,
+      #1a43b8 53%,
+      #2252cf 63%,
+      #16316e 76%,
+      #0e1930 88%,
+      #0b0d10 100%
+    );
 }
 
 @keyframes jpMarqueeLoop {
