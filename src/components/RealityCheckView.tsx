@@ -409,7 +409,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
       <div className="overflow-x-clip">
         {/* FULL-BLEED CURVED HORIZON HERO EXTENDING SEAMLESSLY BEHIND TRANSPARENT HEADER (-mt-14 pt-14) */}
         <div className="jp-hero-horizon -mt-14 pt-14">
-          <div className="max-w-7xl mx-auto px-4 sm:px-8 pt-8 pb-10 sm:pt-11 sm:pb-12 space-y-7 animate-paper-reveal">
+          <div className="max-w-[1600px] mx-auto px-4 sm:px-8 lg:px-12 pt-8 pb-10 sm:pt-11 sm:pb-12 space-y-7 animate-paper-reveal">
             {/* 1. LIBRARIES.DEV BORDER-BEAM TOP BADGE + 3-OVER-3 ROOBERT HEADLINE */}
             <section className="text-center space-y-4 max-w-2xl mx-auto">
               <div className="flex justify-center">
@@ -600,7 +600,8 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                               onClick={() => fileInputRef.current?.click()}
                               disabled={isParsing || chatStatus !== 'idle'}
                               aria-label="Attach PDF or TXT resume"
-                              className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-transparent transition-transform hover:scale-[1.06] active:scale-[0.94] disabled:opacity-50 text-black dark:text-white"
+                              className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-transparent transition-transform hover:scale-[1.06] active:scale-[0.94] disabled:opacity-50"
+                              style={{ color: 'var(--text-primary)' }}
                             >
                               <svg
                                 xmlns="http://www.w3.org/2000/svg"
@@ -688,20 +689,19 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
           </div>
         </div>
 
-        {/* LOWER CONTENT ON SEAMLESS PURE WHITE / CANVAS — UNIFIED max-w-7xl GRID */}
-        <div className="max-w-7xl mx-auto px-4 sm:px-8 pt-2 pb-12 sm:pt-4 sm:pb-14 space-y-9">
-
-          {/* 3. VERIFIED HIRING STARTUPS MARQUEE (REAL COMPANIES FROM public/jobs.json) */}
+        {/* FULL-BLEED MARQUEES (EDGE-TO-EDGE — ZERO EMPTY SIDE MARGINS ON WIDE MONITORS) */}
+        <div className="w-full pt-2 pb-8 sm:pt-4 sm:pb-10 space-y-8">
+          {/* 3. VERIFIED HIRING STARTUPS MARQUEE (FULL-BLEED) */}
           <VerifiedCompaniesStrip
             jobs={jobs}
             onFilterCompany={onFilterCompany}
             onGoToFeed={onGoToFeed}
           />
 
-          {/* 4. DUAL-ROW OPPOSING MAGIC UI MARQUEE OF REAL ROLES */}
+          {/* 4. DUAL-ROW OPPOSING MAGIC UI MARQUEE OF REAL ROLES (FULL-BLEED) */}
           {liveRoleStrip.length > 0 && (
             <section className="space-y-3" aria-label="Recent roles from the live feed">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="max-w-[1600px] mx-auto px-4 sm:px-8 lg:px-12 flex flex-wrap items-center justify-between gap-2">
                 <div className="font-mono-data text-[11px] uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
                   Actual roles in current feed snapshot ({formattedUpdated}) · click to filter
                 </div>
@@ -715,7 +715,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                 </button>
               </div>
 
-              <div className="space-y-2.5">
+              <div className="w-full space-y-2.5">
                 <Marquee durationSeconds={46} pauseOnHover>
                   {roleRowTop.map(renderRoleCard)}
                 </Marquee>
@@ -727,6 +727,10 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
               </div>
             </section>
           )}
+        </div>
+
+        {/* LOWER CONTENT — WIDE FLUID max-w-[1600px] GRID ALIGNED WITH HEADER & FOOTER */}
+        <div className="max-w-[1600px] mx-auto px-4 sm:px-8 lg:px-12 pt-2 pb-12 sm:pb-16 space-y-10">
 
           {/* 4B. HOW IT WORKS — HONEST 3-STEP LOCAL PIPELINE (UNIFIED max-w-6xl GRID) */}
           <section id="how-it-works" className="scroll-mt-20 space-y-4" aria-label="How JobPilot works">

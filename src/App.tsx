@@ -469,7 +469,7 @@ export function App() {
                   }
             }
           >
-            <div className="max-w-7xl mx-auto px-4 sm:px-8 h-14 flex md:grid md:grid-cols-[1fr_auto_1fr] items-center justify-between gap-3">
+            <div className="max-w-[1600px] mx-auto px-4 sm:px-8 lg:px-12 h-14 flex md:grid md:grid-cols-[1fr_auto_1fr] items-center justify-between gap-3">
               {/* Brand (Left Rail) */}
               <div className="flex items-center justify-start">
                 <button
@@ -1032,7 +1032,7 @@ export function App() {
             }}
           >
             <div
-              className="max-w-7xl mx-auto px-4 sm:px-8 py-6 flex flex-wrap items-center justify-between gap-4 text-xs"
+              className="max-w-[1600px] mx-auto px-4 sm:px-8 lg:px-12 py-6 flex flex-wrap items-center justify-between gap-4 text-xs"
               style={{ color: 'var(--text-muted)' }}
             >
               <div className="flex items-center gap-2">
