@@ -15,6 +15,20 @@ export default defineConfig({
       '@': path.resolve(import.meta.dirname, './src'),
     },
   },
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'vendor-react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
+            { name: 'vendor-motion', test: /node_modules[\\/](motion|framer-motion)/ },
+            { name: 'vendor-radix', test: /node_modules[\\/]@radix-ui/ },
+            { name: 'vendor-icons', test: /node_modules[\\/]lucide-react/ },
+          ],
+        },
+      },
+    },
+  },
   server: {
     port: 5173,
     host: true,

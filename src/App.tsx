@@ -20,8 +20,6 @@ import {
   type SharedRealityCheckSnapshot,
 } from './lib/platformClient';
 import { RealityCheckView } from './components/RealityCheckView';
-import { LiveFeedView } from './components/LiveFeedView';
-import { SavedJobsView } from './components/SavedJobsView';
 import type { StartupClaimInput } from './components/FounderPortalView';
 import type { DigestSubscription } from './components/DigestCard';
 import { JobDetailSheet } from './components/JobDetailSheet';
@@ -61,6 +59,12 @@ import {
 } from 'lucide-react';
 
 // Code-split secondary studios & screens for snappy initial paint
+const LiveFeedView = lazy(() =>
+  import('./components/LiveFeedView').then((m) => ({ default: m.LiveFeedView })),
+);
+const SavedJobsView = lazy(() =>
+  import('./components/SavedJobsView').then((m) => ({ default: m.SavedJobsView })),
+);
 const ResumeTailorView = lazy(() =>
   import('./components/ResumeTailorView').then((m) => ({ default: m.ResumeTailorView })),
 );
@@ -109,8 +113,46 @@ function readJson<T>(key: string, fallback: T): T {
   }
 }
 
+const SCREEN_TO_HASH: Record<ActiveScreen, string> = {
+  CHECK: '',
+  FEED: '#/jobs',
+  SAVED: '#/saved',
+  TAILOR: '#/tailor',
+  PREP: '#/prep',
+  OFFERS: '#/offers',
+  INDEX: '#/index',
+  FOUNDERS: '#/founders',
+};
+
+function screenFromHash(hash: string): ActiveScreen | null {
+  if (!hash || hash === '#' || hash === '#/') return 'CHECK';
+  if (hash.startsWith('#rc=')) return 'CHECK';
+  const normalized = hash.replace(/^#\/?/, '').split('?')[0].toLowerCase();
+  switch (normalized) {
+    case 'jobs':
+    case 'feed':
+      return 'FEED';
+    case 'saved':
+      return 'SAVED';
+    case 'tailor':
+      return 'TAILOR';
+    case 'prep':
+      return 'PREP';
+    case 'offers':
+      return 'OFFERS';
+    case 'index':
+      return 'INDEX';
+    case 'founders':
+      return 'FOUNDERS';
+    default:
+      return null;
+  }
+}
+
 export function App() {
-  const [screen, setScreen] = useState<ActiveScreen>('CHECK');
+  const [screen, setScreen] = useState<ActiveScreen>(() =>
+    typeof window !== 'undefined' ? (screenFromHash(window.location.hash) ?? 'CHECK') : 'CHECK',
+  );
   const [feed, setFeed] = useState<JobsFeedPayload | null>(null);
   const [feedError, setFeedError] = useState<string | null>(null);
   const [feedReloadNonce, setFeedReloadNonce] = useState(0);
@@ -182,9 +224,18 @@ export function App() {
 
   useEffect(() => {
     captureReferralParam();
-    const onHashChange = () => setSharedSnapshot(decodeLocalShareHash(window.location.hash));
-    window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
+    const syncFromUrl = () => {
+      const h = window.location.hash;
+      setSharedSnapshot(decodeLocalShareHash(h));
+      const matched = screenFromHash(h);
+      if (matched) setScreen(matched);
+    };
+    window.addEventListener('hashchange', syncFromUrl);
+    window.addEventListener('popstate', syncFromUrl);
+    return () => {
+      window.removeEventListener('hashchange', syncFromUrl);
+      window.removeEventListener('popstate', syncFromUrl);
+    };
   }, []);
 
   // Close mobile Sheet automatically if viewport grows to desktop
@@ -374,19 +425,34 @@ export function App() {
     toast.success('Cleared all local browser data');
   };
 
+  const navigateTo = useCallback((next: ActiveScreen) => {
+    setScreen(next);
+    setIsMobileMenuOpen(false);
+    const targetHash = SCREEN_TO_HASH[next];
+    if (typeof window !== 'undefined' && !window.location.hash.startsWith('#rc=')) {
+      if (targetHash) {
+        if (window.location.hash !== targetHash) {
+          window.history.pushState(null, '', targetHash);
+        }
+      } else if (window.location.hash) {
+        window.history.pushState(null, '', `${window.location.pathname}${window.location.search}`);
+      }
+    }
+  }, []);
+
   const handleJumpToFeedWithQuery = (q: string) => {
     setFeedPresetQuery((prev) => ({ q, nonce: prev.nonce + 1 }));
-    setScreen('FEED');
+    navigateTo('FEED');
   };
 
   const handleOpenTailorForJob = (jobId: string) => {
     setStudioJobId(jobId);
-    setScreen('TAILOR');
+    navigateTo('TAILOR');
   };
 
   const handleOpenPrepForJob = (jobId: string) => {
     setStudioJobId(jobId);
-    setScreen('PREP');
+    navigateTo('PREP');
   };
 
   const handleSubscribeDigest = async (
@@ -437,16 +503,11 @@ export function App() {
       document.documentElement.classList.remove('jp-hero-top');
     };
   }, [isHeroOverlayHeader]);
-  const navigateTo = (next: ActiveScreen) => {
-    setScreen(next);
-    setIsMobileMenuOpen(false);
-  };
-
   const scrollToLandingSection = (sectionId: 'examples' | 'how-it-works') => {
     setIsMobileMenuOpen(false);
     if (screen !== 'CHECK' || candidate) {
       setCandidate(null);
-      setScreen('CHECK');
+      navigateTo('CHECK');
       window.setTimeout(() => {
         document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }, 120);
@@ -894,7 +955,7 @@ export function App() {
               </div>
             )}
 
-            {feedError ? (
+            {feedError && screen !== 'CHECK' ? (
               <div className="px-4 sm:px-8 py-16">
                 <ErrorState
                   title="Unable to load job feed"
@@ -902,7 +963,7 @@ export function App() {
                   onRetry={handleReloadFeed}
                 />
               </div>
-            ) : !feed ? (
+            ) : !feed && !(screen === 'CHECK' && !candidate) ? (
               <div className="px-4 sm:px-8 py-20">
                 <LoadingState />
               </div>
@@ -920,12 +981,12 @@ export function App() {
                     report={report}
                     jobs={jobs}
                     totalJobs={jobs.length}
-                    feedStats={feed.stats}
-                    fetchedAt={feed.fetchedAt}
+                    feedStats={feed?.stats}
+                    fetchedAt={feed?.fetchedAt ?? ''}
                     onSetCandidate={setCandidate}
                     onAddSkill={handleAddSkill}
                     onRemoveSkill={handleRemoveSkill}
-                    onGoToFeed={() => setScreen('FEED')}
+                    onGoToFeed={() => navigateTo('FEED')}
                     onFilterCompany={handleJumpToFeedWithQuery}
                     onInspectMatch={(m) => {
                       trackEvent('job_opened', { sourceType: m.job.sourceType ?? 'hn', from: 'check' });
@@ -933,12 +994,12 @@ export function App() {
                     }}
                     onOpenTailorForJob={handleOpenTailorForJob}
                     onOpenPrepForJob={handleOpenPrepForJob}
-                    onOpenOfferLab={() => setScreen('OFFERS')}
+                    onOpenOfferLab={() => navigateTo('OFFERS')}
                     onOpenPrivacy={() => setIsPrivacyOpen(true)}
                   />
                 )}
 
-                {screen === 'FEED' && (
+                {screen === 'FEED' && feed && (
                   <LiveFeedView
                     key={feedPresetQuery.nonce}
                     matches={allMatches}
@@ -957,25 +1018,25 @@ export function App() {
                     }}
                     onOpenTailorForJob={handleOpenTailorForJob}
                     onOpenPrepForJob={handleOpenPrepForJob}
-                    onGoToCheck={() => setScreen('CHECK')}
+                    onGoToCheck={() => navigateTo('CHECK')}
                     onOpenPricing={() => setIsPricingOpen(true)}
                     onSubscribeDigest={handleSubscribeDigest}
                   />
                 )}
 
-                {screen === 'TAILOR' && (
+                {screen === 'TAILOR' && feed && (
                   <ResumeTailorView
                     candidate={candidate}
                     jobs={jobs}
                     selectedJobId={studioJobId ?? report?.matches[0]?.job.id ?? jobs[0]?.id ?? null}
                     isPro={effectiveIsPro}
                     onSelectJobId={setStudioJobId}
-                    onGoToCheck={() => setScreen('CHECK')}
+                    onGoToCheck={() => navigateTo('CHECK')}
                     onOpenPricing={() => setIsPricingOpen(true)}
                   />
                 )}
 
-                {screen === 'PREP' && (
+                {screen === 'PREP' && feed && (
                   <InterviewPrepView
                     candidate={candidate}
                     jobs={jobs}
@@ -986,7 +1047,7 @@ export function App() {
                   />
                 )}
 
-                {screen === 'OFFERS' && (
+                {screen === 'OFFERS' && feed && (
                   <CompNegotiatorView
                     jobs={jobs}
                     candidateName={candidate?.name}
@@ -995,7 +1056,7 @@ export function App() {
                   />
                 )}
 
-                {screen === 'SAVED' && (
+                {screen === 'SAVED' && feed && (
                   <SavedJobsView
                     savedEntries={savedEntries}
                     matchById={matchById}
@@ -1007,11 +1068,11 @@ export function App() {
                     }
                     onOpenTailorForJob={handleOpenTailorForJob}
                     onOpenPrepForJob={handleOpenPrepForJob}
-                    onGoToFeed={() => setScreen('FEED')}
+                    onGoToFeed={() => navigateTo('FEED')}
                   />
                 )}
 
-                {screen === 'INDEX' && (
+                {screen === 'INDEX' && feed && (
                   <MarketIndexView
                     jobs={jobs}
                     feedStats={feed.stats}
@@ -1022,7 +1083,7 @@ export function App() {
                   />
                 )}
 
-                {screen === 'FOUNDERS' && (
+                {screen === 'FOUNDERS' && feed && (
                   <FounderPortalView
                     jobs={jobs}
                     onSubmitClaim={handleSubmitStartupClaim}

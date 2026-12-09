@@ -337,7 +337,13 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                   >
                     <span className="h-1.5 w-1.5 rounded-full bg-[#60A5FA] shrink-0" aria-hidden="true" />
                     <span className="font-semibold text-white">
-                      <NumberTicker value={totalJobs} /> live roles
+                      {totalJobs > 0 ? (
+                        <>
+                          <NumberTicker value={totalJobs} /> live roles
+                        </>
+                      ) : (
+                        'Live startup roles'
+                      )}
                     </span>
                     <span className="text-white/30" aria-hidden="true">·</span>
                     <span className="text-white/75">{atsBoards} ATS boards + HN</span>
@@ -359,7 +365,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
               >
                 Chat your stack, paste your resume, or drop a PDF. Matched locally against{' '}
                 <span className="font-semibold text-white">
-                  {formattedJobs} live roles
+                  {totalJobs > 0 ? `${formattedJobs} live roles` : 'live startup roles'}
                 </span>{' '}
                 from {atsBoards} public ATS boards and HN — 0 KB uploaded.
               </p>
@@ -572,7 +578,9 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                   className="text-xs font-medium inline-flex items-center gap-1 hover:underline underline-offset-4"
                   style={{ color: 'var(--text-secondary)' }}
                 >
-                  <span>Or browse all {formattedJobs} open roles directly</span>
+                  <span>
+                    Or browse all {totalJobs > 0 ? `${formattedJobs} ` : ''}open roles directly
+                  </span>
                   <ArrowRight className="w-3 h-3" />
                 </button>
               </div>
@@ -760,7 +768,9 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                 onClick={onGoToFeed}
                 className="inline-flex items-center gap-1.5 text-sm font-medium text-white/80 hover:text-white transition-colors px-2 py-2"
               >
-                <span>Browse all {formattedJobs} roles</span>
+                <span>
+                  Browse all {totalJobs > 0 ? `${formattedJobs} ` : ''}roles
+                </span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>

@@ -300,6 +300,14 @@ async function main() {
     job.requiredSkills = parsedSplit.requiredSkills;
     job.niceToHaveSkills = parsedSplit.niceToHaveSkills;
 
+    // Compact verbose HTML/whitespace into clean readable text (max 900 chars) after full-text extraction
+    if (plainText.length > 900) {
+      const cut = plainText.slice(0, 900).replace(/\s+\S*$/, '').trim();
+      job.text = `${cut}…`;
+    } else {
+      job.text = plainText;
+    }
+
     if (job.minYoe !== null) yoeDetectedCount += 1;
     if (job.niceToHaveSkills.length > 0) niceToHaveSplitCount += 1;
 
