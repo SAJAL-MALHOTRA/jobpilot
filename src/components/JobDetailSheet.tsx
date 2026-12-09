@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import type { CandidateResume, JobMatchResult } from '../types';
 import { buildHonestPitch } from '../lib/pitchBuilder';
+import { buildTailoredResume } from '../lib/tailorEngine';
 import { trackEvent } from '../lib/analytics';
 import { MatchBreakdown } from './MatchBreakdown';
 import {
@@ -23,7 +24,11 @@ import {
   Mail,
   MapPin,
   Calendar,
+  SlidersHorizontal,
+  ArrowRight,
 } from 'lucide-react';
+
+export type JobDetailViewTab = 'post' | 'pitch' | 'bullets';
 
 interface JobDetailSheetProps {
   match: JobMatchResult | null;
@@ -31,8 +36,9 @@ interface JobDetailSheetProps {
   isSaved: boolean;
   onToggleSave: (jobId: string) => void;
   onMarkPitched?: (jobId: string) => void;
+  onOpenTailorForJob?: (jobId: string) => void;
   onClose: () => void;
-  initialView?: 'post' | 'pitch';
+  initialView?: JobDetailViewTab;
 }
 
 function formatDate(iso: string): string {
@@ -85,14 +91,20 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
   isSaved,
   onToggleSave,
   onMarkPitched,
+  onOpenTailorForJob,
   onClose,
   initialView = 'post',
 }) => {
   const initialDraft = match ? buildHonestPitch(match, candidate) : { subject: '', body: '' };
-  const [view, setView] = useState<'post' | 'pitch'>(initialView);
+  const [view, setView] = useState<JobDetailViewTab>(initialView);
   const [pitchSubject, setPitchSubject] = useState(initialDraft.subject);
   const [pitchBody, setPitchBody] = useState(initialDraft.body);
-  const [copied, setCopied] = useState<'pitch' | 'email' | null>(null);
+  const [copied, setCopied] = useState<'pitch' | 'email' | 'bullets' | null>(null);
+
+  const tailorPreview = useMemo(() => {
+    if (!match || !candidate) return null;
+    return buildTailoredResume(candidate, match.job, [], true);
+  }, [match, candidate]);
 
   if (!match) return null;
 
@@ -115,6 +127,19 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
     await navigator.clipboard.writeText(job.contactEmail);
     setCopied('email');
     toast.success(`Copied ${job.contactEmail}`);
+    setTimeout(() => setCopied(null), 2000);
+  };
+
+  const handleCopyTailoredBullets = async () => {
+    if (!tailorPreview) return;
+    const text = [
+      tailorPreview.tailoredSummary,
+      '',
+      ...tailorPreview.rankedBullets.slice(0, 5).map((b) => `- ${b.text}`),
+    ].join('\n');
+    await navigator.clipboard.writeText(text);
+    setCopied('bullets');
+    toast.success(`Copied fact-locked bullets for ${job.company}`);
     setTimeout(() => setCopied(null), 2000);
   };
 
@@ -153,7 +178,7 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
                 {job.title}
               </SheetTitle>
               <SheetDescription className="sr-only">
-                {job.company} job details and direct outreach draft
+                {job.company} job details, direct outreach draft, and tailored resume bullets
               </SheetDescription>
             </div>
 
@@ -226,20 +251,23 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
             </div>
           )}
 
-          {/* Radix WAI-ARIA Tabs */}
+          {/* 3-Tab Action Workspace: Role & Fit · Cold Pitch · Tailor Bullets */}
           <Tabs
-            ariaLabel="Posting or pitch draft"
+            ariaLabel="Role post, cold pitch, or tailored bullets"
             value={view}
             onChange={setView}
             options={[
-              { id: 'post', label: 'Original post' },
-              { id: 'pitch', label: 'Draft direct note' },
+              { id: 'post', label: 'Role & Fit' },
+              { id: 'pitch', label: 'Cold Pitch' },
+              { id: 'bullets', label: 'Tailor Bullets' },
             ]}
           />
 
-          {view === 'post' ? (
+          {view === 'post' && (
             <div className="space-y-4 pb-8">{renderTextWithLinks(job.text)}</div>
-          ) : (
+          )}
+
+          {view === 'pitch' && (
             <div className="space-y-4 pb-8">
               <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
                 Keep outreach under 100 words, cite shipped work, and edit freely before copying or opening your email client.
@@ -284,6 +312,109 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
                   </Button>
                 )}
               </div>
+            </div>
+          )}
+
+          {view === 'bullets' && (
+            <div className="space-y-4 pb-8">
+              {!candidate || !tailorPreview ? (
+                <div
+                  className="rounded-lg border p-5 space-y-3"
+                  style={{
+                    backgroundColor: 'var(--bg-recessed)',
+                    borderColor: 'var(--border-subtle)',
+                  }}
+                >
+                  <p className="text-xs sm:text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                    Drop or paste your CV on the home screen to see your real resume bullets ranked and
+                    fact-locked for <strong style={{ color: 'var(--text-primary)' }}>{job.company}</strong>.
+                  </p>
+                  {onOpenTailorForJob && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        onClose();
+                        onOpenTailorForJob(job.id);
+                      }}
+                    >
+                      <SlidersHorizontal className="w-3.5 h-3.5" />
+                      <span>Open ATS Resume Tailor</span>
+                    </Button>
+                  )}
+                </div>
+              ) : (
+                <>
+                  <div
+                    className="rounded-lg border p-4 space-y-1.5"
+                    style={{
+                      backgroundColor: 'var(--bg-recessed)',
+                      borderColor: 'var(--border-subtle)',
+                    }}
+                  >
+                    <div className="font-mono-data text-[10.5px] uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                      Fact-locked role summary
+                    </div>
+                    <p className="text-xs sm:text-[13px] leading-relaxed" style={{ color: 'var(--text-primary)' }}>
+                      {tailorPreview.tailoredSummary}
+                    </p>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                        Top resume bullets prioritized for {job.company}
+                      </span>
+                      <span className="font-mono-data text-[11px]" style={{ color: 'var(--ok-fg)' }}>
+                        0 invented claims
+                      </span>
+                    </div>
+
+                    {tailorPreview.rankedBullets.length === 0 ? (
+                      <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                        Paste bullet-pointed experience lines in your CV to rank them against this role.
+                      </p>
+                    ) : (
+                      <div className="divide-y divide-[var(--border-subtle)] border rounded-lg overflow-hidden" style={{ borderColor: 'var(--border-subtle)' }}>
+                        {tailorPreview.rankedBullets.slice(0, 4).map((b, idx) => (
+                          <div key={idx} className="p-3.5 space-y-2" style={{ backgroundColor: 'var(--bg-surface)' }}>
+                            <p className="text-xs sm:text-[13px] leading-relaxed" style={{ color: 'var(--text-primary)' }}>
+                              {b.text}
+                            </p>
+                            {b.matchedKeywords.length > 0 && (
+                              <div className="flex flex-wrap gap-1">
+                                {b.matchedKeywords.slice(0, 4).map((kw) => (
+                                  <Chip key={kw} variant="ok">{kw}</Chip>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <Button variant="primary" size="sm" onClick={handleCopyTailoredBullets}>
+                      {copied === 'bullets' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                      <span>{copied === 'bullets' ? 'Copied bullets' : 'Copy tailored bullets'}</span>
+                    </Button>
+                    {onOpenTailorForJob && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => {
+                          onClose();
+                          onOpenTailorForJob(job.id);
+                        }}
+                      >
+                        <span>Full ATS Tailor &amp; PDF</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </Button>
+                    )}
+                  </div>
+                </>
+              )}
             </div>
           )}
         </div>

@@ -2,7 +2,7 @@
 // Left Pane: Scannable tabular job list with J/K keyboard support & consistent column alignment.
 // Right Pane (Desktop): Persistent detail view with Apply/Save priority, MatchBreakdown, Tailor, Prep & Outreach.
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 import type { CandidateResume, FeedStats, JobMatchResult, RealJob } from '../types';
 import { buildOutreachSequence } from '../lib/pitchBuilder';
@@ -150,6 +150,7 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
   const [paneTab, setPaneTab] = useState<'dossier' | 'sequence'>('dossier');
   const [activeTouchIdx, setActiveTouchIdx] = useState(0);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   const formattedFetch = fetchedAt
     ? new Date(fetchedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
@@ -249,11 +250,18 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
     [activeMatch, candidate],
   );
 
-  // J / K keyboard navigation
+  // J / K row navigation + '/' quick search focus
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+      if (e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        return;
+      }
+
       if (visible.length === 0) return;
 
       if (e.key === 'j' || e.key === 'J') {
@@ -330,17 +338,24 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
               style={{ color: 'var(--text-muted)' }}
             />
             <input
+              ref={searchInputRef}
               type="text"
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value);
                 setVisibleCount(50);
               }}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  if (query) setQuery('');
+                  searchInputRef.current?.blur();
+                }
+              }}
               placeholder="Filter by company, role, skill, or city…"
               aria-label="Filter jobs"
-              className="jp-input !pl-9 !pr-8"
+              className="jp-input !pl-9 !pr-9"
             />
-            {query && (
+            {query ? (
               <button
                 type="button"
                 onClick={() => setQuery('')}
@@ -350,6 +365,18 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
               >
                 <X className="w-3.5 h-3.5" />
               </button>
+            ) : (
+              <kbd
+                aria-hidden="true"
+                className="hidden sm:inline-flex items-center justify-center absolute right-2.5 top-1/2 -translate-y-1/2 h-5 w-5 rounded border font-mono-data text-[10px] pointer-events-none"
+                style={{
+                  backgroundColor: 'var(--bg-recessed)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-muted)',
+                }}
+              >
+                /
+              </kbd>
             )}
           </div>
 

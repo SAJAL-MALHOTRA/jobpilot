@@ -53,6 +53,13 @@ function jobMatchesRole(job: RealJob, role: string): boolean {
   return false;
 }
 
+function jobMatchesRoleTitle(job: RealJob, role: string): boolean {
+  const def = ROLE_OPTIONS.find((r) => r.role === role);
+  if (def && def.re.test(job.title)) return true;
+  if (role === 'Software Engineer') return /engineer|developer|swe|sde|founding/i.test(job.title);
+  return false;
+}
+
 export function scoreJobAgainstResume(job: RealJob, candidate: CandidateResume, precomputedSkills?: string[]): JobMatchResult {
   const jobSkills = precomputedSkills ?? job.skills ?? extractSkillsFromText(`${job.title} ${job.text}`);
   const candSet = new Set(candidate.skills.map((s) => s.toLowerCase()));
@@ -60,18 +67,25 @@ export function scoreJobAgainstResume(job: RealJob, candidate: CandidateResume, 
   const matchedSkills = jobSkills.filter((s) => candSet.has(s.toLowerCase()));
   const missingSkills = jobSkills.filter((s) => !candSet.has(s.toLowerCase()));
 
-  const roleMatched = candidate.roles.some((r) => jobMatchesRole(job, r));
+  const titleMatched = candidate.roles.some((r) => jobMatchesRoleTitle(job, r));
+  const roleMatched = titleMatched || candidate.roles.some((r) => jobMatchesRole(job, r));
 
-  // Skill ratio (up to 72 points) + role match (18 points) + depth bonus (up to 8 points)
+  // Differentiated deterministic score (clamped 8-98):
+  // Skill overlap (up to 64 pts) + role fit (16 title / 11 desc) + stack depth (up to 12 pts) + directness (up to 6 pts)
   let score = 0;
   if (jobSkills.length === 0) {
     // Generalist / stack-agnostic posting (some founders write "we care about judgment, not stack")
-    score = roleMatched ? 64 : 38;
+    score = titleMatched ? 66 : roleMatched ? 58 : 38;
   } else {
     const coverage = matchedSkills.length / jobSkills.length;
-    const rawSkillPts = Math.round(coverage * 72);
-    const depthBonus = Math.min(8, matchedSkills.length * 2);
-    score = rawSkillPts + depthBonus + (roleMatched ? 18 : 0);
+    const rawSkillPts = Math.round(coverage * 64);
+    const depthBonus = Math.min(12, Math.round(matchedSkills.length * 1.8));
+    const rolePts = titleMatched ? 16 : roleMatched ? 11 : 0;
+    const directnessPts =
+      (job.contactEmail ? 3 : 0) +
+      (job.salary ? 2 : 0) +
+      (matchedSkills.length >= 3 && missingSkills.length === 0 ? 1 : 0);
+    score = rawSkillPts + depthBonus + rolePts + directnessPts;
   }
 
   // Honest cap: if a job lists 3+ skills and user has 0 matches, keep score low

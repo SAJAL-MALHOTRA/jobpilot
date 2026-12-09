@@ -51,7 +51,7 @@ interface RealityCheckViewProps {
   onRemoveSkill: (skill: string) => void;
   onGoToFeed: () => void;
   onFilterCompany?: (company: string) => void;
-  onInspectMatch: (match: JobMatchResult) => void;
+  onInspectMatch: (match: JobMatchResult, initialView?: 'post' | 'pitch' | 'bullets') => void;
   onOpenTailorForJob: (jobId: string) => void;
   onOpenPrepForJob: (jobId: string) => void;
   onOpenOfferLab: () => void;
@@ -874,7 +874,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
               Your top startup matches today
             </h1>
             <p className="font-mono-data text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
-              Deterministic score: up to 72 pts skill overlap + 18 pts role fit + 8 pts depth (clamped 8–98)
+              Deterministic score: 64 pts skill overlap + 16 pts role fit + 12 pts stack depth + 6 pts directness
             </p>
           </div>
           <Button variant="secondary" size="sm" onClick={onGoToFeed}>
@@ -883,13 +883,12 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
           </Button>
         </div>
 
-        <div className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
+        <div className="divide-y divide-[var(--border-subtle)]">
           {topPreviewMatches.map((m) => (
             <div
               key={m.job.id}
-              onClick={() => onInspectMatch(m)}
+              onClick={() => onInspectMatch(m, 'post')}
               className="p-5 hover:bg-[var(--bg-hover)] transition-colors space-y-3 cursor-pointer"
-              style={{ borderColor: 'var(--border-subtle)' }}
             >
               <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                 <div className="space-y-1 min-w-0">
@@ -908,7 +907,10 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
+                <div className="flex flex-wrap items-center gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
+                  <Button variant="primary" size="sm" onClick={() => onInspectMatch(m, 'pitch')}>
+                    Cold Pitch
+                  </Button>
                   <Button variant="secondary" size="sm" onClick={() => onOpenTailorForJob(m.job.id)}>
                     Tailor CV
                   </Button>

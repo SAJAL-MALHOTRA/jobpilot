@@ -22,7 +22,7 @@ import {
 import { RealityCheckView } from './components/RealityCheckView';
 import type { StartupClaimInput } from './components/FounderPortalView';
 import type { DigestSubscription } from './components/DigestCard';
-import { JobDetailSheet } from './components/JobDetailSheet';
+import { JobDetailSheet, type JobDetailViewTab } from './components/JobDetailSheet';
 import { PrivacyModal } from './components/PrivacyModal';
 import { BrandMark } from './components/BrandMark';
 import {
@@ -174,7 +174,7 @@ export function App() {
 
   const [previousVisitIso] = useState<string | null>(() => localStorage.getItem(LS_LAST_VISIT));
 
-  const [inspected, setInspected] = useState<{ jobId: string; initialView: 'post' | 'pitch' } | null>(null);
+  const [inspected, setInspected] = useState<{ jobId: string; initialView: JobDetailViewTab } | null>(null);
   const [studioJobId, setStudioJobId] = useState<string | null>(null);
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
   const [isPricingOpen, setIsPricingOpen] = useState(false);
@@ -988,9 +988,9 @@ export function App() {
                     onRemoveSkill={handleRemoveSkill}
                     onGoToFeed={() => navigateTo('FEED')}
                     onFilterCompany={handleJumpToFeedWithQuery}
-                    onInspectMatch={(m) => {
+                    onInspectMatch={(m, initialView = 'post') => {
                       trackEvent('job_opened', { sourceType: m.job.sourceType ?? 'hn', from: 'check' });
-                      setInspected({ jobId: m.job.id, initialView: 'post' });
+                      setInspected({ jobId: m.job.id, initialView });
                     }}
                     onOpenTailorForJob={handleOpenTailorForJob}
                     onOpenPrepForJob={handleOpenPrepForJob}
@@ -1237,6 +1237,7 @@ export function App() {
               isSaved={savedIds.has(inspectedMatch.job.id)}
               onToggleSave={handleToggleSave}
               onMarkPitched={handleMarkPitched}
+              onOpenTailorForJob={handleOpenTailorForJob}
               onClose={() => setInspected(null)}
               initialView={inspected?.initialView ?? 'post'}
             />
