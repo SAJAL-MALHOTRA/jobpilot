@@ -1,1 +1,45 @@
 
+name: Daily Job Feed Refresh
+
+on:
+  schedule:
+    # Runs daily at 02:00 UTC (07:30 IST) so roles stay genuinely fresh every morning
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: 'daily-feed-refresh'
+  cancel-in-progress: true
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Fetch and enrich live startup roles
+        run: |
+          npm run fetch-jobs
+          npm run enrich-jobs
+          npm run verify
+
+      - name: Commit updated feed if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet public/jobs.json; then
+            echo "No feed changes to commit."
+            exit 0
+          fi
+          git add public/jobs.json
+          git commit -m "chore(feed): daily startup jobs snapshot refresh"
+          git push origin HEAD:master
