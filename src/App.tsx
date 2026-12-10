@@ -590,20 +590,12 @@ export function App() {
           {/* FLAT HAIRLINE HEADER POWERED BY RADIX DROPDOWN + TOOLTIP + SHEET */}
           <header
             className={`${isHeroLanding ? 'fixed top-0 inset-x-0' : 'sticky top-0'} z-40 ${
-              isHeroOverlayHeader ? 'border-b-0' : 'border-b'
-            } no-print transition-colors duration-200`}
-            style={
               isHeroOverlayHeader
-                ? {
-                    backgroundColor: 'transparent',
-                  }
-                : {
-                    backgroundColor: 'var(--bg-surface)',
-                    borderColor: 'var(--border-subtle)',
-                  }
-            }
+                ? 'border-b-0 bg-transparent'
+                : 'border-b backdrop-blur-md bg-[var(--bg-surface)]/90 border-[var(--border-subtle)]'
+            } no-print transition-[background-color,border-color,backdrop-filter] duration-200`}
           >
-            <div className="max-w-[1600px] mx-auto px-4 sm:px-8 lg:px-12 h-14 flex md:grid md:grid-cols-[1fr_auto_1fr] items-center justify-between gap-3">
+            <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 h-16 flex md:grid md:grid-cols-[1fr_auto_1fr] items-center justify-between gap-4">
               {/* Brand (Left Rail) */}
               <div className="flex items-center justify-start">
                 <button
@@ -612,13 +604,13 @@ export function App() {
                     navigateTo('CHECK');
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                   }}
-                  className="flex items-center gap-2 shrink-0 py-1"
+                  className="flex items-center gap-2 shrink-0 py-1 rounded-md transition-opacity hover:opacity-90"
                 >
                   <span style={{ color: isHeroOverlayHeader ? '#60A5FA' : 'var(--accent-text)' }}>
-                    <BrandMark size={24} />
+                    <BrandMark size={22} />
                   </span>
                   <span
-                    className="font-editorial text-[17px] font-bold tracking-[-0.025em]"
+                    className="font-editorial text-[16px] font-bold tracking-[-0.025em]"
                     style={{ color: isHeroOverlayHeader ? '#FFFFFF' : 'var(--text-primary)' }}
                   >
                     JobPilot
@@ -626,51 +618,30 @@ export function App() {
                 </button>
               </div>
 
-              {/* Dead-Center Desktop Navigation: Jobs · Examples · How it works · Pricing · Tools */}
+              {/* Dead-Center Desktop Navigation: Jobs · Examples · How it works · Tools */}
               <nav aria-label="Primary navigation" className="hidden md:flex items-center justify-center gap-1">
                 <button
                   type="button"
                   onClick={() => navigateTo('FEED')}
-                  className="px-3 py-1.5 rounded-md text-sm font-medium transition-colors inline-flex items-center gap-1.5 border"
-                  style={
+                  className={`px-3.5 py-1.5 rounded-full text-[13.5px] font-medium transition-colors inline-flex items-center ${
                     isHeroOverlayHeader
-                      ? {
-                          backgroundColor: 'transparent',
-                          borderColor: 'transparent',
-                          color: 'rgba(255, 255, 255, 0.82)',
-                        }
+                      ? 'text-white/80 hover:text-white hover:bg-white/[0.08]'
                       : screen === 'FEED'
-                        ? {
-                            backgroundColor: 'var(--bg-recessed)',
-                            borderColor: 'var(--border-subtle)',
-                            color: 'var(--text-primary)',
-                            fontWeight: 600,
-                          }
-                        : {
-                            backgroundColor: 'transparent',
-                            borderColor: 'transparent',
-                            color: 'var(--text-secondary)',
-                          }
-                  }
+                        ? 'bg-[var(--bg-recessed)] text-[var(--text-primary)] font-semibold'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                  }`}
                 >
                   <span>Jobs</span>
-                  {jobs.length > 0 && (
-                    <span
-                      className="font-mono-data text-[11px]"
-                      style={{ color: isHeroOverlayHeader ? 'rgba(255, 255, 255, 0.55)' : 'var(--text-muted)' }}
-                    >
-                      {jobs.length.toLocaleString()}
-                    </span>
-                  )}
                 </button>
 
                 <button
                   type="button"
                   onClick={() => scrollToLandingSection('examples')}
-                  className="px-3 py-1.5 rounded-md text-sm font-medium transition-colors border border-transparent hover:opacity-100"
-                  style={{
-                    color: isHeroOverlayHeader ? 'rgba(255, 255, 255, 0.82)' : 'var(--text-secondary)',
-                  }}
+                  className={`px-3.5 py-1.5 rounded-full text-[13.5px] font-medium transition-colors ${
+                    isHeroOverlayHeader
+                      ? 'text-white/80 hover:text-white hover:bg-white/[0.08]'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                  }`}
                 >
                   Examples
                 </button>
@@ -678,10 +649,11 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => scrollToLandingSection('how-it-works')}
-                  className="px-3 py-1.5 rounded-md text-sm font-medium transition-colors border border-transparent hover:opacity-100"
-                  style={{
-                    color: isHeroOverlayHeader ? 'rgba(255, 255, 255, 0.82)' : 'var(--text-secondary)',
-                  }}
+                  className={`px-3.5 py-1.5 rounded-full text-[13.5px] font-medium transition-colors ${
+                    isHeroOverlayHeader
+                      ? 'text-white/80 hover:text-white hover:bg-white/[0.08]'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                  }`}
                 >
                   How it works
                 </button>
@@ -690,10 +662,11 @@ export function App() {
                   <button
                     type="button"
                     onClick={() => setIsPricingOpen(true)}
-                    className="px-3 py-1.5 rounded-md text-sm font-medium transition-colors border border-transparent hover:opacity-100"
-                    style={{
-                      color: isHeroOverlayHeader ? 'rgba(255, 255, 255, 0.82)' : 'var(--text-secondary)',
-                    }}
+                    className={`px-3.5 py-1.5 rounded-full text-[13.5px] font-medium transition-colors ${
+                      isHeroOverlayHeader
+                        ? 'text-white/80 hover:text-white hover:bg-white/[0.08]'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                    }`}
                   >
                     Pricing
                   </button>
@@ -704,30 +677,16 @@ export function App() {
                   <DropdownMenuTrigger asChild>
                     <button
                       type="button"
-                      className="px-3 py-1.5 rounded-md text-sm font-medium transition-colors inline-flex items-center gap-1 border"
-                      style={
+                      className={`px-3.5 py-1.5 rounded-full text-[13.5px] font-medium transition-colors inline-flex items-center gap-1 ${
                         isHeroOverlayHeader
-                          ? {
-                              backgroundColor: 'transparent',
-                              borderColor: 'transparent',
-                              color: 'rgba(255, 255, 255, 0.82)',
-                            }
+                          ? 'text-white/80 hover:text-white hover:bg-white/[0.08]'
                           : isToolActive
-                            ? {
-                                backgroundColor: 'var(--bg-recessed)',
-                                borderColor: 'var(--border-subtle)',
-                                color: 'var(--text-primary)',
-                                fontWeight: 600,
-                              }
-                            : {
-                                backgroundColor: 'transparent',
-                                borderColor: 'transparent',
-                                color: 'var(--text-secondary)',
-                              }
-                      }
+                            ? 'bg-[var(--bg-recessed)] text-[var(--text-primary)] font-semibold'
+                            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                      }`}
                     >
                       <span>Tools</span>
-                      <ChevronDown className="w-3.5 h-3.5" />
+                      <ChevronDown className="w-3.5 h-3.5 opacity-75" />
                     </button>
                   </DropdownMenuTrigger>
 
@@ -800,22 +759,18 @@ export function App() {
                 </DropdownMenu>
               </nav>
 
-              {/* Right Controls (Right Rail): Saved + Theme Toggle + Mobile Sheet Trigger */}
+              {/* Right Controls (Right Rail): Sleek Saved Pill + Ghost Theme Toggle + Mobile Sheet Trigger */}
               <div className="flex items-center justify-end gap-2 shrink-0">
-                <Button
-                  variant="secondary"
-                  size="sm"
+                <button
+                  type="button"
                   onClick={() => navigateTo('SAVED')}
-                  className="hidden sm:inline-flex"
-                  style={
+                  className={`hidden sm:inline-flex items-center gap-1.5 h-8 px-3.5 rounded-full text-[13px] font-medium border transition-colors ${
                     isHeroOverlayHeader
-                      ? {
-                          backgroundColor: 'rgba(255, 255, 255, 0.08)',
-                          borderColor: 'rgba(255, 255, 255, 0.14)',
-                          color: '#FFFFFF',
-                        }
-                      : undefined
-                  }
+                      ? 'bg-white/[0.08] hover:bg-white/[0.15] border-white/[0.14] text-white'
+                      : screen === 'SAVED'
+                        ? 'bg-[var(--text-primary)] border-[var(--text-primary)] text-[var(--bg-canvas)]'
+                        : 'bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] border-[var(--border-default)] text-[var(--text-primary)]'
+                  }`}
                 >
                   <span>Saved</span>
                   {savedEntries.length > 0 && (
@@ -823,32 +778,26 @@ export function App() {
                       {savedEntries.length}
                     </span>
                   )}
-                </Button>
+                </button>
 
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <Button
-                      variant="secondary"
-                      size="sm"
+                    <button
+                      type="button"
                       onClick={handleToggleTheme}
                       aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-                      className="!px-2.5"
-                      style={
+                      className={`inline-flex items-center justify-center h-8 w-8 rounded-full transition-colors ${
                         isHeroOverlayHeader
-                          ? {
-                              backgroundColor: 'rgba(255, 255, 255, 0.08)',
-                              borderColor: 'rgba(255, 255, 255, 0.14)',
-                              color: '#FFFFFF',
-                            }
-                          : undefined
-                      }
+                          ? 'text-white/75 hover:text-white hover:bg-white/[0.1]'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                      }`}
                     >
                       {theme === 'dark' ? (
-                        <Sun className="w-3.5 h-3.5" />
+                        <Sun className="w-4 h-4" />
                       ) : (
-                        <Moon className="w-3.5 h-3.5" />
+                        <Moon className="w-4 h-4" />
                       )}
-                    </Button>
+                    </button>
                   </TooltipTrigger>
                   <TooltipContent>
                     {theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
@@ -860,16 +809,11 @@ export function App() {
                   onClick={() => setIsMobileMenuOpen((v) => !v)}
                   aria-label={isMobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
                   aria-expanded={isMobileMenuOpen}
-                  className="md:hidden jp-btn jp-btn-secondary !p-0 w-10 h-10"
-                  style={
+                  className={`md:hidden inline-flex items-center justify-center h-9 w-9 rounded-full border transition-colors ${
                     isHeroOverlayHeader
-                      ? {
-                          backgroundColor: 'rgba(255, 255, 255, 0.08)',
-                          borderColor: 'rgba(255, 255, 255, 0.14)',
-                          color: '#FFFFFF',
-                        }
-                      : undefined
-                  }
+                      ? 'bg-white/[0.08] border-white/[0.14] text-white'
+                      : 'bg-[var(--bg-surface)] border-[var(--border-default)] text-[var(--text-primary)]'
+                  }`}
                 >
                   {isMobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
                 </button>

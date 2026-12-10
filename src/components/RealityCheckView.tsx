@@ -316,8 +316,8 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
     return (
       <div className="overflow-x-clip">
         {/* FULL-BLEED CURVED HORIZON HERO STARTING FLUSH AT Y=0 BEHIND FIXED TRANSPARENT HEADER */}
-        <div className="jp-hero-horizon pt-14">
-          <div className="max-w-[1600px] mx-auto px-4 sm:px-8 lg:px-12 pt-8 pb-10 sm:pt-11 sm:pb-12 space-y-7 animate-paper-reveal">
+        <div className="jp-hero-horizon pt-16">
+          <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 pt-8 pb-10 sm:pt-11 sm:pb-12 space-y-7 animate-paper-reveal">
             {/* 1. LIBRARIES.DEV BORDER-BEAM TOP BADGE + 3-OVER-3 ROOBERT HEADLINE */}
             <section className="text-center space-y-4 max-w-2xl mx-auto">
               <div className="flex justify-center">
