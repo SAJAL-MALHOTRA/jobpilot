@@ -167,8 +167,8 @@
       }
 
       .jp-pill:hover {
-        background: #FDFBF7;
-        border-color: #C9C1B4;
+        background: #F4F5F7;
+        border-color: #9CA3AF;
         transform: translateY(-1px);
       }
 
@@ -177,51 +177,50 @@
         height: 7px;
         border-radius: 50%;
         flex-shrink: 0;
-        background: #78716C;
+        background: #65656E;
       }
 
       .jp-dot--match {
-        background: #0F5132;
+        background: #047857;
       }
 
       .jp-dot--gap {
-        background: #9A3412;
+        background: #B45309;
       }
 
       .jp-brand {
-        font-family: Georgia, "Times New Roman", serif;
-        font-style: italic;
-        font-weight: 600;
-        font-size: 14px;
-        color: #141413;
-        letter-spacing: -0.01em;
+        font-family: "Roobert", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        font-weight: 700;
+        font-size: 13.5px;
+        color: #111111;
+        letter-spacing: -0.025em;
       }
 
       .jp-sep {
-        color: #78716C;
+        color: #9CA3AF;
       }
 
       .jp-pill-label {
         font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
         font-size: 12px;
-        color: #141413;
+        color: #111111;
       }
 
       .jp-pill-label--match {
-        color: #0F5132;
+        color: #047857;
       }
 
       .jp-pill-label--gap {
-        color: #9A3412;
+        color: #B45309;
       }
 
       .jp-drawer {
         width: 332px;
         max-width: calc(100vw - 32px);
-        background: #F7F5F0;
-        border: 1px solid #E2DDD3;
+        background: #FFFFFF;
+        border: 1px solid #D4D7DD;
         border-radius: 12px;
-        box-shadow: 0 16px 40px rgba(20, 20, 19, 0.14), 0 2px 6px rgba(20, 20, 19, 0.06);
+        box-shadow: 0 16px 40px rgba(17, 17, 17, 0.16), 0 2px 6px rgba(17, 17, 17, 0.06);
         overflow: hidden;
       }
 
@@ -231,8 +230,9 @@
         justify-content: space-between;
         gap: 10px;
         padding: 12px 14px;
-        background: #FDFBF7;
-        border-bottom: 1px solid #E2DDD3;
+        background: #060911;
+        color: #FFFFFF;
+        border-bottom: 1px solid #1E2433;
       }
 
       .jp-title-group {
@@ -248,11 +248,11 @@
       }
 
       .jp-drawer-title {
-        font-family: Georgia, "Times New Roman", serif;
-        font-style: italic;
-        font-size: 16px;
-        font-weight: 600;
-        color: #141413;
+        font-family: "Roobert", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        font-size: 15px;
+        font-weight: 700;
+        letter-spacing: -0.025em;
+        color: #FFFFFF;
       }
 
       .jp-ats-tag {
@@ -260,12 +260,12 @@
         font-size: 10px;
         text-transform: uppercase;
         letter-spacing: 0.06em;
-        color: #78716C;
+        color: #60A5FA;
       }
 
       .jp-subtitle {
         font-size: 11px;
-        color: #57534E;
+        color: rgba(255, 255, 255, 0.68);
       }
 
       .jp-header-actions {
@@ -278,7 +278,7 @@
         appearance: none;
         border: 1px solid transparent;
         background: transparent;
-        color: #57534E;
+        color: rgba(255, 255, 255, 0.72);
         width: 24px;
         height: 24px;
         border-radius: 6px;
@@ -292,8 +292,8 @@
       }
 
       .jp-icon-btn:hover {
-        background: #ECE7DC;
-        color: #141413;
+        background: rgba(255, 255, 255, 0.12);
+        color: #FFFFFF;
       }
 
       .jp-body {
@@ -306,8 +306,8 @@
       }
 
       .jp-summary-card {
-        background: #FFFFFF;
-        border: 1px solid #E2DDD3;
+        background: #F4F5F7;
+        border: 1px solid #E5E7EB;
         border-radius: 8px;
         padding: 10px 12px;
         display: flex;
@@ -326,7 +326,7 @@
         font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
         font-size: 13px;
         font-weight: 600;
-        color: #141413;
+        color: #111111;
       }
 
       .jp-summary-pct {
@@ -336,30 +336,30 @@
       }
 
       .jp-summary-pct--match {
-        color: #0F5132;
+        color: #047857;
       }
 
       .jp-summary-pct--gap {
-        color: #9A3412;
+        color: #B45309;
       }
 
       .jp-bar-track {
         width: 100%;
         height: 5px;
         border-radius: 999px;
-        background: #ECE7DC;
+        background: #E5E7EB;
         overflow: hidden;
       }
 
       .jp-bar-fill {
         height: 100%;
         border-radius: 999px;
-        background: #0F5132;
+        background: #1D4ED8;
         transition: width 180ms ease;
       }
 
       .jp-bar-fill--low {
-        background: #9A3412;
+        background: #B45309;
       }
 
       .jp-section {
@@ -371,9 +371,7 @@
       .jp-section-label {
         font-size: 11px;
         font-weight: 600;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        color: #57534E;
+        color: #4B4B52;
       }
 
       .jp-chips {
@@ -388,30 +386,31 @@
         gap: 4px;
         padding: 3px 8px;
         border-radius: 6px;
-        font-size: 12px;
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 11.5px;
         font-weight: 500;
         line-height: 1.3;
         border: 1px solid transparent;
       }
 
       .jp-chip--match {
-        background: #E8F3EC;
-        color: #0F5132;
-        border-color: #C7E3D1;
+        background: #ECFDF5;
+        color: #047857;
+        border-color: #A7F3D0;
       }
 
       .jp-chip--gap {
-        background: #FEF3EC;
-        color: #9A3412;
-        border-color: #F6D5BE;
+        background: #FFFBEB;
+        color: #B45309;
+        border-color: #FDE68A;
       }
 
       .jp-empty {
         font-size: 12.5px;
         line-height: 1.5;
-        color: #57534E;
-        background: #FFFFFF;
-        border: 1px solid #E2DDD3;
+        color: #4B4B52;
+        background: #F4F5F7;
+        border: 1px solid #E5E7EB;
         border-radius: 8px;
         padding: 10px 12px;
       }
@@ -422,8 +421,8 @@
         justify-content: space-between;
         gap: 8px;
         padding: 10px 14px;
-        background: #FDFBF7;
-        border-top: 1px solid #E2DDD3;
+        background: #F4F5F7;
+        border-top: 1px solid #E5E7EB;
       }
 
       .jp-cta {
@@ -434,23 +433,23 @@
         flex: 1;
         padding: 7px 12px;
         border-radius: 7px;
-        background: #141413;
-        color: #F7F5F0;
+        background: #1D4ED8;
+        color: #FFFFFF;
         text-decoration: none;
         font-size: 12px;
-        font-weight: 500;
-        transition: opacity 140ms ease;
+        font-weight: 600;
+        transition: background-color 140ms ease;
       }
 
       .jp-cta:hover {
-        opacity: 0.88;
+        background: #1E40AF;
       }
 
       .jp-dismiss-text {
         appearance: none;
-        border: 1px solid #E2DDD3;
+        border: 1px solid #D4D7DD;
         background: #FFFFFF;
-        color: #57534E;
+        color: #4B4B52;
         border-radius: 7px;
         padding: 7px 10px;
         font-size: 12px;
@@ -459,8 +458,8 @@
       }
 
       .jp-dismiss-text:hover {
-        color: #141413;
-        border-color: #C9C1B4;
+        color: #111111;
+        border-color: #9CA3AF;
       }
     `;
     return style;

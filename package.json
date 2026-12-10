@@ -11,6 +11,7 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "verify": "node scripts/verify-platform.mjs",
+    "test:e2e": "python scripts/e2e-smoke.py",
     "preview": "vite preview"
   },
   "dependencies": {
