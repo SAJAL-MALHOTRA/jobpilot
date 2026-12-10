@@ -55,6 +55,29 @@ function stripHtml(raw) {
     .trim();
 }
 
+const EMAIL_RE = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g;
+const MAX_ATS_AGE_DAYS = 45;
+
+const BLOCKED_EMAIL_LOCAL_RE =
+  /^(?:no-?reply|donotreply|privacy|legal|security|accommodations?|accessibility|support|help|press|media|pr|dpo|gdpr|compliance|eeo|diversity|inclusion|benefits|payroll|billing|invoices?|abuse|postmaster|webmaster|admin|info|sales|marketing|hello-support)$/i;
+
+const BLOCKED_EMAIL_DOMAIN_RE =
+  /(?:example\.(?:com|org|net|dev)|greenhouse\.io|lever\.co|ashbyhq\.com|workday\.com|icims\.com|sentry\.io|w3\.org|schema\.org|google\.com|apple\.com|github\.com|linkedin\.com)$/i;
+
+export function extractHiringEmail(text) {
+  const matches = String(text || '').match(EMAIL_RE) || [];
+  for (const raw of matches) {
+    const email = raw.replace(/[.,;:!?]+$/, '');
+    const [local = '', domain = ''] = email.split('@');
+    if (!local || !domain) continue;
+    if (BLOCKED_EMAIL_LOCAL_RE.test(local)) continue;
+    if (BLOCKED_EMAIL_DOMAIN_RE.test(domain)) continue;
+    if (/accommodation|accessibility|privacy|gdpr|legal|noreply|no-reply|eeo/i.test(local)) continue;
+    return email;
+  }
+  return '';
+}
+
 function clampYoe(val) {
   if (typeof val !== 'number' || !Number.isFinite(val)) return null;
   const rounded = Math.round(val);
@@ -277,10 +300,35 @@ async function main() {
 
   const geminiApiKey = process.env.GEMINI_API_KEY?.trim() || '';
   const geminiCandidates = [];
+  const refNowMs = Date.parse(payload.fetchedAt || new Date().toISOString()) || Date.now();
+  const keptJobs = [];
+  let staleDropped = 0;
+  let atsEmailsExtracted = 0;
 
   for (let i = 0; i < payload.jobs.length; i += 1) {
     const job = payload.jobs[i];
+
+    // Drop stale ghost ATS postings older than MAX_ATS_AGE_DAYS relative to snapshot timestamp
+    if (job.sourceType === 'ats' && job.postedAt) {
+      const postedMs = Date.parse(job.postedAt);
+      if (!Number.isNaN(postedMs) && (refNowMs - postedMs) / 86_400_000 > MAX_ATS_AGE_DAYS) {
+        staleDropped += 1;
+        continue;
+      }
+    }
+
     const plainText = stripHtml(job.text || '');
+
+    // Sanitize existing contactEmail or extract real hiring email from posting text
+    if (job.contactEmail) {
+      job.contactEmail = extractHiringEmail(job.contactEmail);
+    } else {
+      const foundEmail = extractHiringEmail(plainText);
+      if (foundEmail) {
+        job.contactEmail = foundEmail;
+        if (job.sourceType === 'ats') atsEmailsExtracted += 1;
+      }
+    }
 
     const hasExistingYoe = typeof job.minYoe === 'number';
     const parsedYoe = hasExistingYoe ? { minYoe: job.minYoe, maxYoe: job.maxYoe ?? null } : extractYoe(job.title, plainText);
@@ -318,7 +366,21 @@ async function main() {
     ) {
       geminiCandidates.push({ job, plainText });
     }
+
+    keptJobs.push(job);
   }
+
+  payload.jobs = keptJobs;
+  payload.count = keptJobs.length;
+  const atsCompanies = new Set(keptJobs.filter((j) => j.sourceType === 'ats').map((j) => j.company));
+  payload.stats = {
+    total: keptJobs.length,
+    hnCount: keptJobs.filter((j) => j.sourceType !== 'ats').length,
+    atsCount: keptJobs.filter((j) => j.sourceType === 'ats').length,
+    atsBoardsActive: atsCompanies.size,
+    indiaCount: keptJobs.filter((j) => j.indiaOnSite).length,
+    remoteCount: keptJobs.filter((j) => j.remote).length,
+  };
 
   if (geminiApiKey && geminiCandidates.length > 0) {
     const batch = geminiCandidates.slice(0, MAX_GEMINI_JOBS_PER_RUN);
@@ -359,7 +421,7 @@ async function main() {
   }
 
   console.log(
-    `[enrich-jobs] Done. Jobs: ${payload.jobs.length} | YOE extracted: ${yoeDetectedCount} | Nice-to-have splits: ${niceToHaveSplitCount} | Gemini enriched: ${geminiEnrichedCount} (errors: ${geminiErrors})`,
+    `[enrich-jobs] Done. Jobs: ${payload.jobs.length} (dropped ${staleDropped} stale >${MAX_ATS_AGE_DAYS}d) | ATS emails extracted: ${atsEmailsExtracted} | YOE extracted: ${yoeDetectedCount} | Nice-to-have splits: ${niceToHaveSplitCount} | Gemini enriched: ${geminiEnrichedCount} (errors: ${geminiErrors})`,
   );
 }
 

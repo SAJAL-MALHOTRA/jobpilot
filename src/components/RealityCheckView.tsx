@@ -55,6 +55,7 @@ interface RealityCheckViewProps {
   onOpenTailorForJob: (jobId: string) => void;
   onOpenPrepForJob: (jobId: string) => void;
   onOpenOfferLab: () => void;
+  onOpenSaved?: () => void;
   onOpenPrivacy?: () => void;
 }
 
@@ -73,6 +74,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
   onOpenTailorForJob,
   onOpenPrepForJob,
   onOpenOfferLab,
+  onOpenSaved,
 }) => {
   const [isDragging, setIsDragging] = useState(false);
   const [isParsing, setIsParsing] = useState(false);
@@ -670,46 +672,46 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
           </div>
         </section>
 
-        {/* 6. BUILT-IN WORKSPACE STUDIOS — CRISP FULL-WIDTH HAIRLINE ROWS (NO GENERIC 3-CARD GRID) */}
+        {/* 6. REPLY-RATE WORKSPACE LOOP — FOCUSED STRICTLY ON LANDING REPLIES */}
         <section
           className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 py-20 sm:py-28"
-          aria-label="Workspace studios after matching"
+          aria-label="Reply-rate workflow tools"
         >
           <div className="max-w-2xl space-y-3 mb-10 sm:mb-12">
             <h2
               className="font-editorial text-[clamp(26px,3vw,40px)] font-bold leading-[1.1] tracking-[-0.03em] text-balance"
               style={{ color: 'var(--text-primary)' }}
             >
-              Everything after the match, in one workspace.
+              Built to turn cold pitches into replies.
             </h2>
             <p className="text-sm sm:text-base leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              Once you spot roles worth applying to, tailor your bullets, drill missing topics, and benchmark
-              offers without leaving the browser.
+              Skip ghost listings and generic Easy Apply forms. Tailor your proof, find who is hiring, and
+              measure your real reply rate against portal applications.
             </p>
           </div>
 
           <div className="border-t border-b border-[var(--border-subtle)] divide-y divide-[var(--border-subtle)]">
             {[
               {
-                name: 'ATS Resume Tailor',
+                name: 'Fresh Startup Roles (≤45 days)',
                 summary:
-                  'Rewrites role bullets fact-locked to your real experience and exports a crisp single-column PDF ready for startup ATS parsers.',
+                  'Stale ghost listings are filtered out automatically. Every role pairs direct ATS postings with verified emails or 1-click hiring-manager lookup.',
+                action: 'Browse roles',
+                onClick: onGoToFeed,
+              },
+              {
+                name: 'Fact-Locked ATS Tailor',
+                summary:
+                  'Prioritizes the exact bullets on your CV that match a target startup stack and exports a clean single-column PDF with zero fabricated claims.',
                 action: 'Open Tailor',
                 onClick: () => firstJobId && onOpenTailorForJob(firstJobId),
               },
               {
-                name: 'Interview Prep',
+                name: 'Reply-Rate & Follow-Up Pipeline',
                 summary:
-                  '62 targeted engineering drills across 28 backend, frontend, distributed systems, and AI domains prioritized by your gaps.',
-                action: 'Open Drills',
-                onClick: () => firstJobId && onOpenPrepForJob(firstJobId),
-              },
-              {
-                name: 'Offer & ESOP Calculator',
-                summary:
-                  'Compare INR and USD base cash against diluted startup equity scenarios, vesting cliffs, and exit multiples before negotiating.',
-                action: 'Open Calculator',
-                onClick: onOpenOfferLab,
+                  'Tracks your Cold Pitch reply rate side-by-side against your own portal applications and surfaces Day 4 and Day 9 follow-ups due today.',
+                action: 'Open Pipeline',
+                onClick: () => (onOpenSaved ? onOpenSaved() : onGoToFeed()),
               },
             ].map((studio) => (
               <button

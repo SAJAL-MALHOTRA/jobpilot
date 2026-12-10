@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import type { CandidateResume, JobMatchResult } from '../types';
-import { buildHonestPitch } from '../lib/pitchBuilder';
+import { buildHiringContactLinks, buildHonestPitch, countWords } from '../lib/pitchBuilder';
 import { buildTailoredResume } from '../lib/tailorEngine';
 import { trackEvent } from '../lib/analytics';
 import { MatchBreakdown } from './MatchBreakdown';
@@ -26,6 +26,7 @@ import {
   Calendar,
   SlidersHorizontal,
   ArrowRight,
+  Users,
 } from 'lucide-react';
 
 export type JobDetailViewTab = 'post' | 'pitch' | 'bullets';
@@ -36,6 +37,7 @@ interface JobDetailSheetProps {
   isSaved: boolean;
   onToggleSave: (jobId: string) => void;
   onMarkPitched?: (jobId: string) => void;
+  onMarkPortalApplied?: (jobId: string) => void;
   onOpenTailorForJob?: (jobId: string) => void;
   onClose: () => void;
   initialView?: JobDetailViewTab;
@@ -91,11 +93,12 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
   isSaved,
   onToggleSave,
   onMarkPitched,
+  onMarkPortalApplied,
   onOpenTailorForJob,
   onClose,
   initialView = 'post',
 }) => {
-  const initialDraft = match ? buildHonestPitch(match, candidate) : { subject: '', body: '' };
+  const initialDraft = match ? buildHonestPitch(match, candidate) : { subject: '', body: '', mailtoHref: null, wordCount: 0 };
   const [view, setView] = useState<JobDetailViewTab>(initialView);
   const [pitchSubject, setPitchSubject] = useState(initialDraft.subject);
   const [pitchBody, setPitchBody] = useState(initialDraft.body);
@@ -109,6 +112,8 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
   if (!match) return null;
 
   const { job } = match;
+  const contactLinks = buildHiringContactLinks(job);
+  const currentWordCount = countWords(pitchBody);
   const mailtoHref = job.contactEmail
     ? `mailto:${encodeURIComponent(job.contactEmail)}?subject=${encodeURIComponent(pitchSubject)}&body=${encodeURIComponent(pitchBody)}`
     : null;
@@ -200,8 +205,13 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
             <div className="flex flex-wrap items-center gap-2 pt-1">
               {job.link && (
                 <Button variant="primary" size="sm" asChild>
-                  <a href={job.link} target="_blank" rel="noopener noreferrer">
-                    <span>Apply / Careers</span>
+                  <a
+                    href={job.link}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => onMarkPortalApplied?.(job.id)}
+                  >
+                    <span>Apply on Portal</span>
                     <ExternalLink className="w-3.5 h-3.5" />
                   </a>
                 </Button>
@@ -228,8 +238,8 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
           {/* Shared Match Breakdown (only when resume is loaded) */}
           {candidate && <MatchBreakdown match={match} />}
 
-          {/* Direct Email Banner */}
-          {job.contactEmail && (
+          {/* Direct Email OR 1-Click Hiring-Manager Finder Banner */}
+          {job.contactEmail ? (
             <div
               className="px-4 py-3 rounded-md border flex flex-wrap items-center justify-between gap-3"
               style={{
@@ -238,8 +248,8 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
               }}
             >
               <div className="flex items-center gap-2 text-xs min-w-0">
-                <Mail className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-text)' }} />
-                <span style={{ color: 'var(--text-secondary)' }}>Email in post:</span>
+                <Mail className="w-4 h-4 shrink-0" style={{ color: 'var(--ok-fg)' }} />
+                <span style={{ color: 'var(--text-secondary)' }}>Verified email in post:</span>
                 <span className="font-mono-data font-medium truncate" style={{ color: 'var(--text-primary)' }}>
                   {job.contactEmail}
                 </span>
@@ -248,6 +258,35 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
                 {copied === 'email' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                 <span>{copied === 'email' ? 'Copied' : 'Copy'}</span>
               </Button>
+            </div>
+          ) : (
+            <div
+              className="px-4 py-3 rounded-md border flex flex-wrap items-center justify-between gap-3"
+              style={{
+                backgroundColor: 'var(--bg-recessed)',
+                borderColor: 'var(--border-subtle)',
+              }}
+            >
+              <div className="flex items-center gap-2 text-xs min-w-0">
+                <Users className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-text)' }} />
+                <span style={{ color: 'var(--text-secondary)' }}>
+                  No email in ATS post — find the hiring manager at <strong style={{ color: 'var(--text-primary)' }}>{job.company}</strong>:
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button variant="secondary" size="sm" asChild>
+                  <a href={contactLinks.linkedinPeopleUrl} target="_blank" rel="noopener noreferrer">
+                    <span>LinkedIn Managers</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                </Button>
+                <Button variant="ghost" size="sm" asChild>
+                  <a href={contactLinks.xSearchUrl} target="_blank" rel="noopener noreferrer">
+                    <span>X Search</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                </Button>
+              </div>
             </div>
           )}
 
@@ -269,9 +308,14 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
 
           {view === 'pitch' && (
             <div className="space-y-4 pb-8">
-              <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                Keep outreach under 100 words, cite shipped work, and edit freely before copying or opening your email client.
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                  Grounded in your top role-matched CV bullet. Edit freely before sending.
+                </p>
+                <Chip variant={currentWordCount <= 95 ? 'ok' : 'warn'}>
+                  {currentWordCount} words · {currentWordCount <= 95 ? 'Ideal ≤95' : 'Trim for higher reply rate'}
+                </Chip>
+              </div>
 
               <div className="space-y-1.5">
                 <label className="text-xs font-medium" style={{ color: 'var(--text-primary)' }}>

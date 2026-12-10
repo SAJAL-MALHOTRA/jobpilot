@@ -63,20 +63,32 @@ export const LiveProductStage: React.FC<LiveProductStageProps> = ({
     return buildCandidateResume(preset.text, preset.label);
   }, []);
 
-  // Pick one real, recognizable startup role from public/jobs.json that shows BOTH matched skills and 1-2 realistic gaps
+  // Pick one real startup role from public/jobs.json that ACTUALLY has a verified contactEmail (never fabricate an email!)
   const featuredMatch = useMemo(() => {
     if (jobs.length === 0) return null;
 
     const preferredSet = new Set(FEATURED_COMPANIES.map((c) => c.toLowerCase()));
+    let bestWithRealEmail = null as ReturnType<typeof scoreJobAgainstResume> | null;
     let bestPreferred = null as ReturnType<typeof scoreJobAgainstResume> | null;
     let bestFallback = null as ReturnType<typeof scoreJobAgainstResume> | null;
 
     for (const job of jobs) {
       if (!job.skills || job.skills.length < 3) continue;
       const scored = scoreJobAgainstResume(job, sampleCandidate, job.skills);
-      const hasRichOverlap = scored.matchedSkills.length >= 2 && scored.missingSkills.length >= 1 && scored.missingSkills.length <= 3;
-      if (!hasRichOverlap) continue;
+      const hasRichOverlap =
+        scored.matchedSkills.length >= 2 && scored.missingSkills.length >= 1 && scored.missingSkills.length <= 3;
 
+      if (job.contactEmail && scored.matchedSkills.length >= 2) {
+        const scoreBoost = hasRichOverlap ? 10 : 0;
+        const curBest = bestWithRealEmail
+          ? bestWithRealEmail.matchedSkills.length + (bestWithRealEmail.missingSkills.length >= 1 ? 10 : 0)
+          : -1;
+        if (scored.matchedSkills.length + scoreBoost > curBest) {
+          bestWithRealEmail = scored;
+        }
+      }
+
+      if (!hasRichOverlap) continue;
       if (preferredSet.has(job.company.toLowerCase())) {
         if (!bestPreferred || scored.matchedSkills.length > bestPreferred.matchedSkills.length) {
           bestPreferred = scored;
@@ -86,6 +98,7 @@ export const LiveProductStage: React.FC<LiveProductStageProps> = ({
       }
     }
 
+    if (bestWithRealEmail) return bestWithRealEmail;
     if (bestPreferred) return bestPreferred;
     if (bestFallback) return bestFallback;
 
@@ -96,8 +109,7 @@ export const LiveProductStage: React.FC<LiveProductStageProps> = ({
   if (!featuredMatch) return null;
 
   const { job, matchedSkills, missingSkills } = featuredMatch;
-  const companySlug = job.company.toLowerCase().replace(/[^a-z0-9]/g, '') || 'startup';
-  const pitchEmail = job.contactEmail || `engineering@${companySlug}.com`;
+  const pitchEmail = job.contactEmail || `Hiring Manager (${job.company} · via LinkedIn / Careers)`;
   const pitchSubject = `${job.title} — ${matchedSkills.slice(0, 2).join(' & ')} latency work`;
   const pitchBody = [
     `Hi ${job.company} team,`,

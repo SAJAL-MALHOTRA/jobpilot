@@ -83,6 +83,22 @@ await runCheck('public/jobs.json integrity (>= 500 real jobs)', async () => {
       assert.equal(typeof job.skills[s], 'string', `${ctx}: skills[${s}] must be a string`);
       assert.ok(job.skills[s].trim().length > 0, `${ctx}: skills[${s}] must be non-empty`);
     }
+
+    if (job.contactEmail) {
+      assert.equal(
+        /(?:noreply|no-reply|privacy|accommodations?|accessibility|gdpr|legal|eeo)/i.test(job.contactEmail),
+        false,
+        `${ctx}: blocked non-hiring contactEmail "${job.contactEmail}"`,
+      );
+    }
+  }
+
+  if (data.stats) {
+    assert.equal(
+      data.stats.hnCount + data.stats.atsCount,
+      data.jobs.length,
+      `stats mismatch: hnCount(${data.stats.hnCount}) + atsCount(${data.stats.atsCount}) !== jobs.length(${data.jobs.length})`,
+    );
   }
 
   return `${data.jobs.length} valid jobs verified`;

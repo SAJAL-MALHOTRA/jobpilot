@@ -5,7 +5,7 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 import type { CandidateResume, FeedStats, JobMatchResult, RealJob } from '../types';
-import { buildOutreachSequence } from '../lib/pitchBuilder';
+import { buildHiringContactLinks, buildOutreachSequence } from '../lib/pitchBuilder';
 import { DigestCard, type DigestSubscription } from './DigestCard';
 import { MatchBreakdown } from './MatchBreakdown';
 import { Button, Chip, EmptyState, Tabs } from './ui';
@@ -22,6 +22,7 @@ import {
   Copy,
   Check,
   Calendar,
+  Users,
 } from 'lucide-react';
 
 interface LiveFeedViewProps {
@@ -35,6 +36,7 @@ interface LiveFeedViewProps {
   isPro: boolean;
   onToggleSave: (jobId: string) => void;
   onMarkPitched: (jobId: string) => void;
+  onMarkPortalApplied?: (jobId: string) => void;
   onInspectMatch: (match: JobMatchResult, initialView?: 'post' | 'pitch') => void;
   onOpenTailorForJob: (jobId: string) => void;
   onOpenPrepForJob: (jobId: string) => void;
@@ -119,6 +121,21 @@ function getSourceTag(job: RealJob): string {
   return 'HN Direct';
 }
 
+function detectDefaultRegion(candidate: CandidateResume | null, initialQuery: string): RegionFilter {
+  if (initialQuery.trim()) return 'ALL';
+  const locStr = (candidate?.locations ?? []).join(' ');
+  if (/\b(india|bengaluru|bangalore|pune|mumbai|hyderabad|delhi|gurugram|gurgaon|noida|chennai|kolkata)\b/i.test(locStr)) {
+    return 'INDIA_GLOBAL';
+  }
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    if (tz === 'Asia/Kolkata' || tz === 'Asia/Calcutta') return 'INDIA_GLOBAL';
+  } catch {
+    // ignore timezone detection errors
+  }
+  return 'ALL';
+}
+
 export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
   matches,
   candidate,
@@ -130,6 +147,7 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
   isPro,
   onToggleSave,
   onMarkPitched,
+  onMarkPortalApplied,
   onInspectMatch,
   onOpenTailorForJob,
   onOpenPrepForJob,
@@ -138,7 +156,8 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
   onSubscribeDigest,
 }) => {
   const [query, setQuery] = useState(initialQuery);
-  const [region, setRegion] = useState<RegionFilter>('ALL');
+  const [region, setRegion] = useState<RegionFilter>(() => detectDefaultRegion(candidate, initialQuery));
+  const hasRemoteApi = Boolean((import.meta.env.VITE_API_BASE_URL ?? '').trim());
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>('ALL');
   const [expFilter, setExpFilter] = useState<ExperienceFilter>('ALL');
   const [directEmailOnly, setDirectEmailOnly] = useState(false);
@@ -697,8 +716,9 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                         href={activeMatch.job.link}
                         target="_blank"
                         rel="noopener noreferrer"
+                        onClick={() => onMarkPortalApplied?.(activeMatch.job.id)}
                       >
-                        <span>Apply now</span>
+                        <span>Apply on Portal</span>
                         <ExternalLink className="w-3.5 h-3.5" />
                       </a>
                     </Button>
@@ -748,7 +768,7 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                 {/* Shared Match Breakdown when resume is loaded */}
                 {candidate && <MatchBreakdown match={activeMatch} />}
 
-                {activeMatch.job.contactEmail && (
+                {activeMatch.job.contactEmail ? (
                   <div
                     className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-md border text-xs"
                     style={{
@@ -770,6 +790,38 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                       {copiedId === `em-${activeMatch.job.id}` ? 'Copied' : 'Copy email'}
                     </Button>
                   </div>
+                ) : (
+                  (() => {
+                    const links = buildHiringContactLinks(activeMatch.job);
+                    return (
+                      <div
+                        className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-md border text-xs"
+                        style={{
+                          backgroundColor: 'var(--bg-recessed)',
+                          borderColor: 'var(--border-subtle)',
+                        }}
+                      >
+                        <div className="flex items-center gap-2 min-w-0" style={{ color: 'var(--text-secondary)' }}>
+                          <Users className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent-text)' }} />
+                          <span className="truncate">Find who&apos;s hiring at {activeMatch.job.company}:</span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <Button variant="secondary" size="sm" asChild>
+                            <a href={links.linkedinPeopleUrl} target="_blank" rel="noopener noreferrer">
+                              <span>LinkedIn Managers</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                          </Button>
+                          <Button variant="ghost" size="sm" asChild>
+                            <a href={links.xSearchUrl} target="_blank" rel="noopener noreferrer">
+                              <span>X</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  })()
                 )}
               </div>
 
@@ -899,12 +951,14 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
         </div>
       )}
 
-      {/* Email Digest Card (truthfully marked coming soon on static hosting) */}
-      <DigestCard
-        candidate={candidate}
-        topMatches={filtered.slice(0, 5)}
-        onSubscribe={onSubscribeDigest}
-      />
+      {/* Email Digest Card — shown only when a real backend API is wired */}
+      {hasRemoteApi && (
+        <DigestCard
+          candidate={candidate}
+          topMatches={filtered.slice(0, 5)}
+          onSubscribe={onSubscribeDigest}
+        />
+      )}
     </div>
   );
 };

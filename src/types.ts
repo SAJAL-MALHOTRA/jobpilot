@@ -112,13 +112,22 @@ export interface RealityCheckReport {
   matches: JobMatchResult[];
 }
 
-export type SavedStatus = 'saved' | 'pitched' | 'interviewing' | 'passed';
+export type SavedStatus = 'saved' | 'applied' | 'pitched' | 'replied' | 'interviewing' | 'passed';
+
+export type OutreachChannel = 'cold_pitch' | 'portal' | 'both';
 
 export interface SavedJobEntry {
   jobId: string;
   savedAt: string;
   status: SavedStatus;
   notes: string;
+  channel?: OutreachChannel;
+  sentAt?: string;
+  repliedAt?: string;
+  followUpCount?: number;
+  /** Optional fields for external portal applications logged manually for reply-rate comparison */
+  manualCompany?: string;
+  manualTitle?: string;
 }
 
 export type ActiveScreen =

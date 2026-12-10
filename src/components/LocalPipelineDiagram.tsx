@@ -50,7 +50,7 @@ export const LocalPipelineDiagram: React.FC<LocalPipelineDiagramProps> = ({
             <span className="text-[10.5px] font-semibold" style={{ color: 'var(--ok-fg)' }}>0 KB uploaded</span>
           </div>
           <div className="text-[11px] mt-1" style={{ color: 'var(--text-secondary)' }}>
-            Scores against {atsBoards} ATS boards{totalJobs > 0 ? ` · ${totalJobs.toLocaleString()} roles` : ''} in 4ms
+            Scores locally against {atsBoards} ATS boards{totalJobs > 0 ? ` · ${totalJobs.toLocaleString()} roles` : ''}
           </div>
         </div>
         <div className="flex justify-center" aria-hidden="true">
@@ -183,7 +183,7 @@ export const LocalPipelineDiagram: React.FC<LocalPipelineDiagramProps> = ({
               fontSize="10"
               fontFamily="var(--font-mono)"
             >
-              Parse + Score (4ms)
+              Browser Web Worker
             </text>
             <text
               x="16"

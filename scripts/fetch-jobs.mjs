@@ -154,7 +154,35 @@ const LOCATION_WORD =
 const SALARY_WORD = /[$€£₹]\s?\d|\d\s?(k|K)\s?(-|–|to)|\bLPA\b|\bCTC\b/;
 const URL_RE = /https?:\/\/[^\s)>,]+/g;
 const APPLY_URL_HINT = /careers|jobs|apply|greenhouse|lever|ashby|workable|notion\.site|ycombinator|wellfound|breezy|rippling|bamboohr/i;
-const EMAIL_RE = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/;
+const EMAIL_RE = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g;
+const MAX_ATS_AGE_DAYS = 45;
+
+const BLOCKED_EMAIL_LOCAL_RE =
+  /^(?:no-?reply|donotreply|privacy|legal|security|accommodations?|accessibility|support|help|press|media|pr|dpo|gdpr|compliance|eeo|diversity|inclusion|benefits|payroll|billing|invoices?|abuse|postmaster|webmaster|admin|info|sales|marketing|hello-support)$/i;
+
+const BLOCKED_EMAIL_DOMAIN_RE =
+  /(?:example\.(?:com|org|net|dev)|greenhouse\.io|lever\.co|ashbyhq\.com|workday\.com|icims\.com|sentry\.io|w3\.org|schema\.org|google\.com|apple\.com|github\.com|linkedin\.com)$/i;
+
+function extractHiringEmail(text) {
+  const matches = String(text || '').match(EMAIL_RE) || [];
+  for (const raw of matches) {
+    const email = raw.replace(/[.,;:!?]+$/, '');
+    const [local = '', domain = ''] = email.split('@');
+    if (!local || !domain) continue;
+    if (BLOCKED_EMAIL_LOCAL_RE.test(local)) continue;
+    if (BLOCKED_EMAIL_DOMAIN_RE.test(domain)) continue;
+    if (/accommodation|accessibility|privacy|gdpr|legal|noreply|no-reply|eeo/i.test(local)) continue;
+    return email;
+  }
+  return '';
+}
+
+function isWithinMaxAge(iso, maxDays = MAX_ATS_AGE_DAYS) {
+  const ts = Date.parse(iso);
+  if (Number.isNaN(ts)) return true;
+  const ageDays = (Date.now() - ts) / 86_400_000;
+  return ageDays <= maxDays;
+}
 
 function cleanUrl(u) {
   return u.replace(/[.,;:!?]+$/, '');
@@ -228,7 +256,7 @@ async function fetchHnJobs() {
       if (!header.company || firstLine.split('|').length < 2) continue;
 
       const remote = isRemote(firstLine) || isRemote(text.slice(0, 400));
-      const emailMatch = text.match(EMAIL_RE);
+      const contactEmail = extractHiringEmail(text);
       const ycBacked = /\b(y combinator|yc\s*[wsf]\d{2}|yc-backed|yc company)\b/i.test(text);
       const { indiaOnSite, indiaFriendly } = computeRegionFlags(header.location, text, remote);
       const title = header.title || titleFromBody(text) || 'Engineering roles';
@@ -244,7 +272,7 @@ async function fetchHnJobs() {
         indiaOnSite,
         indiaFriendly,
         ycBacked,
-        contactEmail: emailMatch ? emailMatch[0] : '',
+        contactEmail,
         link: pickBestLink(text),
         sourceUrl: `https://news.ycombinator.com/item?id=${c.id}`,
         source: `HN Who's Hiring · ${month}`,
@@ -295,6 +323,8 @@ async function fetchGreenhouseBoard(board) {
     if (!title || !isTechTitle(title)) continue;
     const location = String(j.location?.name || board.hq || '').trim();
     const plain = htmlToText(j.content || '');
+    const postedAt = j.first_published || j.updated_at || new Date().toISOString();
+    if (!isWithinMaxAge(postedAt)) continue;
     const remote = isRemote(`${location} ${title} ${plain.slice(0, 400)}`);
     const { indiaOnSite, indiaFriendly } = computeRegionFlags(location, plain, remote, board.hq);
     const enriched = enrichFromFullText(title, plain);
@@ -309,12 +339,12 @@ async function fetchGreenhouseBoard(board) {
       indiaOnSite,
       indiaFriendly,
       ycBacked: Boolean(board.yc),
-      contactEmail: '',
+      contactEmail: extractHiringEmail(plain),
       link: ensureHttps(j.absolute_url || ''),
       sourceUrl: ensureHttps(j.absolute_url || `https://boards.greenhouse.io/${board.slug}`),
       source: 'Greenhouse ATS',
       sourceType: 'ats',
-      postedAt: j.updated_at || j.first_published || new Date().toISOString(),
+      postedAt,
       ...enriched,
       text: plain.slice(0, 950),
     });
@@ -341,6 +371,7 @@ async function fetchLeverBoard(board) {
     const remote = isRemote(`${location} ${j.workplaceType || ''} ${title}`);
     const { indiaOnSite, indiaFriendly } = computeRegionFlags(location, plain, remote, board.hq);
     const postedAt = j.createdAt ? new Date(j.createdAt).toISOString() : new Date().toISOString();
+    if (!isWithinMaxAge(postedAt)) continue;
     const enriched = enrichFromFullText(title, plain);
 
     let salary = '';
@@ -364,7 +395,7 @@ async function fetchLeverBoard(board) {
       indiaOnSite,
       indiaFriendly,
       ycBacked: Boolean(board.yc),
-      contactEmail: '',
+      contactEmail: extractHiringEmail(plain),
       link: ensureHttps(j.hostedUrl || j.applyUrl || ''),
       sourceUrl: ensureHttps(j.hostedUrl || `https://jobs.lever.co/${board.slug}`),
       source: 'Lever ATS',
@@ -386,6 +417,8 @@ async function fetchAshbyBoard(board) {
     if (!title || !isTechTitle(title)) continue;
     const location = String(j.location || board.hq || '').trim();
     const plain = String(j.descriptionPlain || htmlToText(j.descriptionHtml || '')).trim();
+    const postedAt = j.publishedAt || new Date().toISOString();
+    if (!isWithinMaxAge(postedAt)) continue;
     const remote = Boolean(j.isRemote) || isRemote(`${location} ${j.workplaceType || ''} ${title}`);
     const { indiaOnSite, indiaFriendly } = computeRegionFlags(location, plain, remote, board.hq);
     const enriched = enrichFromFullText(title, plain);
@@ -407,12 +440,12 @@ async function fetchAshbyBoard(board) {
       indiaOnSite,
       indiaFriendly,
       ycBacked: Boolean(board.yc),
-      contactEmail: '',
+      contactEmail: extractHiringEmail(plain),
       link: ensureHttps(j.jobUrl || j.applyUrl || ''),
       sourceUrl: ensureHttps(j.jobUrl || `https://jobs.ashbyhq.com/${board.slug}`),
       source: 'Ashby ATS',
       sourceType: 'ats',
-      postedAt: j.publishedAt || new Date().toISOString(),
+      postedAt,
       ...enriched,
       text: plain.slice(0, 950),
     });

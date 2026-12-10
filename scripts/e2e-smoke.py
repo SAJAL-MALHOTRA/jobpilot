@@ -84,30 +84,35 @@ def main() -> int:
             metrics = pg2.evaluate("""() => {
                 const hero = document.querySelector('.jp-hero-horizon');
                 const coldTab = document.querySelector('#examples button[role="tab"][aria-selected="true"]');
+                const exText = document.querySelector('#examples')?.textContent || '';
                 return {
                     overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
                     heroTop: hero ? hero.getBoundingClientRect().top : -1,
                     defaultTab: coldTab ? coldTab.textContent.trim() : null,
+                    hasFabricatedLinearEmail: exText.includes('engineering@linear.com'),
                 };
             }""")
             assert metrics["overflow"] == 0, f"Desktop overflow: {metrics['overflow']}"
             assert metrics["heroTop"] == 0, f"Hero top seam: {metrics['heroTop']}"
             assert metrics["defaultTab"] == "Cold Pitch", f"Expected Cold Pitch first, got {metrics['defaultTab']}"
-            print("[PASS] 2. Desktop 1920x919 edge hygiene & Cold Pitch default tab")
+            assert not metrics["hasFabricatedLinearEmail"], "Detected fabricated engineering@linear.com in #examples"
+            print("[PASS] 2. Desktop 1920x919 edge hygiene, Cold Pitch default tab & zero fabricated email")
 
-            # 3. CV Paste -> Match Report -> Cold Pitch Sheet -> Tailor Bullets -> Esc
+            # 3. CV Paste -> Match Report -> Cold Pitch Sheet (<=95 words) -> Tailor Bullets -> Esc
             pg2.locator("#hero-chatbox-input").fill(SAMPLE_CV)
             pg2.locator("button[aria-label='Match roles']").click()
             pg2.wait_for_selector("text=Your top startup matches today", timeout=6000)
             pg2.locator("button", has_text="Cold Pitch").first.click()
             pg2.wait_for_selector("text=Subject line", timeout=4000)
+            pitch_body = pg2.locator("textarea").last.input_value()
+            assert "sitting in the ATS queue" not in pitch_body, "Found banned ATS boilerplate in cold pitch"
             pg2.locator("button[role='tab']", has_text="Tailor Bullets").click()
             pg2.wait_for_selector("text=Fact-locked role summary", timeout=4000)
             pg2.keyboard.press("Escape")
             pg2.wait_for_timeout(200)
-            print("[PASS] 3. CV Paste -> Match Report -> Cold Pitch & Tailor Bullets sheet")
+            print("[PASS] 3. CV Paste -> Match Report -> Credible Cold Pitch & Tailor Bullets sheet")
 
-            # 4. Hash URL Routing + Back/Forward + '/' quick search in LiveFeedView
+            # 4. Hash URL Routing + '/' quick search + Reply-Rate Pipeline (Portal app logging + Day 4 follow-up)
             pg2.locator("header nav button", has_text="Jobs").click()
             pg2.wait_for_selector("input[aria-label='Filter jobs']", timeout=5000)
             assert pg2.evaluate("window.location.hash") == "#/jobs"
@@ -117,13 +122,17 @@ def main() -> int:
             pg2.keyboard.press("Escape")
 
             pg2.locator("header button", has_text="Saved").click()
-            pg2.wait_for_timeout(250)
+            pg2.wait_for_selector("text=Outreach & Reply Pipeline", timeout=4000)
             assert pg2.evaluate("window.location.hash") == "#/saved"
+            pg2.locator("button", has_text="Log portal app").click()
+            pg2.locator("input[placeholder*='Razorpay']").fill("Razorpay")
+            pg2.locator("button[type='submit']", has_text="Save").click()
+            pg2.wait_for_selector("text=0 replied of 1 applied", timeout=3000)
             pg2.go_back()
             pg2.wait_for_timeout(250)
             assert pg2.evaluate("window.location.hash") == "#/jobs"
             ctx2.close()
-            print("[PASS] 4. Hash routing, Back/Forward, and '/' quick search")
+            print("[PASS] 4. Hash routing, '/' search, and Reply-Rate Pipeline portal logging")
 
             # 5. Dark mode zero-overflow across all 6 studio views
             ctx3 = browser.new_context(viewport={"width": 1440, "height": 900}, color_scheme="dark")

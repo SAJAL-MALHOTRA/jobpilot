@@ -51,7 +51,6 @@ import {
   BookOpen,
   Scale,
   BarChart3,
-  Building2,
   Menu,
   Moon,
   Sun,
@@ -383,17 +382,82 @@ export function App() {
   };
 
   const handleMarkPitched = (jobId: string) => {
+    const nowIso = new Date().toISOString();
     setSavedEntries((prev) => {
       const existing = prev.find((e) => e.jobId === jobId);
       if (existing) {
-        return prev.map((e) => (e.jobId === jobId && e.status === 'saved' ? { ...e, status: 'pitched' } : e));
+        return prev.map((e) => {
+          if (e.jobId !== jobId) return e;
+          const nextChannel = e.channel === 'portal' || e.channel === 'both' ? 'both' : 'cold_pitch';
+          const nextStatus: SavedStatus = e.status === 'saved' || e.status === 'applied' ? 'pitched' : e.status;
+          return { ...e, status: nextStatus, channel: nextChannel, sentAt: e.sentAt ?? nowIso };
+        });
       }
-      return [{ jobId, savedAt: new Date().toISOString(), status: 'pitched', notes: '' }, ...prev];
+      return [
+        { jobId, savedAt: nowIso, sentAt: nowIso, status: 'pitched', channel: 'cold_pitch', followUpCount: 0, notes: '' },
+        ...prev,
+      ];
     });
   };
 
+  const handleMarkPortalApplied = (jobId: string) => {
+    const nowIso = new Date().toISOString();
+    setSavedEntries((prev) => {
+      const existing = prev.find((e) => e.jobId === jobId);
+      if (existing) {
+        return prev.map((e) => {
+          if (e.jobId !== jobId) return e;
+          const nextChannel = e.channel === 'cold_pitch' || e.channel === 'both' ? 'both' : 'portal';
+          const nextStatus: SavedStatus = e.status === 'saved' ? 'applied' : e.status;
+          return { ...e, status: nextStatus, channel: nextChannel, sentAt: e.sentAt ?? nowIso };
+        });
+      }
+      return [
+        { jobId, savedAt: nowIso, sentAt: nowIso, status: 'applied', channel: 'portal', notes: '' },
+        ...prev,
+      ];
+    });
+  };
+
+  const handleMarkFollowUpSent = (jobId: string) => {
+    setSavedEntries((prev) =>
+      prev.map((e) =>
+        e.jobId === jobId ? { ...e, followUpCount: (e.followUpCount ?? 0) + 1 } : e,
+      ),
+    );
+  };
+
+  const handleLogManualPortalApp = (company: string, title: string, replied: boolean) => {
+    const nowIso = new Date().toISOString();
+    const id = `manual-portal-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    setSavedEntries((prev) => [
+      {
+        jobId: id,
+        savedAt: nowIso,
+        sentAt: nowIso,
+        repliedAt: replied ? nowIso : undefined,
+        status: replied ? 'replied' : 'applied',
+        channel: 'portal',
+        manualCompany: company,
+        manualTitle: title,
+        notes: '',
+      },
+      ...prev,
+    ]);
+  };
+
   const handleUpdateStatus = (jobId: string, status: SavedStatus) => {
-    setSavedEntries((prev) => prev.map((e) => (e.jobId === jobId ? { ...e, status } : e)));
+    const nowIso = new Date().toISOString();
+    setSavedEntries((prev) =>
+      prev.map((e) => {
+        if (e.jobId !== jobId) return e;
+        const repliedAt =
+          status === 'replied' || status === 'interviewing' ? (e.repliedAt ?? nowIso) : e.repliedAt;
+        const sentAt =
+          status === 'pitched' || status === 'applied' ? (e.sentAt ?? nowIso) : e.sentAt;
+        return { ...e, status, sentAt, repliedAt };
+      }),
+    );
   };
 
   const handleUpdateNotes = (jobId: string, notes: string) => {
@@ -622,16 +686,18 @@ export function App() {
                   How it works
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => setIsPricingOpen(true)}
-                  className="px-3 py-1.5 rounded-md text-sm font-medium transition-colors border border-transparent hover:opacity-100"
-                  style={{
-                    color: isHeroOverlayHeader ? 'rgba(255, 255, 255, 0.82)' : 'var(--text-secondary)',
-                  }}
-                >
-                  Pricing
-                </button>
+                {hasCheckout && (
+                  <button
+                    type="button"
+                    onClick={() => setIsPricingOpen(true)}
+                    className="px-3 py-1.5 rounded-md text-sm font-medium transition-colors border border-transparent hover:opacity-100"
+                    style={{
+                      color: isHeroOverlayHeader ? 'rgba(255, 255, 255, 0.82)' : 'var(--text-secondary)',
+                    }}
+                  >
+                    Pricing
+                  </button>
+                )}
 
                 {/* Radix DropdownMenu for Tools (full arrow-key nav, Esc, outside-click) */}
                 <DropdownMenu>
@@ -729,15 +795,6 @@ export function App() {
                     >
                       <BarChart3 className="w-3.5 h-3.5 shrink-0" />
                       <span>Hiring Trends Index</span>
-                    </DropdownMenuItem>
-
-                    <DropdownMenuItem
-                      onSelect={() => navigateTo('FOUNDERS')}
-                      className="items-center font-medium"
-                      style={{ color: 'var(--text-secondary)' }}
-                    >
-                      <Building2 className="w-3.5 h-3.5 shrink-0" />
-                      <span>For Founders (Preview)</span>
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
@@ -995,6 +1052,7 @@ export function App() {
                     onOpenTailorForJob={handleOpenTailorForJob}
                     onOpenPrepForJob={handleOpenPrepForJob}
                     onOpenOfferLab={() => navigateTo('OFFERS')}
+                    onOpenSaved={() => navigateTo('SAVED')}
                     onOpenPrivacy={() => setIsPrivacyOpen(true)}
                   />
                 )}
@@ -1012,6 +1070,7 @@ export function App() {
                     isPro={effectiveIsPro}
                     onToggleSave={handleToggleSave}
                     onMarkPitched={handleMarkPitched}
+                    onMarkPortalApplied={handleMarkPortalApplied}
                     onInspectMatch={(m, initialView = 'post') => {
                       trackEvent('job_opened', { sourceType: m.job.sourceType ?? 'hn', from: 'feed' });
                       setInspected({ jobId: m.job.id, initialView });
@@ -1060,8 +1119,11 @@ export function App() {
                   <SavedJobsView
                     savedEntries={savedEntries}
                     matchById={matchById}
+                    candidate={candidate}
                     onUpdateStatus={handleUpdateStatus}
                     onUpdateNotes={handleUpdateNotes}
+                    onMarkFollowUpSent={handleMarkFollowUpSent}
+                    onLogManualPortalApp={handleLogManualPortalApp}
                     onRemoveSaved={handleRemoveSaved}
                     onInspectMatch={(m, initialView = 'post') =>
                       setInspected({ jobId: m.job.id, initialView })
@@ -1198,9 +1260,14 @@ export function App() {
                   </div>
                   <ul className="space-y-2">
                     <li>
-                      <button type="button" onClick={() => navigateTo('FOUNDERS')} className="hover:underline">
-                        For Founders
-                      </button>
+                      <a
+                        href="https://github.com/SAJAL-MALHOTRA/jobpilot/issues/new?title=Add+startup+ATS+board"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="hover:underline"
+                      >
+                        Submit a startup board
+                      </a>
                     </li>
                     <li>
                       <a
@@ -1237,6 +1304,7 @@ export function App() {
               isSaved={savedIds.has(inspectedMatch.job.id)}
               onToggleSave={handleToggleSave}
               onMarkPitched={handleMarkPitched}
+              onMarkPortalApplied={handleMarkPortalApplied}
               onOpenTailorForJob={handleOpenTailorForJob}
               onClose={() => setInspected(null)}
               initialView={inspected?.initialView ?? 'post'}
