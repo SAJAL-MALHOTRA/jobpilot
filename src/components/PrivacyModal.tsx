@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import type { FeedSourceMeta } from '../types';
 import { Button, ModalShell } from './ui';
 import { ExternalLink, Terminal, Trash2 } from 'lucide-react';
@@ -18,6 +18,13 @@ export const PrivacyModal: React.FC<PrivacyModalProps> = ({
   fetchedAt,
   onClearLocalData,
 }) => {
+  const [confirmClear, setConfirmClear] = useState(false);
+
+  const handleClose = () => {
+    setConfirmClear(false);
+    onClose();
+  };
+
   const formattedFetch = fetchedAt
     ? new Date(fetchedAt).toLocaleString('en-US', {
         month: 'short',
@@ -31,26 +38,44 @@ export const PrivacyModal: React.FC<PrivacyModalProps> = ({
   return (
     <ModalShell
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={handleClose}
       badge="CLIENT-SIDE ONLY · 0 KB UPLOADED"
       title="Privacy & Data Sources"
       subtitle="Verify every privacy claim directly in your browser DevTools."
       maxWidthClass="max-w-xl"
       footer={
         <>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              onClearLocalData();
-              onClose();
-            }}
-            style={{ color: 'var(--warn-fg)' }}
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-            <span>Clear local data</span>
-          </Button>
-          <Button variant="primary" size="sm" onClick={onClose}>
+          {confirmClear ? (
+            <div className="flex items-center gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  onClearLocalData();
+                  setConfirmClear(false);
+                  onClose();
+                }}
+                style={{ color: 'var(--danger-fg)', borderColor: 'var(--danger-border)' }}
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Confirm wipe all</span>
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setConfirmClear(false)}>
+                Cancel
+              </Button>
+            </div>
+          ) : (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setConfirmClear(true)}
+              style={{ color: 'var(--warn-fg)' }}
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Clear local data</span>
+            </Button>
+          )}
+          <Button variant="primary" size="sm" onClick={handleClose}>
             Done
           </Button>
         </>
@@ -124,7 +149,7 @@ export const PrivacyModal: React.FC<PrivacyModalProps> = ({
           <p className="text-xs leading-relaxed">
             Parsed resume text, saved roles, notes, and theme preference stay strictly in{' '}
             <code className="font-mono-data">localStorage</code> on this device. Use{' '}
-            <strong>Clear local data</strong> below to wipe all keys immediately.
+            <strong>Clear local data</strong> below to wipe your resume, tracked applications, and saved state immediately (theme preference is kept).
           </p>
         </div>
       </div>

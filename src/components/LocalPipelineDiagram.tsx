@@ -1,4 +1,5 @@
 import React from 'react';
+import { SCORING_WEIGHTS_LABEL } from '../lib/realityCheck';
 
 interface LocalPipelineDiagramProps {
   totalJobs: number;
@@ -47,7 +48,7 @@ export const LocalPipelineDiagram: React.FC<LocalPipelineDiagramProps> = ({
         <div className="rounded-xl border p-3.5" style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--accent)' }}>
           <div className="flex items-center justify-between gap-2">
             <span className="font-sans text-xs font-bold" style={{ color: 'var(--text-primary)' }}>Local Engine</span>
-            <span className="text-[10.5px] font-semibold" style={{ color: 'var(--ok-fg)' }}>0 KB uploaded</span>
+            <span className="text-[11px] font-semibold" style={{ color: 'var(--ok-fg)' }}>0 KB uploaded</span>
           </div>
           <div className="text-[11px] mt-1" style={{ color: 'var(--text-secondary)' }}>
             Scores locally against {atsBoards} ATS boards{totalJobs > 0 ? ` · ${totalJobs.toLocaleString()} roles` : ''}
@@ -58,17 +59,17 @@ export const LocalPipelineDiagram: React.FC<LocalPipelineDiagramProps> = ({
         </div>
         <div className="grid grid-cols-1 gap-2">
           {[
-            ['Ranked Matches', '72 skill + 18 role + 8 depth'],
+            ['Ranked Matches', SCORING_WEIGHTS_LABEL],
             ['Missing Skill Gaps', 'Ranked by live role demand'],
             ['Tailor & Outreach', 'Fact-locked PDF + cold pitch'],
           ].map(([title, desc]) => (
             <div
               key={title}
-              className="rounded-xl border px-3.5 py-2.5 flex items-center justify-between gap-2"
+              className="rounded-xl border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5"
               style={{ backgroundColor: 'var(--bg-recessed)', borderColor: 'var(--border-subtle)' }}
             >
               <span className="font-sans text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>{title}</span>
-              <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>{desc}</span>
+              <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{desc}</span>
             </div>
           ))}
         </div>
@@ -77,7 +78,7 @@ export const LocalPipelineDiagram: React.FC<LocalPipelineDiagramProps> = ({
       {/* Desktop geometric hub-and-lanes SVG schematic */}
       <div className="hidden sm:block w-full">
         <svg
-          viewBox="0 0 680 250"
+          viewBox="0 0 760 264"
           className="w-full h-auto block"
           role="img"
           aria-label="Resume flows into local browser worker, joins public ATS feed locally, and outputs ranked matches, skill gaps, and tailored bullets with zero bytes uploaded."
@@ -85,27 +86,27 @@ export const LocalPipelineDiagram: React.FC<LocalPipelineDiagramProps> = ({
           {/* Orthogonal circuit traces */}
           <g fill="none" stroke="var(--border-default)" strokeWidth="1.5">
             {/* Input -> Processor */}
-            <path d="M 134 125 H 224" />
+            <path d="M 140 132 H 224" />
             {/* Public ATS Feed -> Processor (top feed) */}
-            <path d="M 302 42 V 84" strokeDasharray="3 3" />
+            <path d="M 302 46 V 91" strokeDasharray="3 3" />
             {/* Processor -> 3 parallel output lanes */}
-            <path d="M 380 125 H 424 V 52 H 462" />
-            <path d="M 380 125 H 462" />
-            <path d="M 380 125 H 424 V 198 H 462" />
+            <path d="M 380 132 H 424 V 56 H 462" />
+            <path d="M 380 132 H 462" />
+            <path d="M 380 132 H 424 V 208 H 462" />
           </g>
 
           {/* Animated data pulses along the traces */}
           <g fill="none" stroke="var(--accent)" strokeWidth="2" strokeLinecap="round">
-            <path d="M 134 125 H 224" className="jp-trace-pulse" />
-            <path d="M 380 125 H 424 V 52 H 462" className="jp-trace-pulse jp-trace-pulse-d1" />
-            <path d="M 380 125 H 462" className="jp-trace-pulse jp-trace-pulse-d2" />
-            <path d="M 380 125 H 424 V 198 H 462" className="jp-trace-pulse jp-trace-pulse-d3" />
+            <path d="M 140 132 H 224" className="jp-trace-pulse" />
+            <path d="M 380 132 H 424 V 56 H 462" className="jp-trace-pulse jp-trace-pulse-d1" />
+            <path d="M 380 132 H 462" className="jp-trace-pulse jp-trace-pulse-d2" />
+            <path d="M 380 132 H 424 V 208 H 462" className="jp-trace-pulse jp-trace-pulse-d3" />
           </g>
 
           {/* Top node: Public ATS Snapshot (Read-only static JSON) */}
-          <g transform="translate(204, 6)">
+          <g transform="translate(198, 10)">
             <rect
-              width="196"
+              width="208"
               height="36"
               rx="8"
               fill="var(--bg-recessed)"
@@ -113,7 +114,7 @@ export const LocalPipelineDiagram: React.FC<LocalPipelineDiagramProps> = ({
               strokeWidth="1"
             />
             <text
-              x="98"
+              x="104"
               y="22"
               textAnchor="middle"
               fill="var(--text-secondary)"
@@ -125,9 +126,9 @@ export const LocalPipelineDiagram: React.FC<LocalPipelineDiagramProps> = ({
           </g>
 
           {/* Left node: Resume Input */}
-          <g transform="translate(10, 93)">
+          <g transform="translate(12, 100)">
             <rect
-              width="124"
+              width="128"
               height="64"
               rx="10"
               fill="var(--bg-recessed)"
@@ -135,7 +136,7 @@ export const LocalPipelineDiagram: React.FC<LocalPipelineDiagramProps> = ({
               strokeWidth="1.2"
             />
             <text
-              x="16"
+              x="14"
               y="27"
               fill="var(--text-primary)"
               fontSize="12"
@@ -145,10 +146,10 @@ export const LocalPipelineDiagram: React.FC<LocalPipelineDiagramProps> = ({
               Your CV
             </text>
             <text
-              x="16"
+              x="14"
               y="46"
               fill="var(--text-muted)"
-              fontSize="10"
+              fontSize="10.5"
               fontFamily="var(--font-mono)"
             >
               PDF / TXT / Chat
@@ -156,7 +157,7 @@ export const LocalPipelineDiagram: React.FC<LocalPipelineDiagramProps> = ({
           </g>
 
           {/* Center node: Local Browser Worker */}
-          <g transform="translate(224, 84)">
+          <g transform="translate(224, 91)">
             <rect
               width="156"
               height="82"
@@ -180,7 +181,7 @@ export const LocalPipelineDiagram: React.FC<LocalPipelineDiagramProps> = ({
               x="16"
               y="50"
               fill="var(--text-secondary)"
-              fontSize="10"
+              fontSize="10.5"
               fontFamily="var(--font-mono)"
             >
               Browser Web Worker
@@ -189,7 +190,7 @@ export const LocalPipelineDiagram: React.FC<LocalPipelineDiagramProps> = ({
               x="16"
               y="67"
               fill="var(--ok-fg)"
-              fontSize="10"
+              fontSize="10.5"
               fontWeight="600"
               fontFamily="var(--font-mono)"
             >
@@ -198,9 +199,9 @@ export const LocalPipelineDiagram: React.FC<LocalPipelineDiagramProps> = ({
           </g>
 
           {/* Right Lane 1: Ranked Matches */}
-          <g transform="translate(462, 24)">
+          <g transform="translate(462, 28)">
             <rect
-              width="206"
+              width="286"
               height="56"
               rx="10"
               fill="var(--bg-recessed)"
@@ -210,15 +211,15 @@ export const LocalPipelineDiagram: React.FC<LocalPipelineDiagramProps> = ({
             <text x="14" y="25" fill="var(--text-primary)" fontSize="11.5" fontWeight="600" fontFamily="var(--font-sans)">
               Ranked Matches
             </text>
-            <text x="14" y="42" fill="var(--text-muted)" fontSize="9.5" fontFamily="var(--font-mono)">
-              72 skill + 18 role + 8 depth
+            <text x="14" y="42" fill="var(--text-muted)" fontSize="10.5" fontFamily="var(--font-mono)">
+              {SCORING_WEIGHTS_LABEL}
             </text>
           </g>
 
           {/* Right Lane 2: Missing Skill Demand */}
-          <g transform="translate(462, 97)">
+          <g transform="translate(462, 104)">
             <rect
-              width="206"
+              width="286"
               height="56"
               rx="10"
               fill="var(--bg-recessed)"
@@ -228,15 +229,15 @@ export const LocalPipelineDiagram: React.FC<LocalPipelineDiagramProps> = ({
             <text x="14" y="25" fill="var(--text-primary)" fontSize="11.5" fontWeight="600" fontFamily="var(--font-sans)">
               Missing Skill Gaps
             </text>
-            <text x="14" y="42" fill="var(--text-muted)" fontSize="9.5" fontFamily="var(--font-mono)">
+            <text x="14" y="42" fill="var(--text-muted)" fontSize="10.5" fontFamily="var(--font-mono)">
               Ranked by live role count
             </text>
           </g>
 
           {/* Right Lane 3: Direct Action */}
-          <g transform="translate(462, 170)">
+          <g transform="translate(462, 180)">
             <rect
-              width="206"
+              width="286"
               height="56"
               rx="10"
               fill="var(--bg-recessed)"
@@ -246,16 +247,16 @@ export const LocalPipelineDiagram: React.FC<LocalPipelineDiagramProps> = ({
             <text x="14" y="25" fill="var(--text-primary)" fontSize="11.5" fontWeight="600" fontFamily="var(--font-sans)">
               Tailor &amp; Outreach
             </text>
-            <text x="14" y="42" fill="var(--text-muted)" fontSize="9.5" fontFamily="var(--font-mono)">
+            <text x="14" y="42" fill="var(--text-muted)" fontSize="10.5" fontFamily="var(--font-mono)">
               Fact-locked PDF + cold pitch
             </text>
           </g>
 
           {/* Junction dots */}
           <g fill="var(--accent)">
-            <circle cx="224" cy="125" r="3" />
-            <circle cx="380" cy="125" r="3" />
-            <circle cx="424" cy="125" r="2.5" />
+            <circle cx="224" cy="132" r="3" />
+            <circle cx="380" cy="132" r="3" />
+            <circle cx="424" cy="132" r="2.5" />
           </g>
         </svg>
       </div>

@@ -30,16 +30,22 @@ export const MatchBreakdown: React.FC<MatchBreakdownProps> = ({ match, compact =
       }}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Chip variant={tierVariant}>
-            {match.score}% · {match.tierLabel}
-          </Chip>
-          <span className="font-mono-data text-[11px]" style={{ color: 'var(--text-muted)' }}>
-            {match.jobSkills.length > 0
-              ? `${match.matchedSkills.length}/${match.jobSkills.length} stack matched`
-              : 'Stack-agnostic post'}
-            {match.roleMatched ? ' · Role fit' : ''}
-          </span>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 min-w-0">
+          {match.unlistedStack || match.jobSkills.length === 0 ? (
+            <Chip variant="neutral" className="whitespace-nowrap shrink-0">
+              {match.roleMatched ? 'Unlisted stack · Role fit' : 'Unlisted stack'}
+            </Chip>
+          ) : (
+            <>
+              <Chip variant={tierVariant} className="whitespace-nowrap shrink-0">
+                {match.score}% · {match.tierLabel}
+              </Chip>
+              <span className="font-mono-data text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                {match.matchedSkills.length}/{match.jobSkills.length} stack matched
+                {match.roleMatched ? ' · Role fit' : ''}
+              </span>
+            </>
+          )}
         </div>
       </div>
 

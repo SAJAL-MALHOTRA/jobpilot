@@ -5,9 +5,11 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 import type { CandidateResume, FeedStats, JobMatchResult, RealJob } from '../types';
-import { buildHiringContactLinks, buildOutreachSequence } from '../lib/pitchBuilder';
+import { buildHiringContactLinks } from '../lib/pitchBuilder';
+import { compareJobMatches } from '../lib/realityCheck';
 import { DigestCard, type DigestSubscription } from './DigestCard';
 import { MatchBreakdown } from './MatchBreakdown';
+import { PitchComposer } from './PitchComposer';
 import { Button, Chip, EmptyState, Tabs } from './ui';
 import {
   Search,
@@ -19,15 +21,17 @@ import {
   X,
   SlidersHorizontal,
   BookOpen,
-  Copy,
   Check,
   Calendar,
   Users,
+  ClipboardList,
 } from 'lucide-react';
 
 interface LiveFeedViewProps {
   matches: JobMatchResult[];
   candidate: CandidateResume | null;
+  senderName?: string;
+  onChangeSenderName?: (nextName: string) => void;
   feedStats?: FeedStats;
   fetchedAt: string;
   newSinceLastVisit: number;
@@ -35,6 +39,7 @@ interface LiveFeedViewProps {
   initialQuery?: string;
   isPro: boolean;
   onToggleSave: (jobId: string) => void;
+  onTrackJob?: (job: RealJob) => void;
   onMarkPitched: (jobId: string) => void;
   onMarkPortalApplied?: (jobId: string) => void;
   onInspectMatch: (match: JobMatchResult, initialView?: 'post' | 'pitch') => void;
@@ -87,7 +92,7 @@ function renderTextWithLinks(text: string): React.ReactNode {
     return (
       <p
         key={pIdx}
-        className="text-sm leading-relaxed whitespace-pre-line"
+        className="text-sm leading-relaxed whitespace-pre-line max-w-[60ch]"
         style={{ color: 'var(--text-secondary)' }}
       >
         {parts.map((part, idx) => {
@@ -139,6 +144,8 @@ function detectDefaultRegion(candidate: CandidateResume | null, initialQuery: st
 export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
   matches,
   candidate,
+  senderName = '',
+  onChangeSenderName,
   feedStats,
   fetchedAt,
   newSinceLastVisit,
@@ -146,6 +153,7 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
   initialQuery = '',
   isPro,
   onToggleSave,
+  onTrackJob,
   onMarkPitched,
   onMarkPortalApplied,
   onInspectMatch,
@@ -167,9 +175,12 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
 
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [paneTab, setPaneTab] = useState<'dossier' | 'sequence'>('dossier');
-  const [activeTouchIdx, setActiveTouchIdx] = useState(0);
+  const [pitchFocusNonce, setPitchFocusNonce] = useState(0);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const detailTabpanelRef = useRef<HTMLDivElement>(null);
+  const rowRefs = useRef<Map<string, HTMLElement>>(new Map());
 
   const formattedFetch = fetchedAt
     ? new Date(fetchedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
@@ -212,20 +223,20 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
     if (sortMode === 'NEWEST' || !candidate) {
       return [...list].sort((a, b) => b.job.postedAt.localeCompare(a.job.postedAt));
     }
-    return [...list].sort(
-      (a, b) => b.score - a.score || b.job.postedAt.localeCompare(a.job.postedAt),
-    );
+    return [...list].sort(compareJobMatches);
   }, [matches, query, region, sourceFilter, expFilter, directEmailOnly, ycOnly, sortMode, candidate]);
 
   const visible = filtered.slice(0, visibleCount);
 
+  const activeSecondaryFilterCount =
+    (sourceFilter !== 'ALL' ? 1 : 0) +
+    (expFilter !== 'ALL' ? 1 : 0) +
+    (directEmailOnly ? 1 : 0) +
+    (ycOnly ? 1 : 0);
+
   const activeFilterPills: { key: string; label: string; clear: () => void }[] = [];
   if (query.trim()) {
     activeFilterPills.push({ key: 'q', label: `Query: "${query.trim()}"`, clear: () => setQuery('') });
-  }
-  if (region !== 'ALL') {
-    const rLabel = region === 'INDIA' ? 'India on-site' : region === 'INDIA_GLOBAL' ? 'India & Global' : 'Remote';
-    activeFilterPills.push({ key: 'region', label: `Region: ${rLabel}`, clear: () => setRegion('ALL') });
   }
   if (sourceFilter !== 'ALL') {
     activeFilterPills.push({
@@ -264,10 +275,13 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
     return visible[0];
   }, [visible, selectedJobId]);
 
-  const outreachTouches = useMemo(
-    () => (activeMatch ? buildOutreachSequence(activeMatch, candidate) : []),
-    [activeMatch, candidate],
-  );
+  const handleJumpToOutreach = () => {
+    setPaneTab('sequence');
+    window.requestAnimationFrame(() => {
+      detailTabpanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      setPitchFocusNonce((n) => n + 1);
+    });
+  };
 
   // J / K row navigation + '/' quick search focus
   useEffect(() => {
@@ -287,12 +301,16 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
         e.preventDefault();
         const curIdx = visible.findIndex((m) => m.job.id === activeMatch?.job.id);
         const nextIdx = Math.min(visible.length - 1, curIdx + 1);
-        setSelectedJobId(visible[nextIdx].job.id);
+        const nextId = visible[nextIdx].job.id;
+        setSelectedJobId(nextId);
+        rowRefs.current.get(nextId)?.scrollIntoView({ block: 'nearest' });
       } else if (e.key === 'k' || e.key === 'K') {
         e.preventDefault();
         const curIdx = visible.findIndex((m) => m.job.id === activeMatch?.job.id);
         const prevIdx = Math.max(0, curIdx - 1);
-        setSelectedJobId(visible[prevIdx].job.id);
+        const nextId = visible[prevIdx].job.id;
+        setSelectedJobId(nextId);
+        rowRefs.current.get(nextId)?.scrollIntoView({ block: 'nearest' });
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -400,6 +418,7 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
           </div>
 
           <Tabs
+            mode="filter"
             ariaLabel="Filter by region"
             value={region}
             onChange={(val) => {
@@ -416,7 +435,52 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
           />
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2.5 text-xs">
+        {/* Mobile compact toggle bar for secondary filters */}
+        <div className="flex md:hidden items-center justify-between gap-2 text-xs">
+          <button
+            type="button"
+            aria-expanded={mobileFiltersOpen}
+            onClick={() => setMobileFiltersOpen((v) => !v)}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[38px] rounded-md border text-xs font-medium transition-colors hover:bg-[var(--bg-hover)]"
+            style={{
+              borderColor:
+                mobileFiltersOpen || activeSecondaryFilterCount > 0
+                  ? 'var(--border-strong)'
+                  : 'var(--border-default)',
+              backgroundColor:
+                mobileFiltersOpen || activeSecondaryFilterCount > 0
+                  ? 'var(--bg-recessed)'
+                  : 'var(--bg-surface)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span>Filters</span>
+            {activeSecondaryFilterCount > 0 && (
+              <span
+                className="font-mono-data text-[10px] px-1.5 py-0.5 rounded-full"
+                style={{
+                  backgroundColor: 'var(--accent)',
+                  color: 'var(--accent-ink)',
+                }}
+              >
+                {activeSecondaryFilterCount}
+              </span>
+            )}
+          </button>
+
+          <span className="font-mono-data text-[11px]" style={{ color: 'var(--text-muted)' }}>
+            {visible.length} of {filtered.length.toLocaleString()} roles
+          </span>
+        </div>
+
+        <div
+          className={
+            mobileFiltersOpen
+              ? 'flex flex-wrap items-center justify-between gap-2.5 text-xs'
+              : 'hidden md:flex flex-wrap items-center justify-between gap-2.5 text-xs'
+          }
+        >
           <div className="flex flex-wrap items-center gap-2.5">
             <select
               value={sourceFilter}
@@ -481,8 +545,9 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
           </div>
 
           <div className="flex items-center gap-2.5">
-            <span className="font-mono-data text-[11px]" style={{ color: 'var(--text-muted)' }}>
-              {visible.length} of {filtered.length.toLocaleString()} roles · J/K to step
+            <span className="hidden md:inline font-mono-data text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              {visible.length} of {filtered.length.toLocaleString()} roles
+              <span className="hidden lg:inline"> · J/K to step</span>
             </span>
             {candidate && (
               <select
@@ -553,6 +618,10 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
               return (
                 <article
                   key={job.id}
+                  ref={(el) => {
+                    if (el) rowRefs.current.set(job.id, el);
+                    else rowRefs.current.delete(job.id);
+                  }}
                   onClick={() => {
                     setSelectedJobId(job.id);
                     if (window.innerWidth < 1024) {
@@ -569,30 +638,50 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                   <div className="flex items-start justify-between gap-2.5">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-mono-data text-[11px] font-semibold truncate" style={{ color: 'var(--text-secondary)' }}>
+                        <span className="font-mono-data text-xs font-semibold truncate" style={{ color: 'var(--text-secondary)' }}>
                           {job.company}
                         </span>
-                        <span className="font-mono-data text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                        <span className="font-mono-data text-[11px]" style={{ color: 'var(--text-muted)' }}>
                           · {getSourceTag(job)}
                         </span>
                         {job.ycBacked && <Chip variant="warn" className="!py-0 !px-1.5">YC</Chip>}
                         {job.contactEmail && <Chip variant="ok" className="!py-0 !px-1.5">Email</Chip>}
                       </div>
-                      <h3
+                      <h2
                         className="text-sm font-semibold leading-snug mt-0.5 line-clamp-2"
                         style={{ color: 'var(--text-primary)' }}
                       >
-                        {job.title}
-                      </h3>
+                        <button
+                          type="button"
+                          aria-current={isSelected ? 'true' : undefined}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedJobId(job.id);
+                            if (window.innerWidth < 1024) {
+                              onInspectMatch(m, 'post');
+                            }
+                          }}
+                          className="text-left hover:underline"
+                          style={{ color: 'inherit' }}
+                        >
+                          {job.title}
+                        </button>
+                      </h2>
                     </div>
 
                     <div className="shrink-0 flex flex-col items-end gap-1">
                       {candidate && (
-                        <Chip variant={tier === 'strong' ? 'ok' : tier === 'good' ? 'accent' : 'neutral'}>
-                          {score}%
-                        </Chip>
+                        m.unlistedStack || m.jobSkills.length === 0 ? (
+                          <Chip variant="neutral">
+                            {m.roleMatched ? 'Unlisted stack · Role fit' : 'Unlisted stack'}
+                          </Chip>
+                        ) : (
+                          <Chip variant={tier === 'strong' ? 'ok' : tier === 'good' ? 'accent' : 'neutral'}>
+                            {score}%
+                          </Chip>
+                        )
                       )}
-                      <span className="font-mono-data text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
+                      <span className="font-mono-data text-[11px]" style={{ color: 'var(--text-muted)' }}>
                         {formatRelativeDate(job.postedAt, fetchedAt)}
                       </span>
                     </div>
@@ -609,7 +698,7 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                       </span>
                     )}
                     {job.salary && (
-                      <span className="font-mono-data text-[11px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+                      <span className="font-mono-data text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
                         {job.salary}
                       </span>
                     )}
@@ -642,9 +731,9 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                         e.stopPropagation();
                         onToggleSave(job.id);
                       }}
-                      className="p-1.5 rounded-sm shrink-0 transition-colors hover:bg-[var(--bg-hover)]"
+                      className="min-h-10 min-w-10 md:min-h-8 md:min-w-8 flex items-center justify-center rounded-sm shrink-0 transition-colors hover:bg-[var(--bg-hover)]"
                       style={{ color: isSaved ? 'var(--accent-text)' : 'var(--text-muted)' }}
-                      aria-label={isSaved ? 'Remove from saved' : 'Save job'}
+                      aria-label={isSaved ? 'Remove from Tracker' : 'Track job'}
                     >
                       <Bookmark className={`w-4 h-4 ${isSaved ? 'fill-current' : ''}`} />
                     </button>
@@ -708,32 +797,70 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                   </div>
                 </div>
 
-                {/* Action Row: Apply & Save clearly prioritized */}
+                {/* Action Row: Apply / Cold Pitch & Track clearly prioritized */}
                 <div className="flex flex-wrap items-center gap-2">
-                  {activeMatch.job.link && (
-                    <Button variant="primary" size="sm" asChild>
-                      <a
-                        href={activeMatch.job.link}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={() => onMarkPortalApplied?.(activeMatch.job.id)}
-                      >
-                        <span>Apply on Portal</span>
-                        <ExternalLink className="w-3.5 h-3.5" />
-                      </a>
+                  {(() => {
+                    const preferColdPitch = Boolean(
+                      activeMatch.job.contactEmail ||
+                        activeMatch.job.sourceType === 'hn' ||
+                        !activeMatch.job.link,
+                    );
+                    return (
+                      <>
+                        {preferColdPitch && (
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            onClick={handleJumpToOutreach}
+                          >
+                            <Mail className="w-3.5 h-3.5" />
+                            <span>Cold Pitch</span>
+                          </Button>
+                        )}
+                        {activeMatch.job.link && (
+                          <Button
+                            variant={preferColdPitch ? 'secondary' : 'primary'}
+                            size="sm"
+                            asChild
+                          >
+                            <a
+                              href={activeMatch.job.link}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={() => onMarkPortalApplied?.(activeMatch.job.id)}
+                            >
+                              <span>Apply on Portal</span>
+                              <ExternalLink className="w-3.5 h-3.5" />
+                            </a>
+                          </Button>
+                        )}
+                      </>
+                    );
+                  })()}
+
+                  {savedIds.has(activeMatch.job.id) ? (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() =>
+                        onTrackJob ? onTrackJob(activeMatch.job) : onToggleSave(activeMatch.job.id)
+                      }
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      <span>Tracked</span>
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() =>
+                        onTrackJob ? onTrackJob(activeMatch.job) : onToggleSave(activeMatch.job.id)
+                      }
+                    >
+                      <ClipboardList className="w-3.5 h-3.5" />
+                      <span>Track this</span>
                     </Button>
                   )}
-
-                  <Button
-                    variant={savedIds.has(activeMatch.job.id) ? 'primary' : 'secondary'}
-                    size="sm"
-                    onClick={() => onToggleSave(activeMatch.job.id)}
-                  >
-                    <Bookmark
-                      className={`w-3.5 h-3.5 ${savedIds.has(activeMatch.job.id) ? 'fill-current' : ''}`}
-                    />
-                    <span>{savedIds.has(activeMatch.job.id) ? 'Saved' : 'Save'}</span>
-                  </Button>
 
                   <Button
                     variant="secondary"
@@ -832,6 +959,7 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
               >
                 <Tabs
                   ariaLabel="Job description or outreach drafts"
+                  panelId="feed-detail-tabpanel"
                   value={paneTab}
                   onChange={setPaneTab}
                   options={[
@@ -842,108 +970,28 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
               </div>
 
               {/* Detail Body */}
-              <div className="p-6 space-y-4">
+              <div
+                id="feed-detail-tabpanel"
+                ref={detailTabpanelRef}
+                role="tabpanel"
+                className="p-6 space-y-4 scroll-mt-4"
+              >
                 {paneTab === 'dossier' ? (
                   renderTextWithLinks(activeMatch.job.text)
                 ) : (
-                  <div className="space-y-4">
-                    <Tabs
-                      ariaLabel="Outreach touch day"
-                      value={String(activeTouchIdx)}
-                      onChange={(v) => setActiveTouchIdx(Number(v))}
-                      options={outreachTouches.map((t, idx) => ({
-                        id: String(idx),
-                        label: `Day ${t.day}`,
-                      }))}
-                    />
-
-                    {activeTouchIdx > 0 && !isPro ? (
-                      <div
-                        className="p-4 rounded-md border space-y-2.5"
-                        style={{
-                          backgroundColor: 'var(--bg-recessed)',
-                          borderColor: 'var(--border-subtle)',
-                        }}
-                      >
-                        <div className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
-                          Follow-up sequence
-                        </div>
-                        <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                          Day 4 and Day 9 manual drafts require a Pro pass when checkout is enabled.
-                        </p>
-                        <Button variant="primary" size="sm" onClick={onOpenPricing}>
-                          View options
-                        </Button>
-                      </div>
-                    ) : (
-                      outreachTouches[activeTouchIdx] && (
-                        <div className="space-y-3">
-                          <div
-                            className="px-3.5 py-2.5 rounded-md border text-xs"
-                            style={{
-                              backgroundColor: 'var(--bg-recessed)',
-                              borderColor: 'var(--border-subtle)',
-                            }}
-                          >
-                            <span className="font-mono-data mr-2" style={{ color: 'var(--text-muted)' }}>
-                              Subject:
-                            </span>
-                            <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
-                              {outreachTouches[activeTouchIdx].subject}
-                            </span>
-                          </div>
-
-                          <pre
-                            className="p-4 rounded-md border text-sm font-sans leading-relaxed whitespace-pre-wrap"
-                            style={{
-                              backgroundColor: 'var(--bg-recessed)',
-                              borderColor: 'var(--border-subtle)',
-                              color: 'var(--text-primary)',
-                            }}
-                          >
-                            {outreachTouches[activeTouchIdx].body}
-                          </pre>
-
-                          <div className="flex flex-wrap items-center gap-2">
-                            <Button
-                              variant="primary"
-                              size="sm"
-                              onClick={() =>
-                                handleCopyText(
-                                  `Subject: ${outreachTouches[activeTouchIdx].subject}\n\n${outreachTouches[activeTouchIdx].body}`,
-                                  `seq-${activeMatch.job.id}-${activeTouchIdx}`,
-                                  activeMatch.job.id,
-                                )
-                              }
-                            >
-                              {copiedId === `seq-${activeMatch.job.id}-${activeTouchIdx}` ? (
-                                <Check className="w-3.5 h-3.5" />
-                              ) : (
-                                <Copy className="w-3.5 h-3.5" />
-                              )}
-                              <span>
-                                {copiedId === `seq-${activeMatch.job.id}-${activeTouchIdx}`
-                                  ? 'Copied'
-                                  : `Copy Day-${outreachTouches[activeTouchIdx].day} draft`}
-                              </span>
-                            </Button>
-
-                            {activeMatch.job.contactEmail && (
-                              <Button variant="secondary" size="sm" asChild>
-                                <a
-                                  href={`mailto:${encodeURIComponent(activeMatch.job.contactEmail)}?subject=${encodeURIComponent(outreachTouches[activeTouchIdx].subject)}&body=${encodeURIComponent(outreachTouches[activeTouchIdx].body)}`}
-                                  onClick={() => onMarkPitched(activeMatch.job.id)}
-                                >
-                                  <Mail className="w-3.5 h-3.5" />
-                                  <span>Open in Mail</span>
-                                </a>
-                              </Button>
-                            )}
-                          </div>
-                        </div>
-                      )
-                    )}
-                  </div>
+                  <PitchComposer
+                    key={activeMatch.job.id}
+                    idPrefix={`feed-${activeMatch.job.id}`}
+                    match={activeMatch}
+                    candidate={candidate}
+                    senderName={senderName}
+                    onChangeSenderName={onChangeSenderName}
+                    isPro={isPro}
+                    onOpenPricing={onOpenPricing}
+                    onMarkPitched={onMarkPitched}
+                    rows={8}
+                    focusGuardNonce={pitchFocusNonce}
+                  />
                 )}
               </div>
             </aside>

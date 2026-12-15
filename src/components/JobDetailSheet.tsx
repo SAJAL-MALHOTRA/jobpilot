@@ -1,10 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import type { CandidateResume, JobMatchResult } from '../types';
-import { buildHiringContactLinks, buildHonestPitch, countWords } from '../lib/pitchBuilder';
+import { buildHiringContactLinks } from '../lib/pitchBuilder';
 import { buildTailoredResume } from '../lib/tailorEngine';
-import { trackEvent } from '../lib/analytics';
 import { MatchBreakdown } from './MatchBreakdown';
+import { PitchComposer } from './PitchComposer';
 import {
   Button,
   Chip,
@@ -18,7 +18,6 @@ import {
 import {
   X,
   ExternalLink,
-  Bookmark,
   Check,
   Copy,
   Mail,
@@ -27,6 +26,7 @@ import {
   SlidersHorizontal,
   ArrowRight,
   Users,
+  ClipboardList,
 } from 'lucide-react';
 
 export type JobDetailViewTab = 'post' | 'pitch' | 'bullets';
@@ -34,8 +34,13 @@ export type JobDetailViewTab = 'post' | 'pitch' | 'bullets';
 interface JobDetailSheetProps {
   match: JobMatchResult | null;
   candidate: CandidateResume | null;
+  senderName?: string;
+  onChangeSenderName?: (nextName: string) => void;
+  isPro?: boolean;
+  onOpenPricing?: () => void;
   isSaved: boolean;
   onToggleSave: (jobId: string) => void;
+  onTrackJob?: (job: JobMatchResult['job']) => void;
   onMarkPitched?: (jobId: string) => void;
   onMarkPortalApplied?: (jobId: string) => void;
   onOpenTailorForJob?: (jobId: string) => void;
@@ -90,62 +95,83 @@ function renderTextWithLinks(text: string): React.ReactNode {
 export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
   match,
   candidate,
+  senderName = '',
+  onChangeSenderName,
+  isPro = true,
+  onOpenPricing,
   isSaved,
   onToggleSave,
+  onTrackJob,
   onMarkPitched,
   onMarkPortalApplied,
   onOpenTailorForJob,
   onClose,
   initialView = 'post',
 }) => {
-  const initialDraft = match ? buildHonestPitch(match, candidate) : { subject: '', body: '', mailtoHref: null, wordCount: 0 };
   const [view, setView] = useState<JobDetailViewTab>(initialView);
-  const [pitchSubject, setPitchSubject] = useState(initialDraft.subject);
-  const [pitchBody, setPitchBody] = useState(initialDraft.body);
-  const [copied, setCopied] = useState<'pitch' | 'email' | 'bullets' | null>(null);
+  const [copied, setCopied] = useState<'email' | 'bullets' | null>(null);
+  const [pitchFocusNonce, setPitchFocusNonce] = useState(0);
+  const tabpanelRef = useRef<HTMLDivElement>(null);
 
   const tailorPreview = useMemo(() => {
     if (!match || !candidate) return null;
     return buildTailoredResume(candidate, match.job, [], true);
   }, [match, candidate]);
 
+  useEffect(() => {
+    if (initialView === 'pitch' && match) {
+      const timer = window.setTimeout(() => {
+        tabpanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        setPitchFocusNonce((n) => n + 1);
+      }, 120);
+      return () => window.clearTimeout(timer);
+    }
+    return undefined;
+  }, [initialView, match]);
+
   if (!match) return null;
 
   const { job } = match;
+  const preferColdPitch = Boolean(
+    job.contactEmail || job.sourceType === 'hn' || !job.link,
+  );
   const contactLinks = buildHiringContactLinks(job);
-  const currentWordCount = countWords(pitchBody);
-  const mailtoHref = job.contactEmail
-    ? `mailto:${encodeURIComponent(job.contactEmail)}?subject=${encodeURIComponent(pitchSubject)}&body=${encodeURIComponent(pitchBody)}`
-    : null;
 
-  const handleCopyPitch = async () => {
-    await navigator.clipboard.writeText(`Subject: ${pitchSubject}\n\n${pitchBody}`);
-    setCopied('pitch');
-    trackEvent('pitch_copied', { sourceType: job.sourceType ?? 'hn' });
-    onMarkPitched?.(job.id);
-    toast.success('Outreach draft copied & marked reached out');
-    setTimeout(() => setCopied(null), 2000);
+  const handleJumpToPitch = () => {
+    setView('pitch');
+    window.requestAnimationFrame(() => {
+      tabpanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      setPitchFocusNonce((n) => n + 1);
+    });
   };
 
   const handleCopyEmail = async () => {
     if (!job.contactEmail) return;
-    await navigator.clipboard.writeText(job.contactEmail);
-    setCopied('email');
-    toast.success(`Copied ${job.contactEmail}`);
-    setTimeout(() => setCopied(null), 2000);
+    try {
+      await navigator.clipboard.writeText(job.contactEmail);
+      setCopied('email');
+      toast.success(`Copied ${job.contactEmail}`);
+      setTimeout(() => setCopied(null), 2000);
+    } catch {
+      toast.error('Clipboard unavailable in this browser');
+    }
   };
 
   const handleCopyTailoredBullets = async () => {
     if (!tailorPreview) return;
-    const text = [
-      tailorPreview.tailoredSummary,
-      '',
-      ...tailorPreview.rankedBullets.slice(0, 5).map((b) => `- ${b.text}`),
-    ].join('\n');
-    await navigator.clipboard.writeText(text);
-    setCopied('bullets');
-    toast.success(`Copied fact-locked bullets for ${job.company}`);
-    setTimeout(() => setCopied(null), 2000);
+    try {
+      const text = [
+        tailorPreview.tailoredSummary,
+        '',
+        ...tailorPreview.rankedBullets.slice(0, 5).map((b) => `- ${b.text}`),
+      ].join('\n');
+      await navigator.clipboard.writeText(text);
+      setCopied('bullets');
+      toast.success(`Copied fact-locked bullets for ${job.company}`);
+      setTimeout(() => setCopied(null), 2000);
+    } catch {
+      toast.error('Clipboard unavailable in this browser');
+    }
   };
 
   return (
@@ -153,7 +179,7 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
       <SheetContent side="right">
         {/* Top Sheet Bar */}
         <div
-          className="px-5 sm:px-7 py-3.5 border-b flex items-center justify-between gap-4"
+          className="shrink-0 px-5 sm:px-7 py-3.5 border-b flex items-center justify-between gap-4"
           style={{ borderColor: 'var(--border-subtle)' }}
         >
           <div className="flex flex-wrap items-center gap-2">
@@ -203,8 +229,15 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
 
             {/* Primary Actions via Radix Slot (Button asChild) */}
             <div className="flex flex-wrap items-center gap-2 pt-1">
+              {preferColdPitch && (
+                <Button variant="primary" size="sm" onClick={handleJumpToPitch}>
+                  <Mail className="w-3.5 h-3.5" />
+                  <span>Cold Pitch</span>
+                </Button>
+              )}
+
               {job.link && (
-                <Button variant="primary" size="sm" asChild>
+                <Button variant={preferColdPitch ? 'secondary' : 'primary'} size="sm" asChild>
                   <a
                     href={job.link}
                     target="_blank"
@@ -218,12 +251,16 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
               )}
 
               <Button
-                variant={isSaved ? 'primary' : 'secondary'}
+                variant="secondary"
                 size="sm"
-                onClick={() => onToggleSave(job.id)}
+                onClick={() => (onTrackJob ? onTrackJob(job) : onToggleSave(job.id))}
               >
-                <Bookmark className={`w-3.5 h-3.5 ${isSaved ? 'fill-current' : ''}`} />
-                <span>{isSaved ? 'Saved' : 'Save'}</span>
+                {isSaved ? (
+                  <Check className="w-3.5 h-3.5" />
+                ) : (
+                  <ClipboardList className="w-3.5 h-3.5" />
+                )}
+                <span>{isSaved ? 'Tracked' : 'Track this'}</span>
               </Button>
 
               <Button variant="ghost" size="sm" asChild>
@@ -270,7 +307,7 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
               <div className="flex items-center gap-2 text-xs min-w-0">
                 <Users className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-text)' }} />
                 <span style={{ color: 'var(--text-secondary)' }}>
-                  No email in ATS post — find the hiring manager at <strong style={{ color: 'var(--text-primary)' }}>{job.company}</strong>:
+                  {job.sourceType === 'ats' ? 'No email in ATS post' : 'No email in HN post'} — find the hiring manager at <strong style={{ color: 'var(--text-primary)' }}>{job.company}</strong>:
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -293,6 +330,7 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
           {/* 3-Tab Action Workspace: Role & Fit · Cold Pitch · Tailor Bullets */}
           <Tabs
             ariaLabel="Role post, cold pitch, or tailored bullets"
+            panelId="job-sheet-tabpanel"
             value={view}
             onChange={setView}
             options={[
@@ -302,147 +340,42 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
             ]}
           />
 
-          {view === 'post' && (
-            <div className="space-y-4 pb-8">{renderTextWithLinks(job.text)}</div>
-          )}
+          <div id="job-sheet-tabpanel" ref={tabpanelRef} role="tabpanel" className="scroll-mt-4">
+            {view === 'post' && (
+              <div className="space-y-4 pb-8">{renderTextWithLinks(job.text)}</div>
+            )}
 
-          {view === 'pitch' && (
-            <div className="space-y-4 pb-8">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                  Grounded in your top role-matched CV bullet. Edit freely before sending.
-                </p>
-                <Chip variant={currentWordCount <= 95 ? 'ok' : 'warn'}>
-                  {currentWordCount} words · {currentWordCount <= 95 ? 'Ideal ≤95' : 'Trim for higher reply rate'}
-                </Chip>
-              </div>
+            {view === 'pitch' && (
+              <PitchComposer
+                key={job.id}
+                idPrefix="job-sheet"
+                match={match}
+                candidate={candidate}
+                senderName={senderName}
+                onChangeSenderName={onChangeSenderName}
+                isPro={isPro}
+                onOpenPricing={onOpenPricing}
+                onMarkPitched={onMarkPitched}
+                stickyActions
+                rows={10}
+                focusGuardNonce={pitchFocusNonce}
+              />
+            )}
 
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium" style={{ color: 'var(--text-primary)' }}>
-                  Subject line
-                </label>
-                <input
-                  type="text"
-                  value={pitchSubject}
-                  onChange={(e) => setPitchSubject(e.target.value)}
-                  className="jp-input"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium" style={{ color: 'var(--text-primary)' }}>
-                  Message
-                </label>
-                <textarea
-                  rows={11}
-                  value={pitchBody}
-                  onChange={(e) => setPitchBody(e.target.value)}
-                  className="jp-input resize-y leading-relaxed"
-                />
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                <Button variant="primary" size="sm" onClick={handleCopyPitch}>
-                  {copied === 'pitch' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{copied === 'pitch' ? 'Copied & marked pitched' : 'Copy draft'}</span>
-                </Button>
-
-                {mailtoHref && (
-                  <Button variant="secondary" size="sm" asChild>
-                    <a href={mailtoHref} onClick={() => onMarkPitched?.(job.id)}>
-                      <Mail className="w-3.5 h-3.5" />
-                      <span>Open in Mail ({job.contactEmail})</span>
-                    </a>
-                  </Button>
-                )}
-              </div>
-            </div>
-          )}
-
-          {view === 'bullets' && (
-            <div className="space-y-4 pb-8">
-              {!candidate || !tailorPreview ? (
-                <div
-                  className="rounded-lg border p-5 space-y-3"
-                  style={{
-                    backgroundColor: 'var(--bg-recessed)',
-                    borderColor: 'var(--border-subtle)',
-                  }}
-                >
-                  <p className="text-xs sm:text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                    Drop or paste your CV on the home screen to see your real resume bullets ranked and
-                    fact-locked for <strong style={{ color: 'var(--text-primary)' }}>{job.company}</strong>.
-                  </p>
-                  {onOpenTailorForJob && (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => {
-                        onClose();
-                        onOpenTailorForJob(job.id);
-                      }}
-                    >
-                      <SlidersHorizontal className="w-3.5 h-3.5" />
-                      <span>Open ATS Resume Tailor</span>
-                    </Button>
-                  )}
-                </div>
-              ) : (
-                <>
+            {view === 'bullets' && (
+              <div className="space-y-4 pb-8">
+                {!candidate || !tailorPreview ? (
                   <div
-                    className="rounded-lg border p-4 space-y-1.5"
+                    className="rounded-lg border p-5 space-y-3"
                     style={{
                       backgroundColor: 'var(--bg-recessed)',
                       borderColor: 'var(--border-subtle)',
                     }}
                   >
-                    <div className="font-mono-data text-[10.5px] uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-                      Fact-locked role summary
-                    </div>
-                    <p className="text-xs sm:text-[13px] leading-relaxed" style={{ color: 'var(--text-primary)' }}>
-                      {tailorPreview.tailoredSummary}
+                    <p className="text-xs sm:text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                      Drop or paste your CV on the home screen to see your real resume bullets ranked and
+                      fact-locked for <strong style={{ color: 'var(--text-primary)' }}>{job.company}</strong>.
                     </p>
-                  </div>
-
-                  <div className="space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
-                        Top resume bullets prioritized for {job.company}
-                      </span>
-                      <span className="font-mono-data text-[11px]" style={{ color: 'var(--ok-fg)' }}>
-                        0 invented claims
-                      </span>
-                    </div>
-
-                    {tailorPreview.rankedBullets.length === 0 ? (
-                      <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                        Paste bullet-pointed experience lines in your CV to rank them against this role.
-                      </p>
-                    ) : (
-                      <div className="divide-y divide-[var(--border-subtle)] border rounded-lg overflow-hidden" style={{ borderColor: 'var(--border-subtle)' }}>
-                        {tailorPreview.rankedBullets.slice(0, 4).map((b, idx) => (
-                          <div key={idx} className="p-3.5 space-y-2" style={{ backgroundColor: 'var(--bg-surface)' }}>
-                            <p className="text-xs sm:text-[13px] leading-relaxed" style={{ color: 'var(--text-primary)' }}>
-                              {b.text}
-                            </p>
-                            {b.matchedKeywords.length > 0 && (
-                              <div className="flex flex-wrap gap-1">
-                                {b.matchedKeywords.slice(0, 4).map((kw) => (
-                                  <Chip key={kw} variant="ok">{kw}</Chip>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2 pt-1">
-                    <Button variant="primary" size="sm" onClick={handleCopyTailoredBullets}>
-                      {copied === 'bullets' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                      <span>{copied === 'bullets' ? 'Copied bullets' : 'Copy tailored bullets'}</span>
-                    </Button>
                     {onOpenTailorForJob && (
                       <Button
                         variant="secondary"
@@ -452,15 +385,86 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
                           onOpenTailorForJob(job.id);
                         }}
                       >
-                        <span>Full ATS Tailor &amp; PDF</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
+                        <SlidersHorizontal className="w-3.5 h-3.5" />
+                        <span>Open ATS Resume Tailor</span>
                       </Button>
                     )}
                   </div>
-                </>
-              )}
-            </div>
-          )}
+                ) : (
+                  <>
+                    <div
+                      className="rounded-lg border p-4 space-y-1.5"
+                      style={{
+                        backgroundColor: 'var(--bg-recessed)',
+                        borderColor: 'var(--border-subtle)',
+                      }}
+                    >
+                      <div className="font-mono-data text-[10.5px] uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                        Fact-locked role summary
+                      </div>
+                      <p className="text-xs sm:text-[13px] leading-relaxed" style={{ color: 'var(--text-primary)' }}>
+                        {tailorPreview.tailoredSummary}
+                      </p>
+                    </div>
+
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                          Top resume bullets prioritized for {job.company}
+                        </span>
+                        <span className="font-mono-data text-[11px]" style={{ color: 'var(--ok-fg)' }}>
+                          0 invented claims
+                        </span>
+                      </div>
+
+                      {tailorPreview.rankedBullets.length === 0 ? (
+                        <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                          Paste bullet-pointed experience lines in your CV to rank them against this role.
+                        </p>
+                      ) : (
+                        <div className="divide-y divide-[var(--border-subtle)] border rounded-lg overflow-hidden" style={{ borderColor: 'var(--border-subtle)' }}>
+                          {tailorPreview.rankedBullets.slice(0, 4).map((b, idx) => (
+                            <div key={idx} className="p-3.5 space-y-2" style={{ backgroundColor: 'var(--bg-surface)' }}>
+                              <p className="text-xs sm:text-[13px] leading-relaxed" style={{ color: 'var(--text-primary)' }}>
+                                {b.text}
+                              </p>
+                              {b.matchedKeywords.length > 0 && (
+                                <div className="flex flex-wrap gap-1">
+                                  {b.matchedKeywords.slice(0, 4).map((kw) => (
+                                    <Chip key={kw} variant="ok">{kw}</Chip>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <Button variant="primary" size="sm" onClick={handleCopyTailoredBullets}>
+                        {copied === 'bullets' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                        <span>{copied === 'bullets' ? 'Copied bullets' : 'Copy tailored bullets'}</span>
+                      </Button>
+                      {onOpenTailorForJob && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => {
+                            onClose();
+                            onOpenTailorForJob(job.id);
+                          }}
+                        >
+                          <span>Full ATS Tailor &amp; PDF</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </Button>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </SheetContent>
     </Sheet>

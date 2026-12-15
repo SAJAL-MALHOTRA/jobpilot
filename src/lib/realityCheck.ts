@@ -13,6 +13,26 @@ import type {
 } from '../types';
 import { extractSkillsFromText, ROLE_OPTIONS } from './resumeDetector';
 
+export const SCORING_WEIGHTS_LABEL = '64 skill + 18 role + 12 depth + 6 direct';
+
+const INDIA_CANDIDATE_LOCATION_RE =
+  /\b(india|bengaluru|bangalore|pune|mumbai|hyderabad|delhi|gurugram|gurgaon|noida|chennai|kolkata)\b/i;
+
+export function isIndiaCandidate(candidate: CandidateResume | null): boolean {
+  if (candidate?.locations?.some((loc) => INDIA_CANDIDATE_LOCATION_RE.test(loc))) {
+    return true;
+  }
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (tz === 'Asia/Kolkata' || tz === 'Asia/Calcutta') {
+      return true;
+    }
+  } catch {
+    // Intl may be unavailable in restricted environments
+  }
+  return false;
+}
+
 const ROLE_SKILL_HINTS: Record<string, string[]> = {
   'Full-Stack Engineer': ['TypeScript', 'React', 'Next.js', 'Node.js', 'PostgreSQL', 'Python', 'AWS', 'Docker'],
   'Backend Engineer': ['Python', 'Go', 'Rust', 'Java', 'Node.js', 'PostgreSQL', 'Redis', 'Kafka', 'AWS', 'Docker', 'Kubernetes'],
@@ -45,7 +65,16 @@ const ACTIONABLE_PROJECT_IDEAS: Record<string, string> = {
   GCP: 'Deploy a Cloud Run + Cloud SQL service on GCP with CI/CD via GitHub Actions and cite uptime/cold-start metrics.',
 };
 
+/** Non-software / non-engineering discipline titles that should never match software engineering roles. */
+const NON_ENGINEERING_DISCIPLINE_RE =
+  /\b(?:designer|brand|relations|marketing|sales|recruiter|manager|hardware|rf|mechanical|electrical|civil|pcb|manufacturing|structural|chemical|thermal|optical|acoustics?|mechatronics|salesforce|workday|servicenow|gtm|qa|quality\s+assurance)\b/i;
+
+function isNonEngineeringDisciplineTitle(title: string): boolean {
+  return NON_ENGINEERING_DISCIPLINE_RE.test(title);
+}
+
 function jobMatchesRole(job: RealJob, role: string): boolean {
+  if (isNonEngineeringDisciplineTitle(job.title)) return false;
   const combined = `${job.title} ${job.text.slice(0, 600)}`;
   const def = ROLE_OPTIONS.find((r) => r.role === role);
   if (def && def.re.test(combined)) return true;
@@ -54,10 +83,52 @@ function jobMatchesRole(job: RealJob, role: string): boolean {
 }
 
 function jobMatchesRoleTitle(job: RealJob, role: string): boolean {
+  if (isNonEngineeringDisciplineTitle(job.title)) return false;
   const def = ROLE_OPTIONS.find((r) => r.role === role);
   if (def && def.re.test(job.title)) return true;
   if (role === 'Software Engineer') return /engineer|developer|swe|sde|founding/i.test(job.title);
   return false;
+}
+
+const TIER_SORT_RANK: Record<JobMatchResult['tier'], number> = {
+  strong: 3,
+  good: 2,
+  stretch: 1,
+};
+
+/**
+ * Consistent match comparator used across Match Report and Live Feed:
+ * 1) Skill-matched roles always outrank unlisted-stack (0-skill) roles, which outrank 0-overlap listed-stack roles.
+ * 2) Within skill-matched roles, tier (`Strong fit` > `Good fit` > `Stretch`) wins before raw numeric score.
+ */
+export function compareJobMatches(a: JobMatchResult, b: JobMatchResult): number {
+  const rankGroup = (m: JobMatchResult): number => {
+    if (!m.unlistedStack && m.matchedSkills.length > 0) return 3;
+    if (m.unlistedStack) return 2;
+    return 1;
+  };
+  const groupDiff = rankGroup(b) - rankGroup(a);
+  if (groupDiff !== 0) return groupDiff;
+
+  if (rankGroup(a) === 3) {
+    const tierDiff = TIER_SORT_RANK[b.tier] - TIER_SORT_RANK[a.tier];
+    if (tierDiff !== 0) return tierDiff;
+    if (b.score !== a.score) return b.score - a.score;
+    if (b.matchedSkills.length !== a.matchedSkills.length) {
+      return b.matchedSkills.length - a.matchedSkills.length;
+    }
+    return b.job.postedAt.localeCompare(a.job.postedAt);
+  }
+
+  if (rankGroup(a) === 2) {
+    const roleDiff = Number(b.roleMatched) - Number(a.roleMatched);
+    if (roleDiff !== 0) return roleDiff;
+    if (b.score !== a.score) return b.score - a.score;
+    return b.job.postedAt.localeCompare(a.job.postedAt);
+  }
+
+  if (b.score !== a.score) return b.score - a.score;
+  return b.job.postedAt.localeCompare(a.job.postedAt);
 }
 
 export function scoreJobAgainstResume(job: RealJob, candidate: CandidateResume, precomputedSkills?: string[]): JobMatchResult {
@@ -66,21 +137,24 @@ export function scoreJobAgainstResume(job: RealJob, candidate: CandidateResume, 
 
   const matchedSkills = jobSkills.filter((s) => candSet.has(s.toLowerCase()));
   const missingSkills = jobSkills.filter((s) => !candSet.has(s.toLowerCase()));
+  const unlistedStack = jobSkills.length === 0;
 
   const titleMatched = candidate.roles.some((r) => jobMatchesRoleTitle(job, r));
   const roleMatched = titleMatched || candidate.roles.some((r) => jobMatchesRole(job, r));
 
   // Differentiated deterministic score (clamped 8-98):
-  // Skill overlap (up to 64 pts) + role fit (16 title / 11 desc) + stack depth (up to 12 pts) + directness (up to 6 pts)
+  // Skill overlap (up to 64 pts) + role fit (18 title / 12 desc) + stack depth (up to 12 pts) + directness (up to 6 pts) = 100 max
   let score = 0;
-  if (jobSkills.length === 0) {
-    // Generalist / stack-agnostic posting (some founders write "we care about judgment, not stack")
-    score = titleMatched ? 66 : roleMatched ? 58 : 38;
+  if (unlistedStack) {
+    // Stack-agnostic posting: capped below Good fit (48) and displayed as "Unlisted stack · Role fit" (no numeric %)
+    score = titleMatched ? 44 : roleMatched ? 38 : 24;
   } else {
     const coverage = matchedSkills.length / jobSkills.length;
-    const rawSkillPts = Math.round(coverage * 64);
+    const effectiveCoverage =
+      jobSkills.length <= 2 ? matchedSkills.length / (jobSkills.length + 1.5) : coverage;
+    const rawSkillPts = Math.round(effectiveCoverage * 64);
     const depthBonus = Math.min(12, Math.round(matchedSkills.length * 1.8));
-    const rolePts = titleMatched ? 16 : roleMatched ? 11 : 0;
+    const rolePts = titleMatched ? 18 : roleMatched ? 12 : 0;
     const directnessPts =
       (job.contactEmail ? 3 : 0) +
       (job.salary ? 2 : 0) +
@@ -92,10 +166,15 @@ export function scoreJobAgainstResume(job: RealJob, candidate: CandidateResume, 
   if (jobSkills.length >= 3 && matchedSkills.length === 0) {
     score = Math.min(score, 26);
   }
+  const canEarnStrong = !unlistedStack && matchedSkills.length >= 2;
+  if (!canEarnStrong && score >= 70) {
+    score = 69;
+  }
   score = Math.max(8, Math.min(98, score));
 
-  const tier: JobMatchResult['tier'] =
-    score >= 70 && (matchedSkills.length >= 2 || jobSkills.length <= 2)
+  const tier: JobMatchResult['tier'] = unlistedStack
+    ? 'stretch'
+    : score >= 70 && canEarnStrong
       ? 'strong'
       : score >= 48 && matchedSkills.length >= 1
         ? 'good'
@@ -106,7 +185,7 @@ export function scoreJobAgainstResume(job: RealJob, candidate: CandidateResume, 
 
   // Plain-English honest reason line
   const parts: string[] = [];
-  if (jobSkills.length > 0) {
+  if (!unlistedStack) {
     if (missingSkills.length === 0) {
       parts.push(`All ${matchedSkills.length} listed skills matched`);
     } else if (matchedSkills.length === 0) {
@@ -118,7 +197,7 @@ export function scoreJobAgainstResume(job: RealJob, candidate: CandidateResume, 
       );
     }
   } else {
-    parts.push('Stack-agnostic post (no specific tools listed)');
+    parts.push(roleMatched ? 'Unlisted stack · Role fit' : 'Unlisted stack (no specific tools listed)');
   }
 
   if (job.remote) parts.push('Remote');
@@ -130,6 +209,7 @@ export function scoreJobAgainstResume(job: RealJob, candidate: CandidateResume, 
     score,
     tier,
     tierLabel,
+    unlistedStack,
     jobSkills,
     matchedSkills,
     missingSkills,
@@ -148,7 +228,7 @@ export function generateRealityCheck(candidate: CandidateResume, jobs: RealJob[]
         job.skills ?? extractSkillsFromText(`${job.title} ${job.text}`),
       ),
     )
-    .sort((a, b) => b.score - a.score || b.matchedSkills.length - a.matchedSkills.length);
+    .sort(compareJobMatches);
 
   const strongFitCount = matches.filter((m) => m.tier === 'strong').length;
   const goodFitCount = matches.filter((m) => m.tier === 'good').length;
@@ -169,9 +249,19 @@ export function generateRealityCheck(candidate: CandidateResume, jobs: RealJob[]
       missingFreq.set(sk, (missingFreq.get(sk) ?? 0) + 1);
       // Would adding this single skill promote a stretch/good match upward?
       if (m.tier !== 'strong' && m.jobSkills.length > 0) {
-        const nextCoverage = (m.matchedSkills.length + 1) / m.jobSkills.length;
-        const projected = Math.round(nextCoverage * 72) + Math.min(8, (m.matchedSkills.length + 1) * 2) + (m.roleMatched ? 18 : 0);
-        if ((m.tier === 'stretch' && projected >= 48) || (m.tier === 'good' && projected >= 70)) {
+        const nextMatched = m.matchedSkills.length + 1;
+        const nextCoverage =
+          m.jobSkills.length <= 2
+            ? nextMatched / (m.jobSkills.length + 1.5)
+            : nextMatched / m.jobSkills.length;
+        const projected =
+          Math.round(nextCoverage * 64) +
+          Math.min(12, Math.round(nextMatched * 1.8)) +
+          (m.roleMatched ? 18 : 0);
+        if (
+          (m.tier === 'stretch' && projected >= 48) ||
+          (m.tier === 'good' && projected >= 70 && nextMatched >= 2)
+        ) {
           unlocksMap.set(sk, (unlocksMap.get(sk) ?? 0) + 1);
         }
       }

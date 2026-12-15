@@ -40,6 +40,7 @@ export const Marquee: React.FC<MarqueeProps> = ({
       <div
         key={i}
         aria-hidden={i > 0}
+        inert={i > 0}
         className={cn(
           'flex shrink-0 items-center [gap:var(--gap)]',
           reverse ? 'jp-marquee-track-reverse' : 'jp-marquee-track-forward',

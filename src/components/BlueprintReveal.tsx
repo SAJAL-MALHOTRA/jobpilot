@@ -101,6 +101,7 @@ export const BlueprintReveal: React.FC<BlueprintRevealProps> = ({
     <div
       ref={hostRef}
       onPointerDown={handleInterrupt}
+      onFocusCapture={handleInterrupt}
       className={`relative ${className}`}
     >
       {/* Real interactive child — always mounted at full geometry for CLS = 0 */}

@@ -18,6 +18,10 @@ export interface SignalGaugeProps {
   axes: SignalAxis[];
 }
 
+function formatAxisReadout(readout: string): string {
+  return readout.replace(/^(\d+)S\s*·\s*(\d+)G$/, '$1 strong · $2 good');
+}
+
 export const SignalGauge: React.FC<SignalGaugeProps> = ({
   score,
   label,
@@ -92,13 +96,13 @@ export const SignalGauge: React.FC<SignalGaugeProps> = ({
         style={{ borderColor: 'var(--border-subtle)' }}
       >
         {axes.map((ax, idx) => (
-          <div key={ax.label} className="space-y-1.5">
-            <div className="flex items-baseline justify-between gap-1 text-[11px]">
-              <span className="truncate" style={{ color: 'var(--text-muted)' }}>
+          <div key={ax.label} className="space-y-1.5 min-w-0">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 text-[11px]">
+              <span style={{ color: 'var(--text-muted)' }}>
                 {ax.label}
               </span>
-              <span className="font-mono-data font-semibold shrink-0" style={{ color: 'var(--text-primary)' }}>
-                {ax.readout}
+              <span className="font-mono-data font-semibold" style={{ color: 'var(--text-primary)' }}>
+                {formatAxisReadout(ax.readout)}
               </span>
             </div>
             <div className="w-full h-1.5 rounded-xs overflow-hidden" style={{ backgroundColor: 'var(--bg-recessed)' }}>

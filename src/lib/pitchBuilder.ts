@@ -42,6 +42,24 @@ function detectPosterName(postText: string): string | null {
   return ignore.has(word) ? null : word;
 }
 
+const COMPANY_FIRST_PERSON_RE =
+  /\b(we|we['’]re|we['’]ve|our|us)\s+(are|build|building|help|helping|have|offer|make|create|power|powering|work|working|looking|hiring|seek|seeking|believe|develop|provide|serve|enable|empower|transform|ship|run|use)\b|\bour\s+(mission|team|platform|product|customers|users|vision|company|engineering|goal|clients)\b|^\s*[—–-]\s*we\b/i;
+
+const SECOND_PERSON_JD_RE = /\byou(?:'ll|’ll|\s+(?:will|are|should|have|can))\b/i;
+
+const BANNED_SNIPPET_RE =
+  /\b(equal opportunity|benefits|401k|visa|salary range|apply here|privacy policy|sitting in the ats queue|compensation|dental|medical)\b/i;
+
+function sanitizeScrapedSnippet(snippet: string): string | null {
+  if (/^\s*[—–-]\s*we\b/i.test(snippet)) return null;
+  const cleaned = snippet.replace(/^[^a-zA-Z]+/, '').trim();
+  if (!cleaned) return null;
+  if (COMPANY_FIRST_PERSON_RE.test(cleaned)) return null;
+  if (SECOND_PERSON_JD_RE.test(cleaned)) return null;
+  if (BANNED_SNIPPET_RE.test(cleaned)) return null;
+  return cleaned;
+}
+
 function detectRoleContext(postText: string): string | null {
   const cleaned = postText
     .replace(/\s+/g, ' ')
@@ -51,16 +69,131 @@ function detectRoleContext(postText: string): string | null {
   const sentences = cleaned
     .split(/(?<=[.!?])\s+/)
     .map((s) => s.trim())
-    .filter((s) => s.length >= 28 && s.length <= 140);
+    .filter((s) => s.length >= 24 && s.length <= 92);
 
-  const match = sentences.find(
-    (s) =>
-      /\b(we build|we['’]re building|building|platform for|infrastructure for|you will|own the|scale|powering|mission is to)\b/i.test(
+  for (const s of sentences) {
+    if (
+      !/\b(platform for|infrastructure for|powering|builds|developer|database|analytics|payments|security|workflow|engine)\b/i.test(
         s,
-      ) && !/\b(equal opportunity|benefits|401k|visa|salary range|apply here|privacy policy)\b/i.test(s),
-  );
-  if (!match) return null;
-  return match.replace(/^[^a-zA-Z]+/, '').trim();
+      )
+    ) {
+      continue;
+    }
+    const safe = sanitizeScrapedSnippet(s);
+    if (safe) return safe;
+  }
+  return null;
+}
+
+function cleanRoleTitle(title: string): string {
+  const normalized = title.replace(/\s+/g, ' ').trim();
+  if (normalized.length <= 52) return normalized;
+  return `${normalized.slice(0, 49).replace(/\s+\S*$/, '')}…`;
+}
+
+const GENERIC_CANDIDATE_NAME_RE = /^(candidate|engineer|anonymous|user)$/i;
+
+/**
+ * Resolves the candidate's real display name for pitch subjects and sign-offs,
+ * preferring an explicit persisted override, then parsed CV name (excluding placeholders).
+ */
+export function resolveEffectiveSenderName(
+  candidate: CandidateResume | null,
+  senderNameOverride?: string,
+): string {
+  const override = senderNameOverride?.trim() ?? '';
+  if (override && !GENERIC_CANDIDATE_NAME_RE.test(override)) {
+    return override;
+  }
+  const saved = candidate?.senderName?.trim() ?? '';
+  if (saved && !GENERIC_CANDIDATE_NAME_RE.test(saved)) {
+    return saved;
+  }
+  const parsed = candidate?.name?.trim() ?? '';
+  if (parsed && !GENERIC_CANDIDATE_NAME_RE.test(parsed)) {
+    return parsed;
+  }
+  return '';
+}
+
+function buildPitchSubject(
+  cleanTitle: string,
+  matchedSkills: string[],
+  candidate: CandidateResume | null,
+  senderNameOverride?: string,
+): string {
+  const rawName = resolveEffectiveSenderName(candidate, senderNameOverride);
+  const topSkills = matchedSkills.slice(0, 2).join(' / ');
+  const topRole = candidate?.roles?.[0]?.trim() || null;
+
+  if (rawName) {
+    return topSkills ? `${cleanTitle} — ${rawName} (${topSkills})` : `${cleanTitle} — ${rawName}`;
+  }
+  if (topSkills) {
+    return `${cleanTitle} — ${topSkills} engineer`;
+  }
+  if (topRole) {
+    return `${cleanTitle} — ${topRole}`;
+  }
+  return `${cleanTitle} — direct application`;
+}
+
+const TRAILING_DANGLING_WORD_RE =
+  /\b(?:in|by|for|with|and|or|of|to|on|at|a|an|the|from|into|using|via|across|through|that|which|where|while|as)\s*$/i;
+
+/**
+ * Truncates a resume proof bullet at a clean clause or word boundary so generated pitches
+ * never end mid-preposition ("...adding Redis caching in…") or with a ragged ellipsis.
+ */
+export function truncateCleanClause(raw: string, maxLen: number): string {
+  const normalized = raw.replace(/\s+/g, ' ').trim();
+  if (!normalized) return '';
+
+  const finishSentence = (text: string): string => {
+    const cleaned = text.replace(/[\s,;:\-–—…]+$/, '').trim();
+    if (!cleaned) return '';
+    return /[.!?]$/.test(cleaned) ? cleaned : `${cleaned}.`;
+  };
+
+  if (normalized.length <= maxLen) {
+    return finishSentence(normalized);
+  }
+
+  const limit = Math.max(20, maxLen - 1);
+  let slice = normalized.slice(0, limit);
+
+  if (normalized[limit] && !/\s/.test(normalized[limit])) {
+    const lastSpace = slice.lastIndexOf(' ');
+    if (lastSpace > 0) {
+      slice = slice.slice(0, lastSpace);
+    }
+  }
+  slice = slice.trimEnd();
+
+  const minClauseLen = Math.floor(maxLen * 0.65);
+  let bestBoundary = -1;
+  for (const sep of ['; ', ' — ', ' – ', ', ']) {
+    const idx = slice.lastIndexOf(sep);
+    if (idx >= minClauseLen && idx > bestBoundary) {
+      bestBoundary = idx;
+    }
+  }
+  if (bestBoundary >= minClauseLen) {
+    slice = slice.slice(0, bestBoundary);
+  }
+
+  let prev = '';
+  while (slice !== prev) {
+    prev = slice;
+    slice = slice
+      .replace(/\s*\([^)]*$/, '')
+      .replace(/[\s,;:\-–—…]+$/, '')
+      .replace(TRAILING_DANGLING_WORD_RE, '')
+      .replace(/[\s,;:\-–—…]+$/, '')
+      .trim();
+  }
+
+  return finishSentence(slice);
 }
 
 function pickBestProofBullet(match: JobMatchResult, candidate: CandidateResume | null): string | null {
@@ -70,14 +203,14 @@ function pickBestProofBullet(match: JobMatchResult, candidate: CandidateResume |
     const best = tailored.rankedBullets[0];
     if (best && best.text.length >= 24) {
       const cleaned = best.text.replace(/^[•\-–]\s*/, '').trim();
-      return cleaned.length > 165 ? `${cleaned.slice(0, 162).replace(/\s+\S*$/, '')}…` : cleaned;
+      return truncateCleanClause(cleaned, 165);
     }
   } catch {
     // fallback to metricSnippets below
   }
   const fallback = candidate.metricSnippets[0]?.replace(/^[•\-–]\s*/, '').trim();
   if (!fallback) return null;
-  return fallback.length > 165 ? `${fallback.slice(0, 162).replace(/\s+\S*$/, '')}…` : fallback;
+  return truncateCleanClause(fallback, 165);
 }
 
 export function countWords(text: string): number {
@@ -94,29 +227,29 @@ export interface PitchDraft {
   wordCount: number;
 }
 
-export function buildHonestPitch(match: JobMatchResult, candidate: CandidateResume | null): PitchDraft {
+function cleanCompanyName(company: string): string {
+  const cleaned = company
+    .replace(/^apply\s+here:\s*/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return cleaned || company;
+}
+
+export function buildHonestPitch(
+  match: JobMatchResult,
+  candidate: CandidateResume | null,
+  senderNameOverride?: string,
+): PitchDraft {
   const { job, matchedSkills, missingSkills } = match;
+  const companyName = cleanCompanyName(job.company);
   const isHn = job.sourceType !== 'ats';
   const posterName = isHn ? detectPosterName(job.text) : null;
-  const greeting = posterName ? `Hi ${posterName},` : `Hi ${job.company} team,`;
+  const greeting = posterName ? `Hi ${posterName},` : `Hi ${companyName} team,`;
 
-  const roleShort = job.title.length > 52 ? `${job.title.slice(0, 49)}…` : job.title;
-  const candName = candidate?.name && candidate.name !== 'Candidate' ? candidate.name : 'Engineer';
-  const subjectSkills = matchedSkills.slice(0, 2).join(' / ');
-  const subject = isHn
-    ? `${roleShort} — ${candName} (HN)`
-    : subjectSkills
-      ? `${roleShort} — ${candName} (${subjectSkills})`
-      : `${roleShort} — ${candName}`;
+  const roleShort = cleanRoleTitle(job.title);
+  const subject = buildPitchSubject(roleShort, matchedSkills, candidate, senderNameOverride);
 
   const roleContext = detectRoleContext(job.text);
-  const opener = isHn
-    ? roleContext
-      ? `Saw your HN post for ${job.company} (${roleShort}) — ${roleContext.charAt(0).toLowerCase()}${roleContext.slice(1)}`
-      : `Saw your HN post for ${roleShort} at ${job.company}.`
-    : roleContext
-      ? `Reaching out regarding ${roleShort} at ${job.company} — ${roleContext.charAt(0).toLowerCase()}${roleContext.slice(1)}`
-      : `Reaching out regarding the ${roleShort} role at ${job.company}${job.location ? ` (${job.location})` : ''}.`;
 
   const stackLine =
     matchedSkills.length > 0
@@ -124,19 +257,31 @@ export function buildHonestPitch(match: JobMatchResult, candidate: CandidateResu
       : `I'm a ${candidate?.roles[0] ?? 'software engineer'} focused on production systems.`;
 
   const bestBullet = pickBestProofBullet(match, candidate);
-  const proofLine = bestBullet
-    ? `Relevant work: ${bestBullet.endsWith('.') ? bestBullet : `${bestBullet}.`}`
-    : `Happy to send a short repo or production write-up relevant to ${matchedSkills[0] ?? 'this role'}.`;
-
-  const gapLine =
-    missingSkills.length > 0 && matchedSkills.length > 0
-      ? `\nUpfront: ${missingSkills[0]} is newer for me in production, though my core stack maps directly.`
-      : '';
-
   const linkLine = candidate?.githubUrl ? `\nCode: ${candidate.githubUrl}` : '';
-  const signoff = candidate?.name && candidate.name !== 'Candidate' ? candidate.name : '[Your name]';
+  const effectiveName = resolveEffectiveSenderName(candidate, senderNameOverride);
+  const signoff = effectiveName || '[Your name]';
 
-  const body = `${greeting}
+  const composeBody = (opts: { includeContext: boolean; includeGap: boolean; bulletMaxChars: number }) => {
+    const opener = isHn
+      ? opts.includeContext && roleContext
+        ? `Saw your HN post for ${roleShort} at ${companyName}. ${roleContext}`
+        : `Saw your HN post for ${roleShort} at ${companyName}.`
+      : opts.includeContext && roleContext
+        ? `Reaching out regarding ${roleShort} at ${companyName}. ${roleContext}`
+        : `Reaching out regarding the ${roleShort} role at ${companyName}${job.location ? ` (${job.location})` : ''}.`;
+
+    const trimmedBullet = bestBullet ? truncateCleanClause(bestBullet, opts.bulletMaxChars) : null;
+
+    const proofLine = trimmedBullet
+      ? `Relevant work: ${trimmedBullet}`
+      : `Happy to send a short repo or write-up relevant to ${matchedSkills[0] ?? 'this role'}.`;
+
+    const gapLine =
+      opts.includeGap && missingSkills.length > 0 && matchedSkills.length > 0
+        ? `\nUpfront: ${missingSkills[0]} is newer for me in production, though my core stack maps directly.`
+        : '';
+
+    return `${greeting}
 
 ${opener}
 
@@ -146,6 +291,18 @@ Open to a 15-minute chat this week if you're still reviewing candidates?
 
 Best,
 ${signoff}`;
+  };
+
+  let body = composeBody({ includeContext: true, includeGap: true, bulletMaxChars: 140 });
+  if (countWords(body) > 95) {
+    body = composeBody({ includeContext: false, includeGap: true, bulletMaxChars: 140 });
+  }
+  if (countWords(body) > 95) {
+    body = composeBody({ includeContext: false, includeGap: false, bulletMaxChars: 120 });
+  }
+  if (countWords(body) > 95) {
+    body = composeBody({ includeContext: false, includeGap: false, bulletMaxChars: 80 });
+  }
 
   const mailtoHref = job.contactEmail
     ? `mailto:${encodeURIComponent(job.contactEmail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
@@ -168,22 +325,25 @@ function indefiniteArticle(phrase: string): 'a' | 'an' {
 export function buildOutreachSequence(
   match: JobMatchResult,
   candidate: CandidateResume | null,
+  senderNameOverride?: string,
 ): OutreachTouch[] {
-  const opening = buildHonestPitch(match, candidate);
+  const opening = buildHonestPitch(match, candidate, senderNameOverride);
   const { job, matchedSkills, missingSkills } = match;
+  const companyName = cleanCompanyName(job.company);
   const isHn = job.sourceType !== 'ats';
   const posterName = isHn ? detectPosterName(job.text) : null;
-  const greeting = posterName ? `Hi ${posterName},` : `Hi ${job.company} team,`;
-  const roleShort = job.title.length > 52 ? `${job.title.slice(0, 49)}…` : job.title;
-  const signoff = candidate?.name && candidate.name !== 'Candidate' ? candidate.name : '[Your name]';
+  const greeting = posterName ? `Hi ${posterName},` : `Hi ${companyName} team,`;
+  const roleShort = cleanRoleTitle(job.title);
+  const effectiveName = resolveEffectiveSenderName(candidate, senderNameOverride);
+  const signoff = effectiveName || '[Your name]';
 
   // Day 4: 3-sentence concrete technical follow-up (zero "just bumping" clichés)
   const day4Sentence1 =
     matchedSkills.length >= 2
-      ? `Spent time looking closer at how ${job.company} uses ${matchedSkills[0]} and ${matchedSkills[1]} for ${roleShort}.`
+      ? `Spent time looking closer at how ${companyName} uses ${matchedSkills[0]} and ${matchedSkills[1]} for ${roleShort}.`
       : matchedSkills.length === 1
-        ? `Spent time thinking through the ${matchedSkills[0]} scope behind ${roleShort} at ${job.company}.`
-        : `Spent time reviewing ${job.company}'s product surface for the ${roleShort} role.`;
+        ? `Spent time thinking through the ${matchedSkills[0]} scope behind ${roleShort} at ${companyName}.`
+        : `Spent time reviewing ${companyName}'s product surface for the ${roleShort} role.`;
 
   const bestBullet = pickBestProofBullet(match, candidate)?.replace(/\.$/, '');
   const day4Sentence2 =
@@ -212,7 +372,7 @@ ${signoff}`;
 
   const day9Body = `${greeting}
 
-Closing the loop so I don't crowd your inbox — assuming timing for ${roleShort} isn't aligned right now. Wishing the ${job.company} team a strong quarter, and if ${article} ${focusTrack} need opens up later, feel free to reply anytime.
+Closing the loop so I don't crowd your inbox — assuming timing for ${roleShort} isn't aligned right now. Wishing the ${companyName} team a strong quarter, and if ${article} ${focusTrack} need opens up later, feel free to reply anytime.
 
 Best,
 ${signoff}`;
@@ -237,4 +397,62 @@ ${signoff}`;
       body: day9Body,
     },
   ];
+}
+
+/**
+ * Generates a concise, role-specific follow-up draft for manually logged Tracker applications
+ * (campus, referral, portal, or cold pitch) that are not linked to a jobs.json feed record.
+ */
+export function buildManualFollowUpDraft(
+  record: { company: string; role: string; followUpCount?: number },
+  candidate: CandidateResume | null,
+  senderNameOverride?: string,
+): { subject: string; body: string } {
+  const companyName = cleanCompanyName(record.company || 'your team');
+  const roleShort = cleanRoleTitle(record.role || 'the open role');
+  const effectiveName = resolveEffectiveSenderName(candidate, senderNameOverride);
+  const signoff = effectiveName || '[Your name]';
+  const topSkills = candidate?.skills.slice(0, 3) ?? [];
+  const isCloseLoop = (record.followUpCount ?? 0) >= 1;
+
+  const subject = effectiveName
+    ? `Following up: ${roleShort} — ${effectiveName}`
+    : `Following up: ${roleShort} at ${companyName}`;
+
+  if (isCloseLoop) {
+    const focusTrack = topSkills[0]
+      ? `${topSkills[0]} engineering`
+      : (candidate?.roles[0]?.toLowerCase() ?? 'engineering');
+    const article = indefiniteArticle(focusTrack);
+    return {
+      subject,
+      body: `Hi ${companyName} team,
+
+Closing the loop on my ${roleShort} application so I don't crowd your inbox. Wishing the team a strong quarter, and if ${article} ${focusTrack} need opens up later, feel free to reply anytime.
+
+Best,
+${signoff}`,
+    };
+  }
+
+  const stackPhrase =
+    topSkills.length >= 2
+      ? `My recent work in ${topSkills.slice(0, 2).join(' and ')} maps closely to the role.`
+      : topSkills.length === 1
+        ? `My recent work in ${topSkills[0]} maps closely to the role.`
+        : `Happy to share a short code sample or 5-bullet note on how I'd ramp in week one.`;
+
+  const linkSentence = candidate?.githubUrl
+    ? ` Live code is up at ${candidate.githubUrl}.`
+    : '';
+
+  return {
+    subject,
+    body: `Hi ${companyName} team,
+
+Following up on my application for ${roleShort}. ${stackPhrase}${linkSentence} Let me know if a 15-minute chat this week works — otherwise no worries if you've already moved ahead.
+
+Best,
+${signoff}`,
+  };
 }

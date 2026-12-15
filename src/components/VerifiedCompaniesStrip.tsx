@@ -227,7 +227,7 @@ export const VerifiedCompaniesStrip: React.FC<VerifiedCompaniesStripProps> = ({
               {company}
             </span>
             <span
-              className="font-mono-data text-[10px] px-1.5 py-0.5 rounded-xs"
+              className="font-mono-data text-[11px] px-1.5 py-0.5 rounded-xs"
               style={{
                 backgroundColor: 'var(--bg-recessed)',
                 color: 'var(--text-muted)',

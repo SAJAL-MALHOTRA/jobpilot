@@ -121,18 +121,19 @@ def main() -> int:
             pg2.keyboard.type("Vercel")
             pg2.keyboard.press("Escape")
 
-            pg2.locator("header button", has_text="Saved").click()
-            pg2.wait_for_selector("text=Outreach & Reply Pipeline", timeout=4000)
-            assert pg2.evaluate("window.location.hash") == "#/saved"
-            pg2.locator("button", has_text="Log portal app").click()
-            pg2.locator("input[placeholder*='Razorpay']").fill("Razorpay")
-            pg2.locator("button[type='submit']", has_text="Save").click()
-            pg2.wait_for_selector("text=0 replied of 1 applied", timeout=3000)
+            pg2.locator("header button", has_text="Tracker").first.click()
+            pg2.wait_for_selector("text=Application Tracker", timeout=4000)
+            assert pg2.evaluate("window.location.hash") == "#/tracker"
+            pg2.locator("button", has_text="Add application").first.click()
+            pg2.locator("#tracker-company").fill("Razorpay")
+            pg2.locator("#tracker-role").fill("Backend Engineer")
+            pg2.locator("button[type='submit']", has_text="Save application").click()
+            pg2.wait_for_selector("text=Razorpay", timeout=3000)
             pg2.go_back()
             pg2.wait_for_timeout(250)
             assert pg2.evaluate("window.location.hash") == "#/jobs"
             ctx2.close()
-            print("[PASS] 4. Hash routing, '/' search, and Reply-Rate Pipeline portal logging")
+            print("[PASS] 4. Hash routing, '/' search, and unified Application Tracker logging")
 
             # 5. Dark mode zero-overflow across all 6 studio views
             ctx3 = browser.new_context(viewport={"width": 1440, "height": 900}, color_scheme="dark")

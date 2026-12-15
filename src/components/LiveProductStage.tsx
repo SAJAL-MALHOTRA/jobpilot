@@ -1,9 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { toast } from 'sonner';
 import { ArrowRight, Check, Copy, FileText, GitCompare, Mail, Sparkles } from 'lucide-react';
 import type { CandidateResume, RealJob } from '../types';
 import { buildCandidateResume } from '../lib/resumeDetector';
 import { SAMPLE_RESUMES, scoreJobAgainstResume } from '../lib/realityCheck';
+import { isCleanRoleTitle } from '../lib/feedHygiene';
 import { TactileButton } from './ui';
 
 interface LiveProductStageProps {
@@ -14,6 +16,50 @@ interface LiveProductStageProps {
 }
 
 type ArtifactTab = 'fit' | 'diff' | 'pitch';
+
+const EXCLUDED_SHOWCASE_LEVEL_RE =
+  /\b(intern|internship|co-op|student|trainee|staff|principal|director|manager|vp)\b/i;
+
+const SPECIALIST_TITLE_TOKENS: { re: RegExp; skillKeys: string[] }[] = [
+  { re: /\brust\b/i, skillKeys: ['rust'] },
+  { re: /\b(?:go|golang)\b/i, skillKeys: ['go'] },
+  { re: /\b(?:ios|swift)\b/i, skillKeys: ['swift'] },
+  { re: /\b(?:android|kotlin)\b/i, skillKeys: ['kotlin'] },
+  { re: /\bc\+\+/i, skillKeys: ['c++'] },
+  { re: /\b(?:embedded|systems)\b/i, skillKeys: ['distributed systems', 'c++', 'rust'] },
+  { re: /\b(?:ml|ai)\b/i, skillKeys: ['llm / ai', 'machine learning', 'pytorch', 'tensorflow'] },
+  { re: /\b(?:devops|sre)\b/i, skillKeys: ['kubernetes', 'terraform', 'docker'] },
+  { re: /\bsecurity\b/i, skillKeys: ['security'] },
+  { re: /\bsalesforce\b/i, skillKeys: ['salesforce'] },
+  { re: /\b(?:qa|testing|test)\b/i, skillKeys: ['playwright'] },
+];
+
+function hasTitleSkillMismatch(
+  title: string,
+  candidateSkillsLower: Set<string>,
+  missingSkills: string[],
+): boolean {
+  const titleLower = title.toLowerCase();
+  for (const sk of missingSkills) {
+    const tokens = sk
+      .toLowerCase()
+      .split(/\s*\/\s*/)
+      .filter((t) => t.length >= 2);
+    for (const tok of tokens) {
+      const escaped = tok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const boundaryEnd = /\w$/.test(tok) ? '\\b' : '(?!\\w)';
+      if (new RegExp(`\\b${escaped}${boundaryEnd}`, 'i').test(titleLower)) {
+        return true;
+      }
+    }
+  }
+  for (const { re, skillKeys } of SPECIALIST_TITLE_TOKENS) {
+    if (re.test(title) && !skillKeys.some((k) => candidateSkillsLower.has(k))) {
+      return true;
+    }
+  }
+  return false;
+}
 
 const FEATURED_COMPANIES = [
   'Vercel',
@@ -57,53 +103,83 @@ export const LiveProductStage: React.FC<LiveProductStageProps> = ({
   const prefersReducedMotion = useReducedMotion();
   const [activeTab, setActiveTab] = useState<ArtifactTab>('pitch');
   const [copiedPitch, setCopiedPitch] = useState(false);
+  const tabRefs = useRef<Partial<Record<ArtifactTab, HTMLButtonElement | null>>>({});
 
   const sampleCandidate = useMemo(() => {
     const preset = SAMPLE_RESUMES[0];
     return buildCandidateResume(preset.text, preset.label);
   }, []);
 
-  // Pick one real startup role from public/jobs.json that ACTUALLY has a verified contactEmail (never fabricate an email!)
+  // Pick one real startup role from public/jobs.json that genuinely matches the sample Full-Stack CV
   const featuredMatch = useMemo(() => {
     if (jobs.length === 0) return null;
 
     const preferredSet = new Set(FEATURED_COMPANIES.map((c) => c.toLowerCase()));
-    let bestWithRealEmail = null as ReturnType<typeof scoreJobAgainstResume> | null;
-    let bestPreferred = null as ReturnType<typeof scoreJobAgainstResume> | null;
-    let bestFallback = null as ReturnType<typeof scoreJobAgainstResume> | null;
+    const candidateSkillsLower = new Set(sampleCandidate.skills.map((s) => s.toLowerCase()));
+    const primaryRoleTitleRe = /\b(?:full[\s-]?stack|front[\s-]?end|product\s+engineer)\b/i;
+    const isCleanCompany = (c: string) => c.length > 0 && c.length <= 28 && !/[*:]|\bis hiring\b/i.test(c);
+
+    let bestMatch = null as ReturnType<typeof scoreJobAgainstResume> | null;
+    let bestRank = -1;
+
+    const rankCandidate = (scored: ReturnType<typeof scoreJobAgainstResume>): number => {
+      const { job, tier, score, matchedSkills, missingSkills } = scored;
+      const hasRichGap = missingSkills.length >= 1 && missingSkills.length <= 3;
+      const singleRoleClean = !job.title.includes(',');
+      return (
+        (tier === 'strong' ? 1000 : tier === 'good' ? 300 : 0) +
+        (job.contactEmail ? 400 : 0) +
+        (matchedSkills.length >= 2 ? 200 : 0) +
+        (primaryRoleTitleRe.test(job.title) ? 20 : 0) +
+        (singleRoleClean ? 15 : 0) +
+        (preferredSet.has(job.company.toLowerCase()) ? 12 : 0) +
+        (hasRichGap ? 6 : 0) +
+        score
+      );
+    };
 
     for (const job of jobs) {
+      if (!job.indiaFriendly) continue;
       if (!job.skills || job.skills.length < 3) continue;
+      if (!isCleanCompany(job.company)) continue;
+      if (!isCleanRoleTitle(job.title)) continue;
+      if (EXCLUDED_SHOWCASE_LEVEL_RE.test(job.title)) continue;
+
       const scored = scoreJobAgainstResume(job, sampleCandidate, job.skills);
-      const hasRichOverlap =
-        scored.matchedSkills.length >= 2 && scored.missingSkills.length >= 1 && scored.missingSkills.length <= 3;
+      if (!scored.roleMatched) continue;
+      if (scored.matchedSkills.length < 2) continue;
+      if (hasTitleSkillMismatch(job.title, candidateSkillsLower, scored.missingSkills)) continue;
 
-      if (job.contactEmail && scored.matchedSkills.length >= 2) {
-        const scoreBoost = hasRichOverlap ? 10 : 0;
-        const curBest = bestWithRealEmail
-          ? bestWithRealEmail.matchedSkills.length + (bestWithRealEmail.missingSkills.length >= 1 ? 10 : 0)
-          : -1;
-        if (scored.matchedSkills.length + scoreBoost > curBest) {
-          bestWithRealEmail = scored;
-        }
-      }
-
-      if (!hasRichOverlap) continue;
-      if (preferredSet.has(job.company.toLowerCase())) {
-        if (!bestPreferred || scored.matchedSkills.length > bestPreferred.matchedSkills.length) {
-          bestPreferred = scored;
-        }
-      } else if (!bestFallback || scored.matchedSkills.length > bestFallback.matchedSkills.length) {
-        bestFallback = scored;
+      const rank = rankCandidate(scored);
+      if (rank > bestRank) {
+        bestRank = rank;
+        bestMatch = scored;
       }
     }
 
-    if (bestWithRealEmail) return bestWithRealEmail;
-    if (bestPreferred) return bestPreferred;
-    if (bestFallback) return bestFallback;
+    if (bestMatch) return bestMatch;
 
-    const firstWithSkills = jobs.find((j) => (j.skills?.length ?? 0) >= 2) ?? jobs[0];
-    return firstWithSkills ? scoreJobAgainstResume(firstWithSkills, sampleCandidate, firstWithSkills.skills) : null;
+    // Fallback: relax skill count to >= 2 while still preferring indiaFriendly + enforcing roleMatched & no title mismatch
+    for (const job of jobs) {
+      if (!isCleanCompany(job.company) || !isCleanRoleTitle(job.title)) continue;
+      if (EXCLUDED_SHOWCASE_LEVEL_RE.test(job.title)) continue;
+      const scored = scoreJobAgainstResume(job, sampleCandidate, job.skills);
+      if (!scored.roleMatched) continue;
+      if (hasTitleSkillMismatch(job.title, candidateSkillsLower, scored.missingSkills)) continue;
+      const rank = rankCandidate(scored) + (job.indiaFriendly ? 500 : 0);
+      if (rank > bestRank) {
+        bestRank = rank;
+        bestMatch = scored;
+      }
+    }
+
+    if (bestMatch) return bestMatch;
+
+    const firstClean =
+      jobs.find((j) => j.indiaFriendly && isCleanRoleTitle(j.title) && (j.skills?.length ?? 0) >= 2) ??
+      jobs.find((j) => isCleanRoleTitle(j.title) && (j.skills?.length ?? 0) >= 2) ??
+      jobs[0];
+    return firstClean ? scoreJobAgainstResume(firstClean, sampleCandidate, firstClean.skills) : null;
   }, [jobs, sampleCandidate]);
 
   if (!featuredMatch) return null;
@@ -129,7 +205,7 @@ export const LiveProductStage: React.FC<LiveProductStageProps> = ({
       setCopiedPitch(true);
       window.setTimeout(() => setCopiedPitch(false), 2000);
     } catch {
-      // clipboard blocked in non-secure context
+      toast.error('Clipboard unavailable in this browser');
     }
   };
 
@@ -198,16 +274,35 @@ export const LiveProductStage: React.FC<LiveProductStageProps> = ({
               borderColor: 'var(--border-subtle)',
             }}
           >
-            {tabs.map((tab) => {
+            {tabs.map((tab, idx) => {
               const Icon = tab.icon;
               const isSelected = activeTab === tab.id;
               return (
                 <button
                   key={tab.id}
+                  ref={(el) => {
+                    tabRefs.current[tab.id] = el;
+                  }}
+                  id={`artifact-tab-${tab.id}`}
                   type="button"
                   role="tab"
                   aria-selected={isSelected}
+                  aria-controls="artifact-tabpanel"
+                  tabIndex={isSelected ? 0 : -1}
                   onClick={() => setActiveTab(tab.id)}
+                  onKeyDown={(e) => {
+                    let nextIdx: number | null = null;
+                    if (e.key === 'ArrowRight') nextIdx = (idx + 1) % tabs.length;
+                    else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + tabs.length) % tabs.length;
+                    else if (e.key === 'Home') nextIdx = 0;
+                    else if (e.key === 'End') nextIdx = tabs.length - 1;
+                    if (nextIdx !== null) {
+                      e.preventDefault();
+                      const nextId = tabs[nextIdx].id;
+                      setActiveTab(nextId);
+                      tabRefs.current[nextId]?.focus();
+                    }
+                  }}
                   className="relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors"
                   style={{
                     color: isSelected ? 'var(--text-primary)' : 'var(--text-secondary)',
@@ -237,9 +332,9 @@ export const LiveProductStage: React.FC<LiveProductStageProps> = ({
         </div>
 
         {/* Asymmetric 12-col hairline-divided artifact workspace */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-[var(--border-subtle)]">
-          {/* LEFT 5 COLS: Pinned Resume Source Excerpt */}
-          <div className="lg:col-span-5 p-5 sm:p-7 flex flex-col justify-between gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-12">
+          {/* LEFT 5 COLS on desktop, SECOND on mobile so tab switches update visible output right below tabs */}
+          <div className="order-2 lg:order-1 lg:col-span-5 p-5 sm:p-7 flex flex-col justify-between gap-6 border-t lg:border-t-0 lg:border-r border-[var(--border-subtle)]">
             <div className="space-y-5">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-2 text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
@@ -350,8 +445,13 @@ export const LiveProductStage: React.FC<LiveProductStageProps> = ({
             </div>
           </div>
 
-          {/* RIGHT 7 COLS: Active Output Artifact */}
-          <div className="lg:col-span-7 p-5 sm:p-7 flex flex-col justify-between">
+          {/* RIGHT 7 COLS on desktop, FIRST on mobile right below the tablist */}
+          <div
+            id="artifact-tabpanel"
+            role="tabpanel"
+            aria-labelledby={`artifact-tab-${activeTab}`}
+            className="order-1 lg:order-2 lg:col-span-7 p-5 sm:p-7 flex flex-col justify-between"
+          >
             <AnimatePresence mode="wait">
               {activeTab === 'fit' && (
                 <motion.div
@@ -368,7 +468,8 @@ export const LiveProductStage: React.FC<LiveProductStageProps> = ({
                         Exact skill overlap for {job.company}
                       </h3>
                       <p className="text-xs sm:text-sm" style={{ color: 'var(--text-secondary)' }}>
-                        {job.location || 'Remote'} · Pulled directly from {job.company}&apos;s public ATS posting.
+                        {job.location || 'Remote'} · Pulled directly from {job.company}&apos;s{' '}
+                        {job.sourceType === 'hn' ? 'HN hiring post' : 'public ATS posting'}.
                       </p>
                     </div>
 

@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { BorderBeam as LibrariesBorderBeam } from 'border-beam';
 import type { CandidateResume, FeedStats, JobMatchResult, RealJob, RealityCheckReport } from '../types';
 import { extractTextFromFile } from '../lib/pdfParser';
+import { SCORING_WEIGHTS_LABEL } from '../lib/realityCheck';
 import { ALL_CANONICAL_SKILLS, buildCandidateResume, extractSkillsFromText } from '../lib/resumeDetector';
 import { downloadShareCard, renderShareCardBlob } from '../lib/shareCardCanvas';
 import { trackEvent } from '../lib/analytics';
@@ -37,6 +38,7 @@ import {
   SlidersHorizontal,
   BookOpen,
   Scale,
+  Bookmark,
 } from 'lucide-react';
 
 interface RealityCheckViewProps {
@@ -46,6 +48,10 @@ interface RealityCheckViewProps {
   totalJobs: number;
   feedStats?: FeedStats;
   fetchedAt: string;
+  matchRegionScope?: 'INDIA_GLOBAL' | 'ALL';
+  onChangeMatchRegionScope?: (scope: 'INDIA_GLOBAL' | 'ALL') => void;
+  onTrackJob?: (job: RealJob) => void;
+  savedIds?: Set<string>;
   onSetCandidate: (resume: CandidateResume | null) => void;
   onAddSkill: (skill: string) => void;
   onRemoveSkill: (skill: string) => void;
@@ -65,6 +71,10 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
   jobs,
   totalJobs,
   feedStats,
+  matchRegionScope = 'ALL',
+  onChangeMatchRegionScope,
+  onTrackJob,
+  savedIds,
   onSetCandidate,
   onAddSkill,
   onRemoveSkill,
@@ -75,6 +85,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
   onOpenPrepForJob,
   onOpenOfferLab,
   onOpenSaved,
+  onOpenPrivacy,
 }) => {
   const [isDragging, setIsDragging] = useState(false);
   const [isParsing, setIsParsing] = useState(false);
@@ -104,7 +115,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
     chatBoxRef.current?.classList.remove('is-error', 'is-shaking');
   };
 
-  /** transitions.dev Recipe 12 — Error state shake with reflow replay & auto-revert */
+  /** transitions.dev Recipe 12 — Error state shake with reflow replay; persists until input changes */
   const triggerChatShake = (message: string) => {
     setParseError(message);
     const wrap = chatWrapRef.current;
@@ -127,15 +138,11 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
       return v;
     };
     const shakeMs = ms('--shake-dur-a', 80) * 2 + ms('--shake-dur-b', 60) * 2;
-    window.setTimeout(() => box.classList.remove('is-shaking'), shakeMs + 20);
-
     if (shakeRevertRef.current !== null) window.clearTimeout(shakeRevertRef.current);
-    const hold = ms('--revert-hold', 3000);
     shakeRevertRef.current = window.setTimeout(() => {
       shakeRevertRef.current = null;
-      wrap.classList.remove('is-error');
-      box.classList.remove('is-error');
-    }, shakeMs + hold);
+      box.classList.remove('is-shaking');
+    }, shakeMs + 20);
   };
 
   const liveDetectedSkills = useMemo(
@@ -144,6 +151,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
   );
 
   const handleFile = async (file: File) => {
+    clearChatErrorState();
     setParseError(null);
     setParseWarning(null);
     setIsParsing(true);
@@ -348,7 +356,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                       )}
                     </span>
                     <span className="text-white/30" aria-hidden="true">·</span>
-                    <span className="text-white/75">{atsBoards} ATS boards + HN</span>
+                    <span className="text-white/90">{atsBoards} ATS boards + HN</span>
                   </div>
                 </LibrariesBorderBeam>
               </div>
@@ -362,8 +370,8 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
               </h1>
 
               <p
-                className="text-sm sm:text-[16px] leading-relaxed max-w-xl mx-auto"
-                style={{ color: 'rgba(255, 255, 255, 0.8)' }}
+                className="text-sm sm:text-[16px] leading-relaxed max-w-xl mx-auto text-white"
+                style={{ color: '#FFFFFF' }}
               >
                 Chat your stack, paste your resume, or drop a PDF. Matched locally against{' '}
                 <span className="font-semibold text-white">
@@ -463,102 +471,145 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
 
                   {/* Clean bottom chatbox action bar */}
                   <div
-                    className="px-3.5 py-2.5 sm:px-4 border-t flex flex-wrap items-center justify-between gap-2.5"
+                    className="px-3.5 py-2.5 sm:px-4 border-t space-y-2 sm:space-y-0"
                     style={{
                       backgroundColor: 'var(--bg-recessed)',
                       borderColor: 'var(--border-subtle)',
                     }}
                   >
-                    {isParsing || chatStatus === 'loading' ? (
-                      <div className="flex items-center gap-2.5 py-1">
-                        <MatrixDotLoader variant="twinkle" />
-                        <AgentThinkingLine
-                          className="font-mono-data text-xs font-medium"
-                          states={
-                            isParsing
-                              ? [
-                                  'Reading PDF in local Web Worker…',
-                                  'Extracting skills & proof signals…',
-                                  `Scoring ${formattedJobs} live roles…`,
-                                ]
-                              : [
-                                  'Extracting skills locally…',
-                                  `Scoring ${formattedJobs} live startup roles…`,
-                                  'Ranking missing skills by demand…',
-                                ]
-                          }
-                        />
-                      </div>
-                    ) : (
-                      <div className="flex items-center">
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <button
-                              type="button"
-                              onClick={() => fileInputRef.current?.click()}
-                              disabled={isParsing || chatStatus !== 'idle'}
-                              aria-label="Attach PDF or TXT resume"
-                              className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-transparent transition-transform hover:scale-[1.06] active:scale-[0.94] disabled:opacity-50"
-                              style={{ color: 'var(--text-primary)' }}
-                            >
-                              <svg
-                                xmlns="http://www.w3.org/2000/svg"
-                                width="20"
-                                height="20"
-                                fill="none"
-                                viewBox="0 0 24 24"
-                                aria-hidden="true"
-                                className="w-5 h-5 shrink-0"
+                    <div className="flex items-center justify-between gap-2">
+                      {isParsing || chatStatus === 'loading' ? (
+                        <div className="flex items-center gap-2.5 py-1 min-w-0">
+                          <MatrixDotLoader variant="twinkle" />
+                          <AgentThinkingLine
+                            className="font-mono-data text-xs font-medium truncate"
+                            states={
+                              isParsing
+                                ? [
+                                    'Reading PDF in local Web Worker…',
+                                    'Extracting skills & proof signals…',
+                                    `Scoring ${formattedJobs} live roles…`,
+                                  ]
+                                : [
+                                    'Extracting skills locally…',
+                                    `Scoring ${formattedJobs} live startup roles…`,
+                                    'Ranking missing skills by demand…',
+                                  ]
+                            }
+                          />
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <button
+                                type="button"
+                                onClick={() => fileInputRef.current?.click()}
+                                disabled={isParsing || chatStatus !== 'idle'}
+                                aria-label="Upload PDF or TXT resume"
+                                className="inline-flex h-9 shrink-0 whitespace-nowrap items-center gap-1.5 px-2.5 rounded-xl bg-transparent text-xs font-medium transition-colors hover:bg-[var(--bg-hover)] active:scale-[0.98] disabled:opacity-50"
+                                style={{ color: 'var(--text-primary)' }}
                               >
-                                <path
-                                  stroke="currentColor"
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                  strokeWidth="2.4"
-                                  d="M18 9v7a6 6 0 0 1-12 0V6a4 4 0 1 1 8 0v10a2 2 0 1 1-4 0V7"
-                                />
-                                <path
-                                  stroke="currentColor"
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                  strokeWidth="2.4"
-                                  d="M10 7v9a2 2 0 1 0 4 0V6a4 4 0 0 0-8 0"
-                                />
-                              </svg>
-                            </button>
-                          </TooltipTrigger>
-                          <TooltipContent>Attach a file</TooltipContent>
-                        </Tooltip>
-                      </div>
-                    )}
+                                <svg
+                                  xmlns="http://www.w3.org/2000/svg"
+                                  width="18"
+                                  height="18"
+                                  fill="none"
+                                  viewBox="0 0 24 24"
+                                  aria-hidden="true"
+                                  className="w-[18px] h-[18px] shrink-0"
+                                >
+                                  <path
+                                    stroke="currentColor"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    strokeWidth="2.4"
+                                    d="M18 9v7a6 6 0 0 1-12 0V6a4 4 0 1 1 8 0v10a2 2 0 1 1-4 0V7"
+                                  />
+                                  <path
+                                    stroke="currentColor"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    strokeWidth="2.4"
+                                    d="M10 7v9a2 2 0 1 0 4 0V6a4 4 0 0 0-8 0"
+                                  />
+                                </svg>
+                                <span>Upload PDF / TXT</span>
+                              </button>
+                            </TooltipTrigger>
+                            <TooltipContent>Parsed locally in a Web Worker — 0 KB uploaded</TooltipContent>
+                          </Tooltip>
 
-                    <div className="flex items-center gap-3 ml-auto">
-                      {!(isParsing || chatStatus === 'loading') && liveDetectedSkills.length > 0 && (
-                        <TextSwapLabel
-                          text={`${liveDetectedSkills.length} skill${liveDetectedSkills.length === 1 ? '' : 's'} detected`}
-                          className="font-mono-data text-[11px] hidden sm:inline-block"
-                          style={{ color: 'var(--ok-fg)' }}
-                        />
+                          <span
+                            aria-hidden="true"
+                            className="hidden sm:inline-block h-3.5 w-px shrink-0"
+                            style={{ backgroundColor: 'var(--border-default)' }}
+                          />
+
+                          <button
+                            type="button"
+                            onClick={onOpenPrivacy}
+                            className="hidden sm:inline-flex items-center gap-1 font-mono-data text-[11px] hover:underline underline-offset-4 py-1 shrink-0"
+                            style={{ color: 'var(--text-secondary)' }}
+                          >
+                            <Lock className="w-3 h-3 shrink-0" style={{ color: 'var(--ok-fg)' }} />
+                            <span>0 KB uploaded · Verify</span>
+                          </button>
+                        </div>
                       )}
 
-                      <TactileButton
-                        size="sm"
-                        status={isParsing ? 'loading' : chatStatus}
-                        loadingLabel="Matching…"
-                        successLabel="Success"
-                        onClick={handleAnalyzePaste}
-                        disabled={isParsing || chatStatus !== 'idle'}
-                        aria-label="Match roles"
-                      >
-                        <span>Match roles</span>
-                        <ArrowUp className="w-3.5 h-3.5" />
-                      </TactileButton>
+                      <div className="flex items-center gap-3 shrink-0">
+                        {!(isParsing || chatStatus === 'loading') && liveDetectedSkills.length > 0 && (
+                          <TextSwapLabel
+                            text={`${liveDetectedSkills.length} skill${liveDetectedSkills.length === 1 ? '' : 's'} detected`}
+                            className="font-mono-data text-[11px] hidden sm:inline-block"
+                            style={{ color: 'var(--ok-fg)' }}
+                          />
+                        )}
+
+                        <TactileButton
+                          size="sm"
+                          status={isParsing ? 'loading' : chatStatus}
+                          loadingLabel="Matching…"
+                          successLabel="Success"
+                          onClick={handleAnalyzePaste}
+                          disabled={isParsing || chatStatus !== 'idle'}
+                          aria-label="Match roles"
+                        >
+                          <span>Match roles</span>
+                          <ArrowUp className="w-3.5 h-3.5" />
+                        </TactileButton>
+                      </div>
                     </div>
+
+                    {!(isParsing || chatStatus === 'loading') && (
+                      <div
+                        className="sm:hidden pt-1.5 border-t flex items-center justify-between gap-2"
+                        style={{ borderColor: 'var(--border-subtle)' }}
+                      >
+                        <button
+                          type="button"
+                          onClick={onOpenPrivacy}
+                          className="inline-flex items-center gap-1 font-mono-data text-[11px] hover:underline underline-offset-4 py-0.5"
+                          style={{ color: 'var(--text-secondary)' }}
+                        >
+                          <Lock className="w-3 h-3 shrink-0" style={{ color: 'var(--ok-fg)' }} />
+                          <span>0 KB uploaded · Verify</span>
+                        </button>
+                        {liveDetectedSkills.length > 0 && (
+                          <TextSwapLabel
+                            text={`${liveDetectedSkills.length} skill${liveDetectedSkills.length === 1 ? '' : 's'}`}
+                            className="font-mono-data text-[11px]"
+                            style={{ color: 'var(--ok-fg)' }}
+                          />
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
                 </BlueprintReveal>
 
-                {/* transitions.dev Recipe 12 — Auto-reverting error message */}
+                {/* transitions.dev Recipe 12 — Persistent validation error until user edits input */}
                 <p
                   role="alert"
                   className="t-error-msg text-center text-xs font-medium flex items-center justify-center gap-1.5 min-h-[18px]"
@@ -577,8 +628,8 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                 <button
                   type="button"
                   onClick={onGoToFeed}
-                  className="text-xs font-medium inline-flex items-center gap-1 hover:underline underline-offset-4"
-                  style={{ color: 'var(--text-secondary)' }}
+                  className="text-xs font-medium inline-flex items-center justify-center gap-1 py-2.5 px-3 min-h-[44px] sm:min-h-0 sm:py-1 rounded-md hover:underline underline-offset-4"
+                  style={{ color: 'var(--text-primary)' }}
                 >
                   <span>
                     Or browse all {totalJobs > 0 ? `${formattedJobs} ` : ''}open roles directly
@@ -704,7 +755,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                 summary:
                   'Prioritizes the exact bullets on your CV that match a target startup stack and exports a clean single-column PDF with zero fabricated claims.',
                 action: 'Open Tailor',
-                onClick: () => firstJobId && onOpenTailorForJob(firstJobId),
+                onClick: () => onOpenTailorForJob(firstJobId ?? ''),
               },
               {
                 name: 'Reply-Rate & Follow-Up Pipeline',
@@ -796,7 +847,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
     Math.round(((report.strongFitCount + report.goodFitCount * 0.5) / Math.max(1, relevantPool * 0.25)) * 100),
   );
   const proofScore = Math.round((passedSignals / report.signalAudit.length) * 100);
-  const stackScore = Math.min(100, Math.round((candidate.skills.length / 10) * 100));
+  const stackScore = Math.min(100, Math.round((candidate.skills.length / 7) * 100));
   const accessScore = Math.min(
     100,
     Math.round((report.directEmailFitCount / Math.max(1, directEmailPool * 0.35)) * 100),
@@ -824,8 +875,15 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
             variant="secondary"
             size="sm"
             onClick={() => {
+              const previous = candidate;
               setParseWarning(null);
               onSetCandidate(null);
+              toast('Cleared loaded CV', {
+                action: {
+                  label: 'Undo',
+                  onClick: () => onSetCandidate(previous),
+                },
+              });
             }}
           >
             <RotateCcw className="w-3.5 h-3.5" />
@@ -865,6 +923,111 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
         </div>
       )}
 
+      {/* COMPACT EXTRACTED SKILLS & REGION SCOPE STRIP ABOVE TOP MATCHES */}
+      <Card className="p-4 sm:p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <Chip variant="accent">{candidate.roles[0]}</Chip>
+            {candidate.yearsOfExperience !== null && <Chip>~{candidate.yearsOfExperience} yrs exp</Chip>}
+            <span className="font-mono-data text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              {candidate.skills.length} extracted skills · edit to recalculate live
+            </span>
+          </div>
+
+          {onChangeMatchRegionScope && (
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="jp-tabs" role="group" aria-label="Match region scope">
+                <button
+                  type="button"
+                  onClick={() => onChangeMatchRegionScope('INDIA_GLOBAL')}
+                  aria-pressed={matchRegionScope === 'INDIA_GLOBAL'}
+                  data-active={matchRegionScope === 'INDIA_GLOBAL' ? 'true' : undefined}
+                  className="jp-tab"
+                >
+                  India &amp; Global
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChangeMatchRegionScope('ALL')}
+                  aria-pressed={matchRegionScope === 'ALL'}
+                  data-active={matchRegionScope === 'ALL' ? 'true' : undefined}
+                  className="jp-tab"
+                >
+                  All global
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {candidate.skills.map((skill) => (
+            <span key={skill} className="jp-chip py-0.5 pr-1">
+              <span>{skill}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  onRemoveSkill(skill);
+                  toast(`Removed ${skill}`, {
+                    action: {
+                      label: 'Undo',
+                      onClick: () => onAddSkill(skill),
+                    },
+                  });
+                }}
+                className="inline-flex items-center justify-center p-1.5 -mr-1 min-h-7 min-w-7 rounded-xs hover:opacity-100 opacity-70 transition-opacity"
+                aria-label={`Remove ${skill}`}
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </span>
+          ))}
+
+          <div className="relative inline-flex items-center">
+            <input
+              type="text"
+              value={skillInput}
+              onChange={(e) => setSkillInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && skillInput.trim()) {
+                  e.preventDefault();
+                  const exact = availableSuggestions[0] ?? skillInput.trim();
+                  onAddSkill(exact);
+                  setSkillInput('');
+                }
+              }}
+              aria-label="Add a skill to your profile"
+              placeholder="+ Add skill"
+              className="w-32 focus:w-44 py-1 px-2.5 text-xs font-mono-data rounded-sm border transition-all placeholder:text-[var(--text-muted)]"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                color: 'var(--text-primary)',
+                borderColor: 'var(--border-default)',
+              }}
+            />
+            {skillInput.trim() && availableSuggestions.length > 0 && (
+              <div className="absolute left-0 top-full mt-1 w-48 jp-modal-surface z-30 py-1 overflow-hidden">
+                {availableSuggestions.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => {
+                      onAddSkill(s);
+                      setSkillInput('');
+                    }}
+                    className="w-full text-left px-3 py-1.5 font-mono-data text-xs hover:bg-[var(--bg-hover)] flex items-center justify-between"
+                    style={{ color: 'var(--text-primary)' }}
+                  >
+                    <span>{s}</span>
+                    <Plus className="w-3 h-3" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </Card>
+
       {/* LEAD WITH REAL BEST-FIT MATCHES + SIGNATURE MATCH BREAKDOWN */}
       <Card className="overflow-hidden">
         <div
@@ -872,11 +1035,11 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
           style={{ borderColor: 'var(--border-subtle)' }}
         >
           <div>
-            <h1 className="font-editorial text-xl sm:text-2xl font-bold" style={{ color: 'var(--text-primary)' }}>
+            <h1 className="font-editorial text-2xl sm:text-[28px] font-bold leading-tight" style={{ color: 'var(--text-primary)' }}>
               Your top startup matches today
             </h1>
             <p className="font-mono-data text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
-              Deterministic score: 64 pts skill overlap + 16 pts role fit + 12 pts stack depth + 6 pts directness
+              Deterministic score: {SCORING_WEIGHTS_LABEL}
             </p>
           </div>
           <Button variant="secondary" size="sm" onClick={onGoToFeed}>
@@ -886,59 +1049,96 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
         </div>
 
         <div className="divide-y divide-[var(--border-subtle)]">
-          {topPreviewMatches.map((m) => (
-            <div
-              key={m.job.id}
-              onClick={() => onInspectMatch(m, 'post')}
-              className="p-5 hover:bg-[var(--bg-hover)] transition-colors space-y-3 cursor-pointer"
-            >
-              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                <div className="space-y-1 min-w-0">
-                  <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                    <span className="font-mono-data text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
-                      {m.job.company}
-                    </span>
-                    <span style={{ color: 'var(--border-strong)' }}>/</span>
-                    <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-                      {m.job.title}
-                    </span>
-                    {m.job.salary && <Chip>{m.job.salary}</Chip>}
+          {topPreviewMatches.map((m, idx) => {
+            const isTracked = savedIds?.has(m.job.id) ?? false;
+            return (
+              <div
+                key={m.job.id}
+                onClick={() => onInspectMatch(m, 'post')}
+                className="p-5 hover:bg-[var(--bg-hover)] transition-colors space-y-3 cursor-pointer"
+              >
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-baseline gap-x-2 gap-y-0.5 sm:gap-y-1">
+                      <span className="font-mono-data text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                        {m.job.company}
+                      </span>
+                      <span className="hidden sm:inline" style={{ color: 'var(--border-strong)' }} aria-hidden="true">/</span>
+                      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onInspectMatch(m, 'post');
+                          }}
+                          className="text-sm font-semibold text-left hover:underline"
+                          style={{ color: 'var(--text-primary)' }}
+                        >
+                          {m.job.title}
+                        </button>
+                        {m.job.salary && <Chip>{m.job.salary}</Chip>}
+                      </div>
+                    </div>
+                    <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                      {m.job.location || 'Remote'} · {m.reasonLine}
+                    </p>
                   </div>
-                  <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                    {m.job.location || 'Remote'} · {m.reasonLine}
-                  </p>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
+                    <Button
+                      variant={idx === 0 ? 'primary' : 'secondary'}
+                      size="sm"
+                      onClick={() => onInspectMatch(m, 'pitch')}
+                    >
+                      Cold Pitch
+                    </Button>
+                    <Button variant="secondary" size="sm" onClick={() => onOpenTailorForJob(m.job.id)}>
+                      Tailor CV
+                    </Button>
+                    <Button variant="secondary" size="sm" onClick={() => onOpenPrepForJob(m.job.id)}>
+                      Prep
+                    </Button>
+                    {onTrackJob && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => onTrackJob(m.job)}
+                        aria-label={isTracked ? `${m.job.company} tracked` : `Track ${m.job.company}`}
+                      >
+                        {isTracked ? (
+                          <>
+                            <Check className="w-3.5 h-3.5" style={{ color: 'var(--ok-fg)' }} />
+                            <span>Tracked</span>
+                          </>
+                        ) : (
+                          <>
+                            <Bookmark className="w-3.5 h-3.5" />
+                            <span>Track</span>
+                          </>
+                        )}
+                      </Button>
+                    )}
+                  </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
-                  <Button variant="primary" size="sm" onClick={() => onInspectMatch(m, 'pitch')}>
-                    Cold Pitch
-                  </Button>
-                  <Button variant="secondary" size="sm" onClick={() => onOpenTailorForJob(m.job.id)}>
-                    Tailor CV
-                  </Button>
-                  <Button variant="secondary" size="sm" onClick={() => onOpenPrepForJob(m.job.id)}>
-                    Prep
-                  </Button>
-                </div>
+                <MatchBreakdown match={m} compact />
               </div>
-
-              <MatchBreakdown match={m} compact />
-            </div>
-          ))}
+            );
+          })}
         </div>
       </Card>
 
-      {/* SUMMARY, EDITABLE STACK & READINESS GAUGE */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        <Card className="lg:col-span-8 p-5 sm:p-6 flex flex-col justify-between gap-5">
+      {/* SUMMARY & READINESS GAUGE */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <Card className="lg:col-span-8 p-5 sm:p-6 space-y-5">
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-1.5">
               <Chip variant="accent">{candidate.roles[0]}</Chip>
               {candidate.yearsOfExperience !== null && <Chip>~{candidate.yearsOfExperience} yrs exp</Chip>}
-              <Chip>{candidate.skills.length} skills extracted</Chip>
+              <Chip>{report.totalJobsScanned.toLocaleString()} roles scanned</Chip>
             </div>
 
-            <h2 className="font-editorial text-2xl sm:text-3xl font-bold leading-tight" style={{ color: 'var(--text-primary)' }}>
+            <h2 className="font-editorial text-lg sm:text-xl font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
               {report.verdictHeadline}
             </h2>
 
@@ -947,72 +1147,26 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
             </p>
           </div>
 
-          {/* Editable Monospace Skills Bar */}
-          <div className="space-y-2.5 pt-4 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
-            <span className="font-mono-data text-[11px]" style={{ color: 'var(--text-muted)' }}>
-              Extracted stack — edit to recalculate matches live
-            </span>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {candidate.skills.map((skill) => (
-                <span key={skill} className="jp-chip">
-                  <span>{skill}</span>
-                  <button
-                    type="button"
-                    onClick={() => onRemoveSkill(skill)}
-                    className="hover:opacity-100 opacity-65"
-                    aria-label={`Remove ${skill}`}
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                </span>
-              ))}
-
-              <div className="relative inline-flex items-center">
-                <input
-                  type="text"
-                  value={skillInput}
-                  onChange={(e) => setSkillInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && skillInput.trim()) {
-                      e.preventDefault();
-                      const exact = availableSuggestions[0] ?? skillInput.trim();
-                      onAddSkill(exact);
-                      setSkillInput('');
-                    }
-                  }}
-                  placeholder="+ Add skill"
-                  className="jp-input !w-28 focus:!w-40 !py-1 !px-2.5 !text-xs font-mono-data transition-all"
-                />
-                {skillInput.trim() && availableSuggestions.length > 0 && (
-                  <div className="absolute left-0 top-full mt-1 w-48 jp-modal-surface z-30 py-1 overflow-hidden">
-                    {availableSuggestions.map((s) => (
-                      <button
-                        key={s}
-                        type="button"
-                        onClick={() => {
-                          onAddSkill(s);
-                          setSkillInput('');
-                        }}
-                        className="w-full text-left px-3 py-1.5 font-mono-data text-xs hover:bg-[var(--bg-hover)] flex items-center justify-between"
-                        style={{ color: 'var(--text-primary)' }}
-                      >
-                        <span>{s}</span>
-                        <Plus className="w-3 h-3" />
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
+          {/* Highest-leverage next step */}
+          <div className="pt-4 border-t space-y-1.5" style={{ borderColor: 'var(--border-subtle)' }}>
+            <div className="font-mono-data text-[11px] uppercase tracking-wider font-semibold" style={{ color: 'var(--accent-text)' }}>
+              Highest-leverage next step
             </div>
+            <h3 className="font-editorial text-base sm:text-lg font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
+              {report.nextStepTitle}
+            </h3>
+            <p className="text-xs sm:text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+              {report.nextStepBody}
+            </p>
           </div>
 
           {/* Studio Shortcuts */}
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            <Button variant="secondary" size="sm" onClick={() => topMatchId && onOpenTailorForJob(topMatchId)}>
+          <div className="flex flex-wrap items-center gap-2 pt-3 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+            <Button variant="secondary" size="sm" onClick={() => onOpenTailorForJob(topMatchId)}>
               <SlidersHorizontal className="w-3.5 h-3.5" />
               <span>ATS Resume Tailor</span>
             </Button>
-            <Button variant="secondary" size="sm" onClick={() => topMatchId && onOpenPrepForJob(topMatchId)}>
+            <Button variant="secondary" size="sm" onClick={() => onOpenPrepForJob(topMatchId)}>
               <BookOpen className="w-3.5 h-3.5" />
               <span>Interview Prep</span>
             </Button>
@@ -1028,11 +1182,11 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
             score={compositeReadiness}
             label={dialLabel}
             editionNumber={report.editionNumber}
-            formulaNote={`Formula: 40% feed reach (${reachScore}) + 30% CV checks (${proofScore}) + 20% stack depth (${stackScore}) + 10% direct-email fits (${accessScore}), scaled to n=${relevantPool.toLocaleString()} relevant roles.`}
+            formulaNote={`Formula: 40% feed reach (${reachScore}) + 30% CV checks (${proofScore}) + 20% stack depth (${stackScore}) + 10% direct-email fits (${accessScore}), across ${relevantPool.toLocaleString()} matching roles.`}
             axes={[
-              { code: '', label: 'Reach (40%)', value: reachScore, readout: `${report.strongFitCount}S · ${report.goodFitCount}G` },
+              { code: '', label: 'Reach (40%)', value: reachScore, readout: `${report.strongFitCount} strong · ${report.goodFitCount} good` },
               { code: '', label: 'Checks (30%)', value: proofScore, readout: `${passedSignals}/4` },
-              { code: '', label: 'Stack (20%)', value: stackScore, readout: `${candidate.skills.length}/10` },
+              { code: '', label: 'Stack (20%)', value: stackScore, readout: `${candidate.skills.length}/7` },
               { code: '', label: 'Emails (10%)', value: accessScore, readout: `${report.directEmailFitCount}/${directEmailPool}` },
             ]}
           />
@@ -1042,19 +1196,6 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
       {/* AUDIT, ROLES, MISSING SKILLS & SHARE CARD */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-7 space-y-6">
-          {/* Next Step */}
-          <Card recessed className="p-5 space-y-1.5">
-            <div className="font-mono-data text-[11px] uppercase tracking-wider font-semibold" style={{ color: 'var(--accent-text)' }}>
-              Highest-leverage next step
-            </div>
-            <h2 className="font-editorial text-lg sm:text-xl font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
-              {report.nextStepTitle}
-            </h2>
-            <p className="text-xs sm:text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              {report.nextStepBody}
-            </p>
-          </Card>
-
           {/* Roles That Fit */}
           <Card className="p-5 space-y-4">
             <h2 className="font-editorial text-base sm:text-lg font-bold" style={{ color: 'var(--text-primary)' }}>

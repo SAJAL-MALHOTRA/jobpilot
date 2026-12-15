@@ -1,0 +1,258 @@
+import type {
+  ApplicationChannel,
+  ApplicationKind,
+  ApplicationRecord,
+  ApplicationStatus,
+  ApplicationStore,
+  OutreachChannel,
+  SavedJobEntry,
+  SavedStatus,
+} from '../types';
+
+export const APPLICATION_STORE_KEY = 'jobpilot_v3_saved';
+export const APPLICATION_STORE_VERSION = 2;
+
+const VALID_STATUSES = new Set<ApplicationStatus>([
+  'saved',
+  'applied',
+  'oa_pending',
+  'oa_cleared',
+  'interview_pending',
+  'interviewed',
+  'offer',
+  'rejected',
+  'withdrawn',
+]);
+
+const VALID_CHANNELS = new Set<ApplicationChannel>([
+  'portal',
+  'cold pitch',
+  'referral',
+  'campus',
+]);
+
+const YMD_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+export function getTodayDateString(now = new Date()): string {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function toDateString(input?: string | null, fallback = getTodayDateString()): string {
+  if (!input) return fallback;
+  const trimmed = input.trim();
+  if (YMD_RE.test(trimmed)) return trimmed;
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) return fallback;
+  return getTodayDateString(parsed);
+}
+
+export function inferApplicationKind(role: string): ApplicationKind {
+  return /\b(intern|internship|co-op|coop|trainee|summer analyst)\b/i.test(role)
+    ? 'internship'
+    : 'job';
+}
+
+export function mapSavedStatusToApplicationStatus(status: SavedStatus): ApplicationStatus {
+  switch (status) {
+    case 'saved':
+      return 'saved';
+    case 'applied':
+    case 'pitched':
+      return 'applied';
+    case 'replied':
+      return 'interview_pending';
+    case 'interviewing':
+      return 'interviewed';
+    case 'passed':
+      return 'withdrawn';
+  }
+}
+
+export function mapApplicationStatusToSavedStatus(
+  status: ApplicationStatus,
+  channel: ApplicationChannel,
+): SavedStatus {
+  switch (status) {
+    case 'saved':
+      return 'saved';
+    case 'applied':
+      return channel === 'cold pitch' ? 'pitched' : 'applied';
+    case 'oa_pending':
+    case 'oa_cleared':
+    case 'interview_pending':
+      return 'replied';
+    case 'interviewed':
+    case 'offer':
+      return 'interviewing';
+    case 'rejected':
+    case 'withdrawn':
+      return 'passed';
+  }
+}
+
+function migrateLegacySavedEntry(entry: SavedJobEntry): ApplicationRecord {
+  const today = getTodayDateString();
+  const isManual = entry.jobId.startsWith('manual-');
+  const role = entry.manualTitle ?? '';
+  const channel: ApplicationChannel =
+    entry.channel === 'cold_pitch' || entry.channel === 'both' || entry.status === 'pitched'
+      ? 'cold pitch'
+      : 'portal';
+  const appliedOn = toDateString(entry.sentAt ?? entry.savedAt, today);
+  const statusChangedOn = toDateString(entry.repliedAt ?? entry.sentAt ?? entry.savedAt, appliedOn);
+
+  return {
+    id: entry.jobId,
+    company: entry.manualCompany ?? '',
+    role,
+    kind: inferApplicationKind(role),
+    sourceJobId: isManual ? undefined : entry.jobId,
+    channel,
+    appliedOn,
+    status: mapSavedStatusToApplicationStatus(entry.status),
+    statusChangedOn,
+    responseOn: entry.repliedAt ? toDateString(entry.repliedAt, statusChangedOn) : undefined,
+    note: entry.notes?.trim() ? entry.notes : undefined,
+    legacyStatus: entry.status,
+    legacyChannel: entry.channel,
+    savedAt: entry.savedAt,
+    sentAt: entry.sentAt,
+    repliedAt: entry.repliedAt,
+    followUpCount: entry.followUpCount,
+  };
+}
+
+function normalizeRecord(raw: Record<string, unknown>): ApplicationRecord | null {
+  if (typeof raw.id !== 'string' || !raw.id.trim()) return null;
+  const today = getTodayDateString();
+  const company = typeof raw.company === 'string' ? raw.company : '';
+  const role = typeof raw.role === 'string' ? raw.role : '';
+  const kind: ApplicationKind =
+    raw.kind === 'internship' || raw.kind === 'job' ? raw.kind : inferApplicationKind(role);
+  const channel: ApplicationChannel =
+    typeof raw.channel === 'string' && VALID_CHANNELS.has(raw.channel as ApplicationChannel)
+      ? (raw.channel as ApplicationChannel)
+      : 'portal';
+  const status: ApplicationStatus =
+    typeof raw.status === 'string' && VALID_STATUSES.has(raw.status as ApplicationStatus)
+      ? (raw.status as ApplicationStatus)
+      : 'applied';
+  const appliedOn = toDateString(typeof raw.appliedOn === 'string' ? raw.appliedOn : null, today);
+  const statusChangedOn = toDateString(
+    typeof raw.statusChangedOn === 'string' ? raw.statusChangedOn : null,
+    appliedOn,
+  );
+
+  return {
+    id: raw.id,
+    company,
+    role,
+    kind,
+    link: typeof raw.link === 'string' && raw.link.trim() ? raw.link.trim() : undefined,
+    sourceJobId:
+      typeof raw.sourceJobId === 'string' && raw.sourceJobId.trim() ? raw.sourceJobId : undefined,
+    channel,
+    appliedOn,
+    status,
+    statusChangedOn,
+    nextFollowUpOn:
+      typeof raw.nextFollowUpOn === 'string' && YMD_RE.test(raw.nextFollowUpOn)
+        ? raw.nextFollowUpOn
+        : undefined,
+    responseOn:
+      typeof raw.responseOn === 'string' && YMD_RE.test(raw.responseOn)
+        ? raw.responseOn
+        : undefined,
+    note: typeof raw.note === 'string' && raw.note.trim() ? raw.note : undefined,
+    legacyStatus:
+      typeof raw.legacyStatus === 'string' ? (raw.legacyStatus as SavedStatus) : undefined,
+    legacyChannel:
+      typeof raw.legacyChannel === 'string' ? (raw.legacyChannel as OutreachChannel) : undefined,
+    savedAt: typeof raw.savedAt === 'string' ? raw.savedAt : undefined,
+    sentAt: typeof raw.sentAt === 'string' ? raw.sentAt : undefined,
+    repliedAt: typeof raw.repliedAt === 'string' ? raw.repliedAt : undefined,
+    followUpCount: typeof raw.followUpCount === 'number' ? raw.followUpCount : undefined,
+  };
+}
+
+export function migrateApplicationStore(raw: unknown): ApplicationStore {
+  if (Array.isArray(raw)) {
+    const items: ApplicationRecord[] = [];
+    for (const item of raw) {
+      if (item && typeof item === 'object' && typeof (item as SavedJobEntry).jobId === 'string') {
+        items.push(migrateLegacySavedEntry(item as SavedJobEntry));
+      }
+    }
+    return { version: APPLICATION_STORE_VERSION, items };
+  }
+
+  if (raw && typeof raw === 'object') {
+    const obj = raw as { version?: unknown; items?: unknown };
+    if (Array.isArray(obj.items)) {
+      const items: ApplicationRecord[] = [];
+      for (const item of obj.items) {
+        if (item && typeof item === 'object') {
+          const normalized = normalizeRecord(item as Record<string, unknown>);
+          if (normalized) items.push(normalized);
+        }
+      }
+      return { version: APPLICATION_STORE_VERSION, items };
+    }
+  }
+
+  return { version: APPLICATION_STORE_VERSION, items: [] };
+}
+
+export function readApplicationStore(): ApplicationStore {
+  if (typeof window === 'undefined') {
+    return { version: APPLICATION_STORE_VERSION, items: [] };
+  }
+  try {
+    const rawText = localStorage.getItem(APPLICATION_STORE_KEY);
+    if (!rawText) return { version: APPLICATION_STORE_VERSION, items: [] };
+    const parsed: unknown = JSON.parse(rawText);
+    const migrated = migrateApplicationStore(parsed);
+    if (Array.isArray(parsed)) {
+      localStorage.setItem(APPLICATION_STORE_KEY, JSON.stringify(migrated));
+    }
+    return migrated;
+  } catch {
+    return { version: APPLICATION_STORE_VERSION, items: [] };
+  }
+}
+
+export function writeApplicationStore(store: ApplicationStore): void {
+  try {
+    localStorage.setItem(
+      APPLICATION_STORE_KEY,
+      JSON.stringify({ version: APPLICATION_STORE_VERSION, items: store.items }),
+    );
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function toLegacySavedEntries(items: ApplicationRecord[]): SavedJobEntry[] {
+  return items.map((item) => {
+    const status =
+      item.legacyStatus ?? mapApplicationStatusToSavedStatus(item.status, item.channel);
+    const channel: OutreachChannel =
+      item.legacyChannel ?? (item.channel === 'cold pitch' ? 'cold_pitch' : 'portal');
+    const appliedIso = `${item.appliedOn}T00:00:00.000Z`;
+    return {
+      jobId: item.sourceJobId ?? item.id,
+      savedAt: item.savedAt ?? appliedIso,
+      status,
+      notes: item.note ?? '',
+      channel,
+      sentAt: item.sentAt ?? (item.status !== 'saved' ? appliedIso : undefined),
+      repliedAt: item.repliedAt ?? (item.responseOn ? `${item.responseOn}T00:00:00.000Z` : undefined),
+      followUpCount: item.followUpCount,
+      manualCompany: !item.sourceJobId ? item.company : undefined,
+      manualTitle: !item.sourceJobId ? item.role : undefined,
+    };
+  });
+}

@@ -3,13 +3,32 @@ import { MotionConfig } from 'motion/react';
 import { Toaster, toast } from 'sonner';
 import type {
   ActiveScreen,
+  ApplicationChannel,
+  ApplicationRecord,
+  ApplicationStatus,
+  ApplicationStore,
   CandidateResume,
   JobMatchResult,
   JobsFeedPayload,
-  SavedJobEntry,
+  RealJob,
   SavedStatus,
+  TrackerPrefill,
 } from './types';
-import { generateRealityCheck } from './lib/realityCheck';
+import {
+  APPLICATION_STORE_KEY,
+  APPLICATION_STORE_VERSION,
+  getTodayDateString,
+  inferApplicationKind,
+  readApplicationStore,
+  writeApplicationStore,
+} from './lib/applicationStore';
+import { sanitizeFeedJobs } from './lib/feedHygiene';
+import {
+  compareJobMatches,
+  generateRealityCheck,
+  isIndiaCandidate,
+  scoreJobAgainstResume,
+} from './lib/realityCheck';
 import { extractSkillsFromText } from './lib/resumeDetector';
 import { captureReferralParam, trackEvent } from './lib/analytics';
 import {
@@ -22,8 +41,7 @@ import {
 import { RealityCheckView } from './components/RealityCheckView';
 import type { StartupClaimInput } from './components/FounderPortalView';
 import type { DigestSubscription } from './components/DigestCard';
-import { JobDetailSheet, type JobDetailViewTab } from './components/JobDetailSheet';
-import { PrivacyModal } from './components/PrivacyModal';
+import type { JobDetailViewTab } from './components/JobDetailSheet';
 import { BrandMark } from './components/BrandMark';
 import {
   Button,
@@ -61,8 +79,10 @@ import {
 const LiveFeedView = lazy(() =>
   import('./components/LiveFeedView').then((m) => ({ default: m.LiveFeedView })),
 );
-const SavedJobsView = lazy(() =>
-  import('./components/SavedJobsView').then((m) => ({ default: m.SavedJobsView })),
+const ApplicationTrackerView = lazy(() =>
+  import('./components/ApplicationTrackerView').then((m) => ({
+    default: m.ApplicationTrackerView,
+  })),
 );
 const ResumeTailorView = lazy(() =>
   import('./components/ResumeTailorView').then((m) => ({ default: m.ResumeTailorView })),
@@ -82,12 +102,24 @@ const FounderPortalView = lazy(() =>
 const PricingModal = lazy(() =>
   import('./components/PricingModal').then((m) => ({ default: m.PricingModal })),
 );
+const JobDetailSheet = lazy(() =>
+  import('./components/JobDetailSheet').then((m) => ({ default: m.JobDetailSheet })),
+);
+const PrivacyModal = lazy(() =>
+  import('./components/PrivacyModal').then((m) => ({ default: m.PrivacyModal })),
+);
 
 const LS_RESUME = 'jobpilot_v3_resume';
-const LS_SAVED = 'jobpilot_v3_saved';
+const LS_SAVED = APPLICATION_STORE_KEY;
 const LS_LAST_VISIT = 'jobpilot_v3_last_visit';
 const LS_PRO_PREVIEW = 'jobpilot_v3_pro_preview';
 const LS_THEME = 'jobpilot_v3_theme';
+const LS_SENDER_NAME = 'jobpilot_v3_sender_name';
+
+function inferTrackChannel(job?: RealJob): ApplicationChannel {
+  if (!job) return 'portal';
+  return job.contactEmail || job.sourceType === 'hn' ? 'cold pitch' : 'portal';
+}
 
 type ThemeMode = 'light' | 'dark';
 
@@ -115,7 +147,8 @@ function readJson<T>(key: string, fallback: T): T {
 const SCREEN_TO_HASH: Record<ActiveScreen, string> = {
   CHECK: '',
   FEED: '#/jobs',
-  SAVED: '#/saved',
+  SAVED: '#/tracker',
+  TRACKER: '#/tracker',
   TAILOR: '#/tailor',
   PREP: '#/prep',
   OFFERS: '#/offers',
@@ -132,7 +165,8 @@ function screenFromHash(hash: string): ActiveScreen | null {
     case 'feed':
       return 'FEED';
     case 'saved':
-      return 'SAVED';
+    case 'tracker':
+      return 'TRACKER';
     case 'tailor':
       return 'TAILOR';
     case 'prep':
@@ -160,9 +194,20 @@ export function App() {
   const [candidate, setCandidate] = useState<CandidateResume | null>(() =>
     readJson<CandidateResume | null>(LS_RESUME, null),
   );
-  const [savedEntries, setSavedEntries] = useState<SavedJobEntry[]>(() =>
-    readJson<SavedJobEntry[]>(LS_SAVED, []),
+  const [senderNameOverride, setSenderNameOverride] = useState<string>(() => {
+    try {
+      return localStorage.getItem(LS_SENDER_NAME) ?? '';
+    } catch {
+      return '';
+    }
+  });
+  const [matchRegionScope, setMatchRegionScope] = useState<'INDIA_GLOBAL' | 'ALL'>(() =>
+    isIndiaCandidate(readJson<CandidateResume | null>(LS_RESUME, null)) ? 'INDIA_GLOBAL' : 'ALL',
   );
+  const [applicationStore, setApplicationStore] = useState<ApplicationStore>(() =>
+    readApplicationStore(),
+  );
+  const [trackerPrefill, setTrackerPrefill] = useState<TrackerPrefill | null>(null);
 
   const hasCheckout = isCheckoutConfigured();
   const [isPro, setIsPro] = useState<boolean>(() => readJson<boolean>(LS_PRO_PREVIEW, false));
@@ -257,8 +302,9 @@ export function App() {
       })
       .then((data) => {
         if (!cancelled) {
+          const cleanJobs = sanitizeFeedJobs(data.jobs ?? []);
           setFeedError(null);
-          setFeed(data);
+          setFeed({ ...data, jobs: cleanJobs, count: cleanJobs.length });
         }
       })
       .catch(() => {
@@ -285,12 +331,8 @@ export function App() {
   }, [candidate]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(LS_SAVED, JSON.stringify(savedEntries));
-    } catch {
-      // ignore
-    }
-  }, [savedEntries]);
+    writeApplicationStore(applicationStore);
+  }, [applicationStore]);
 
   useEffect(() => {
     try {
@@ -321,26 +363,38 @@ export function App() {
 
   const report = useMemo(() => {
     if (!candidate || jobs.length === 0) return null;
-    return generateRealityCheck(candidate, jobs);
-  }, [candidate, jobs]);
+    const reportJobs =
+      matchRegionScope === 'INDIA_GLOBAL' ? jobs.filter((j) => j.indiaFriendly) : jobs;
+    return generateRealityCheck(candidate, reportJobs.length > 0 ? reportJobs : jobs);
+  }, [candidate, jobs, matchRegionScope]);
 
   const allMatches = useMemo<JobMatchResult[]>(() => {
-    if (report) return report.matches;
-    return jobs.map((job) => {
-      const jobSkills = job.skills ?? extractSkillsFromText(`${job.title} ${job.text}`);
-      return {
-        job,
-        score: 0,
-        tier: 'stretch',
-        tierLabel: 'Stretch',
-        jobSkills,
-        matchedSkills: [],
-        missingSkills: jobSkills,
-        roleMatched: false,
-        reasonLine: '',
-      };
-    });
-  }, [report, jobs]);
+    if (!candidate) {
+      return jobs.map((job) => {
+        const jobSkills = job.skills ?? extractSkillsFromText(`${job.title} ${job.text}`);
+        return {
+          job,
+          score: 0,
+          tier: 'stretch',
+          tierLabel: 'Stretch',
+          unlistedStack: jobSkills.length === 0,
+          jobSkills,
+          matchedSkills: [],
+          missingSkills: jobSkills,
+          roleMatched: false,
+          reasonLine: '',
+        };
+      });
+    }
+    if (report && report.matches.length === jobs.length) return report.matches;
+    const scoredById = new Map<string, JobMatchResult>();
+    if (report) {
+      for (const m of report.matches) scoredById.set(m.job.id, m);
+    }
+    return jobs
+      .map((job) => scoredById.get(job.id) ?? scoreJobAgainstResume(job, candidate))
+      .sort(compareJobMatches);
+  }, [candidate, report, jobs]);
 
   const matchById = useMemo(() => {
     const map = new Map<string, JobMatchResult>();
@@ -348,7 +402,50 @@ export function App() {
     return map;
   }, [allMatches]);
 
-  const savedIds = useMemo(() => new Set(savedEntries.map((s) => s.jobId)), [savedEntries]);
+  const savedIds = useMemo(
+    () => new Set(applicationStore.items.map((item) => item.sourceJobId ?? item.id)),
+    [applicationStore.items],
+  );
+
+  const updateStoreItems = useCallback(
+    (updater: (items: ApplicationRecord[]) => ApplicationRecord[]) => {
+      setApplicationStore((prev) => ({
+        version: APPLICATION_STORE_VERSION,
+        items: updater(prev.items),
+      }));
+    },
+    [],
+  );
+
+  const effectiveSenderName = useMemo(() => {
+    const generic = /^(candidate|engineer|anonymous|user)$/i;
+    const override = senderNameOverride.trim();
+    if (override && !generic.test(override)) return override;
+    const saved = candidate?.senderName?.trim() ?? '';
+    if (saved && !generic.test(saved)) return saved;
+    const parsed = candidate?.name?.trim() ?? '';
+    if (parsed && !generic.test(parsed)) return parsed;
+    return '';
+  }, [senderNameOverride, candidate]);
+
+  const handleChangeSenderName = useCallback((nextName: string) => {
+    const trimmed = nextName.trim();
+    setSenderNameOverride(trimmed);
+    try {
+      if (trimmed) localStorage.setItem(LS_SENDER_NAME, trimmed);
+      else localStorage.removeItem(LS_SENDER_NAME);
+    } catch {
+      // ignore storage errors
+    }
+    setCandidate((prev) => (prev ? { ...prev, senderName: trimmed || undefined } : prev));
+  }, []);
+
+  const handleSetCandidate = useCallback((next: CandidateResume | null) => {
+    setCandidate(next);
+    if (next) {
+      setMatchRegionScope(isIndiaCandidate(next) ? 'INDIA_GLOBAL' : 'ALL');
+    }
+  }, []);
 
   const handleAddSkill = (skill: string) => {
     setCandidate((prev) => {
@@ -363,130 +460,6 @@ export function App() {
       if (!prev) return prev;
       return { ...prev, skills: prev.skills.filter((s) => s !== skill) };
     });
-  };
-
-  const handleToggleSave = (jobId: string) => {
-    const job = matchById.get(jobId)?.job;
-    const alreadySaved = savedEntries.some((e) => e.jobId === jobId);
-    setSavedEntries((prev) => {
-      if (prev.some((e) => e.jobId === jobId)) {
-        return prev.filter((e) => e.jobId !== jobId);
-      }
-      return [{ jobId, savedAt: new Date().toISOString(), status: 'saved', notes: '' }, ...prev];
-    });
-    if (alreadySaved) {
-      toast(job ? `Removed ${job.company} from Saved` : 'Removed from Saved');
-    } else {
-      toast.success(job ? `Saved ${job.company} — ${job.title}` : 'Saved to local pipeline');
-    }
-  };
-
-  const handleMarkPitched = (jobId: string) => {
-    const nowIso = new Date().toISOString();
-    setSavedEntries((prev) => {
-      const existing = prev.find((e) => e.jobId === jobId);
-      if (existing) {
-        return prev.map((e) => {
-          if (e.jobId !== jobId) return e;
-          const nextChannel = e.channel === 'portal' || e.channel === 'both' ? 'both' : 'cold_pitch';
-          const nextStatus: SavedStatus = e.status === 'saved' || e.status === 'applied' ? 'pitched' : e.status;
-          return { ...e, status: nextStatus, channel: nextChannel, sentAt: e.sentAt ?? nowIso };
-        });
-      }
-      return [
-        { jobId, savedAt: nowIso, sentAt: nowIso, status: 'pitched', channel: 'cold_pitch', followUpCount: 0, notes: '' },
-        ...prev,
-      ];
-    });
-  };
-
-  const handleMarkPortalApplied = (jobId: string) => {
-    const nowIso = new Date().toISOString();
-    setSavedEntries((prev) => {
-      const existing = prev.find((e) => e.jobId === jobId);
-      if (existing) {
-        return prev.map((e) => {
-          if (e.jobId !== jobId) return e;
-          const nextChannel = e.channel === 'cold_pitch' || e.channel === 'both' ? 'both' : 'portal';
-          const nextStatus: SavedStatus = e.status === 'saved' ? 'applied' : e.status;
-          return { ...e, status: nextStatus, channel: nextChannel, sentAt: e.sentAt ?? nowIso };
-        });
-      }
-      return [
-        { jobId, savedAt: nowIso, sentAt: nowIso, status: 'applied', channel: 'portal', notes: '' },
-        ...prev,
-      ];
-    });
-  };
-
-  const handleMarkFollowUpSent = (jobId: string) => {
-    setSavedEntries((prev) =>
-      prev.map((e) =>
-        e.jobId === jobId ? { ...e, followUpCount: (e.followUpCount ?? 0) + 1 } : e,
-      ),
-    );
-  };
-
-  const handleLogManualPortalApp = (company: string, title: string, replied: boolean) => {
-    const nowIso = new Date().toISOString();
-    const id = `manual-portal-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    setSavedEntries((prev) => [
-      {
-        jobId: id,
-        savedAt: nowIso,
-        sentAt: nowIso,
-        repliedAt: replied ? nowIso : undefined,
-        status: replied ? 'replied' : 'applied',
-        channel: 'portal',
-        manualCompany: company,
-        manualTitle: title,
-        notes: '',
-      },
-      ...prev,
-    ]);
-  };
-
-  const handleUpdateStatus = (jobId: string, status: SavedStatus) => {
-    const nowIso = new Date().toISOString();
-    setSavedEntries((prev) =>
-      prev.map((e) => {
-        if (e.jobId !== jobId) return e;
-        const repliedAt =
-          status === 'replied' || status === 'interviewing' ? (e.repliedAt ?? nowIso) : e.repliedAt;
-        const sentAt =
-          status === 'pitched' || status === 'applied' ? (e.sentAt ?? nowIso) : e.sentAt;
-        return { ...e, status, sentAt, repliedAt };
-      }),
-    );
-  };
-
-  const handleUpdateNotes = (jobId: string, notes: string) => {
-    setSavedEntries((prev) => prev.map((e) => (e.jobId === jobId ? { ...e, notes } : e)));
-  };
-
-  const handleRemoveSaved = (jobId: string) => {
-    const job = matchById.get(jobId)?.job;
-    setSavedEntries((prev) => prev.filter((e) => e.jobId !== jobId));
-    toast(job ? `Removed ${job.company} from Saved` : 'Removed from Saved');
-  };
-
-  const handleClearLocalData = () => {
-    setCandidate(null);
-    setSavedEntries([]);
-    setIsPro(false);
-    try {
-      localStorage.removeItem(LS_RESUME);
-      localStorage.removeItem(LS_SAVED);
-      localStorage.removeItem(LS_LAST_VISIT);
-      localStorage.removeItem(LS_PRO_PREVIEW);
-      localStorage.removeItem('jobpilot_v3_digest');
-      localStorage.removeItem('jobpilot_v3_digest_subscription');
-      localStorage.removeItem('jobpilot_v3_claims');
-      localStorage.removeItem('jobpilot_v3_prep_state');
-    } catch {
-      // ignore
-    }
-    toast.success('Cleared all local browser data');
   };
 
   const navigateTo = useCallback((next: ActiveScreen) => {
@@ -504,19 +477,288 @@ export function App() {
     }
   }, []);
 
+  const removeTrackedJob = (jobId: string, companyLabel?: string) => {
+    const idx = applicationStore.items.findIndex(
+      (e) => e.id === jobId || e.sourceJobId === jobId,
+    );
+    const removed = idx >= 0 ? applicationStore.items[idx] : undefined;
+    updateStoreItems((prev) => prev.filter((e) => e.id !== jobId && e.sourceJobId !== jobId));
+    toast(companyLabel ? `Removed ${companyLabel} from Tracker` : 'Removed from Tracker', {
+      action: removed
+        ? {
+            label: 'Undo',
+            onClick: () => {
+              updateStoreItems((prev) => {
+                if (prev.some((e) => e.id === removed.id)) return prev;
+                const copy = [...prev];
+                copy.splice(Math.min(idx, copy.length), 0, removed);
+                return copy;
+              });
+            },
+          }
+        : undefined,
+    });
+  };
+
+  const addTrackedJob = (job: RealJob) => {
+    const nowIso = new Date().toISOString();
+    const today = getTodayDateString();
+    const newRecord: ApplicationRecord = {
+      id: job.id,
+      company: job.company,
+      role: job.title,
+      kind: inferApplicationKind(job.title),
+      link: job.link || job.sourceUrl || undefined,
+      sourceJobId: job.id,
+      channel: inferTrackChannel(job),
+      appliedOn: today,
+      status: 'saved',
+      statusChangedOn: today,
+      legacyStatus: 'saved',
+      savedAt: nowIso,
+    };
+
+    updateStoreItems((prev) => {
+      if (prev.some((e) => e.id === job.id || e.sourceJobId === job.id)) return prev;
+      return [newRecord, ...prev];
+    });
+
+    toast.success(`Tracked ${job.company} — ${job.title}`, {
+      action: {
+        label: 'Open Tracker',
+        onClick: () => {
+          setInspected(null);
+          navigateTo('TRACKER');
+        },
+      },
+      cancel: {
+        label: 'Undo',
+        onClick: () =>
+          updateStoreItems((prev) =>
+            prev.filter((e) => e.id !== job.id && e.sourceJobId !== job.id),
+          ),
+      },
+    });
+  };
+
+  const handleToggleSave = (jobId: string) => {
+    const job = matchById.get(jobId)?.job;
+    const alreadyTracked = applicationStore.items.some(
+      (e) => e.id === jobId || e.sourceJobId === jobId,
+    );
+    if (alreadyTracked) {
+      removeTrackedJob(jobId, job?.company);
+      return;
+    }
+    if (job) {
+      addTrackedJob(job);
+      return;
+    }
+    const nowIso = new Date().toISOString();
+    const today = getTodayDateString();
+    updateStoreItems((prev) => [
+      {
+        id: jobId,
+        company: '',
+        role: '',
+        kind: 'job',
+        sourceJobId: jobId,
+        channel: 'portal',
+        appliedOn: today,
+        status: 'saved',
+        statusChangedOn: today,
+        legacyStatus: 'saved',
+        savedAt: nowIso,
+      },
+      ...prev,
+    ]);
+    toast.success('Tracked in Application Tracker', {
+      action: {
+        label: 'Open Tracker',
+        onClick: () => navigateTo('TRACKER'),
+      },
+    });
+  };
+
+  const handleMarkPitched = (jobId: string) => {
+    const job = matchById.get(jobId)?.job;
+    const nowIso = new Date().toISOString();
+    const today = getTodayDateString();
+    updateStoreItems((prev) => {
+      const existing = prev.find((e) => e.id === jobId || e.sourceJobId === jobId);
+      if (existing) {
+        return prev.map((e) => {
+          if (e.id !== existing.id) return e;
+          const nextLegacyChannel =
+            e.legacyChannel === 'portal' || e.legacyChannel === 'both' ? 'both' : 'cold_pitch';
+          const nextLegacyStatus: SavedStatus =
+            e.legacyStatus === 'saved' || e.legacyStatus === 'applied' || !e.legacyStatus
+              ? 'pitched'
+              : e.legacyStatus;
+          const nextStatus: ApplicationStatus = e.status === 'saved' ? 'applied' : e.status;
+          return {
+            ...e,
+            company: e.company || job?.company || '',
+            role: e.role || job?.title || '',
+            link: e.link || job?.link || job?.sourceUrl || undefined,
+            channel: 'cold pitch',
+            status: nextStatus,
+            statusChangedOn: nextStatus !== e.status ? today : e.statusChangedOn,
+            legacyStatus: nextLegacyStatus,
+            legacyChannel: nextLegacyChannel,
+            sentAt: e.sentAt ?? nowIso,
+          };
+        });
+      }
+      return [
+        {
+          id: jobId,
+          company: job?.company ?? '',
+          role: job?.title ?? '',
+          kind: inferApplicationKind(job?.title ?? ''),
+          link: job?.link || job?.sourceUrl || undefined,
+          sourceJobId: jobId,
+          channel: 'cold pitch',
+          appliedOn: today,
+          status: 'applied',
+          statusChangedOn: today,
+          legacyStatus: 'pitched',
+          legacyChannel: 'cold_pitch',
+          savedAt: nowIso,
+          sentAt: nowIso,
+          followUpCount: 0,
+        },
+        ...prev,
+      ];
+    });
+  };
+
+  const handleMarkPortalApplied = (jobId: string) => {
+    const job = matchById.get(jobId)?.job;
+    const existingBefore = applicationStore.items.find(
+      (e) => e.id === jobId || e.sourceJobId === jobId,
+    );
+    const nowIso = new Date().toISOString();
+    const today = getTodayDateString();
+    updateStoreItems((prev) => {
+      const existing = prev.find((e) => e.id === jobId || e.sourceJobId === jobId);
+      if (existing) {
+        return prev.map((e) => {
+          if (e.id !== existing.id) return e;
+          const nextLegacyChannel =
+            e.legacyChannel === 'cold_pitch' || e.legacyChannel === 'both' ? 'both' : 'portal';
+          const nextLegacyStatus: SavedStatus =
+            e.legacyStatus === 'saved' || !e.legacyStatus ? 'applied' : e.legacyStatus;
+          const nextStatus: ApplicationStatus = e.status === 'saved' ? 'applied' : e.status;
+          return {
+            ...e,
+            company: e.company || job?.company || '',
+            role: e.role || job?.title || '',
+            link: e.link || job?.link || job?.sourceUrl || undefined,
+            status: nextStatus,
+            statusChangedOn: nextStatus !== e.status ? today : e.statusChangedOn,
+            legacyStatus: nextLegacyStatus,
+            legacyChannel: nextLegacyChannel,
+            sentAt: e.sentAt ?? nowIso,
+          };
+        });
+      }
+      return [
+        {
+          id: jobId,
+          company: job?.company ?? '',
+          role: job?.title ?? '',
+          kind: inferApplicationKind(job?.title ?? ''),
+          link: job?.link || job?.sourceUrl || undefined,
+          sourceJobId: jobId,
+          channel: 'portal',
+          appliedOn: today,
+          status: 'applied',
+          statusChangedOn: today,
+          legacyStatus: 'applied',
+          legacyChannel: 'portal',
+          savedAt: nowIso,
+          sentAt: nowIso,
+        },
+        ...prev,
+      ];
+    });
+    toast(`Opened ${job?.company ?? 'portal'} — logged as Applied`, {
+      action: {
+        label: 'Undo',
+        onClick: () => {
+          if (existingBefore) {
+            updateStoreItems((prev) =>
+              prev.map((e) => (e.id === existingBefore.id ? existingBefore : e)),
+            );
+          } else {
+            updateStoreItems((prev) =>
+              prev.filter((e) => e.id !== jobId && e.sourceJobId !== jobId),
+            );
+          }
+        },
+      },
+    });
+  };
+
+  const handleClearLocalData = () => {
+    setCandidate(null);
+    setSenderNameOverride('');
+    setApplicationStore({ version: APPLICATION_STORE_VERSION, items: [] });
+    setIsPro(false);
+    try {
+      localStorage.removeItem(LS_RESUME);
+      localStorage.removeItem(LS_SAVED);
+      localStorage.removeItem(LS_LAST_VISIT);
+      localStorage.removeItem(LS_PRO_PREVIEW);
+      localStorage.removeItem(LS_SENDER_NAME);
+      localStorage.removeItem('jobpilot_v3_digest');
+      localStorage.removeItem('jobpilot_v3_digest_subscription');
+      localStorage.removeItem('jobpilot_v3_claims');
+      localStorage.removeItem('jobpilot_v3_prep_state');
+    } catch {
+      // ignore
+    }
+    toast.success('Cleared all local browser data');
+  };
+
   const handleJumpToFeedWithQuery = (q: string) => {
     setFeedPresetQuery((prev) => ({ q, nonce: prev.nonce + 1 }));
     navigateTo('FEED');
   };
 
   const handleOpenTailorForJob = (jobId: string) => {
-    setStudioJobId(jobId);
+    setStudioJobId(jobId || null);
     navigateTo('TAILOR');
   };
 
   const handleOpenPrepForJob = (jobId: string) => {
-    setStudioJobId(jobId);
+    setStudioJobId(jobId || null);
     navigateTo('PREP');
+  };
+
+  const handleTrackFromJobDetail = (job: RealJob) => {
+    const alreadyTracked = applicationStore.items.some(
+      (e) => e.id === job.id || e.sourceJobId === job.id,
+    );
+    if (alreadyTracked) {
+      toast(`${job.company} is in your Tracker`, {
+        action: {
+          label: 'Open Tracker',
+          onClick: () => {
+            setInspected(null);
+            navigateTo('TRACKER');
+          },
+        },
+        cancel: {
+          label: 'Remove',
+          onClick: () => removeTrackedJob(job.id, job.company),
+        },
+      });
+      return;
+    }
+
+    addTrackedJob(job);
   };
 
   const handleSubscribeDigest = async (
@@ -569,8 +811,7 @@ export function App() {
   }, [isHeroOverlayHeader]);
   const scrollToLandingSection = (sectionId: 'examples' | 'how-it-works') => {
     setIsMobileMenuOpen(false);
-    if (screen !== 'CHECK' || candidate) {
-      setCandidate(null);
+    if (screen !== 'CHECK') {
       navigateTo('CHECK');
       window.setTimeout(() => {
         document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -587,6 +828,10 @@ export function App() {
           className="min-h-screen flex flex-col"
           style={{ backgroundColor: 'var(--bg-canvas)', color: 'var(--text-primary)' }}
         >
+          <a href="#main-content" className="jp-skip-link">
+            Skip to main content
+          </a>
+
           {/* FLAT HAIRLINE HEADER POWERED BY RADIX DROPDOWN + TOOLTIP + SHEET */}
           <header
             className={`${isHeroLanding ? 'fixed top-0 inset-x-0' : 'sticky top-0'} z-40 ${
@@ -618,11 +863,27 @@ export function App() {
                 </button>
               </div>
 
-              {/* Dead-Center Desktop Navigation: Jobs · Examples · How it works · Tools */}
+              {/* Dead-Center Desktop Navigation: Landing anchors on State A, workspace links inside app */}
               <nav aria-label="Primary navigation" className="hidden md:flex items-center justify-center gap-1">
+                {!isHeroLanding && (
+                  <button
+                    type="button"
+                    onClick={() => navigateTo('CHECK')}
+                    aria-current={screen === 'CHECK' ? 'page' : undefined}
+                    className={`px-3.5 py-1.5 rounded-full text-[13.5px] font-medium transition-colors inline-flex items-center ${
+                      screen === 'CHECK'
+                        ? 'bg-[var(--bg-recessed)] text-[var(--text-primary)] font-semibold'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                    }`}
+                  >
+                    <span>{candidate ? 'Matches' : 'Match CV'}</span>
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={() => navigateTo('FEED')}
+                  aria-current={screen === 'FEED' ? 'page' : undefined}
                   className={`px-3.5 py-1.5 rounded-full text-[13.5px] font-medium transition-colors inline-flex items-center ${
                     isHeroOverlayHeader
                       ? 'text-white/80 hover:text-white hover:bg-white/[0.08]'
@@ -634,29 +895,33 @@ export function App() {
                   <span>Jobs</span>
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => scrollToLandingSection('examples')}
-                  className={`px-3.5 py-1.5 rounded-full text-[13.5px] font-medium transition-colors ${
-                    isHeroOverlayHeader
-                      ? 'text-white/80 hover:text-white hover:bg-white/[0.08]'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
-                  }`}
-                >
-                  Examples
-                </button>
+                {isHeroLanding && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => scrollToLandingSection('examples')}
+                      className={`px-3.5 py-1.5 rounded-full text-[13.5px] font-medium transition-colors ${
+                        isHeroOverlayHeader
+                          ? 'text-white/80 hover:text-white hover:bg-white/[0.08]'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                      }`}
+                    >
+                      Examples
+                    </button>
 
-                <button
-                  type="button"
-                  onClick={() => scrollToLandingSection('how-it-works')}
-                  className={`px-3.5 py-1.5 rounded-full text-[13.5px] font-medium transition-colors ${
-                    isHeroOverlayHeader
-                      ? 'text-white/80 hover:text-white hover:bg-white/[0.08]'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
-                  }`}
-                >
-                  How it works
-                </button>
+                    <button
+                      type="button"
+                      onClick={() => scrollToLandingSection('how-it-works')}
+                      className={`px-3.5 py-1.5 rounded-full text-[13.5px] font-medium transition-colors ${
+                        isHeroOverlayHeader
+                          ? 'text-white/80 hover:text-white hover:bg-white/[0.08]'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                      }`}
+                    >
+                      How it works
+                    </button>
+                  </>
+                )}
 
                 {hasCheckout && (
                   <button
@@ -677,6 +942,7 @@ export function App() {
                   <DropdownMenuTrigger asChild>
                     <button
                       type="button"
+                      aria-current={isToolActive ? 'page' : undefined}
                       className={`px-3.5 py-1.5 rounded-full text-[13.5px] font-medium transition-colors inline-flex items-center gap-1 ${
                         isHeroOverlayHeader
                           ? 'text-white/80 hover:text-white hover:bg-white/[0.08]'
@@ -759,23 +1025,24 @@ export function App() {
                 </DropdownMenu>
               </nav>
 
-              {/* Right Controls (Right Rail): Sleek Saved Pill + Ghost Theme Toggle + Mobile Sheet Trigger */}
+              {/* Right Controls (Right Rail): Sleek Tracker Pill + Ghost Theme Toggle + Mobile Sheet Trigger */}
               <div className="flex items-center justify-end gap-2 shrink-0">
                 <button
                   type="button"
-                  onClick={() => navigateTo('SAVED')}
-                  className={`hidden sm:inline-flex items-center gap-1.5 h-8 px-3.5 rounded-full text-[13px] font-medium border transition-colors ${
+                  onClick={() => navigateTo('TRACKER')}
+                  aria-current={screen === 'TRACKER' || screen === 'SAVED' ? 'page' : undefined}
+                  className={`inline-flex items-center gap-1.5 h-8 px-3 sm:px-3.5 rounded-full text-[13px] font-medium border transition-colors ${
                     isHeroOverlayHeader
                       ? 'bg-white/[0.08] hover:bg-white/[0.15] border-white/[0.14] text-white'
-                      : screen === 'SAVED'
+                      : screen === 'TRACKER'
                         ? 'bg-[var(--text-primary)] border-[var(--text-primary)] text-[var(--bg-canvas)]'
                         : 'bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] border-[var(--border-default)] text-[var(--text-primary)]'
                   }`}
                 >
-                  <span>Saved</span>
-                  {savedEntries.length > 0 && (
-                    <span className="font-mono-data text-[11px] opacity-80">
-                      {savedEntries.length}
+                  <span>Tracker</span>
+                  {applicationStore.items.length > 0 && (
+                    <span className="font-mono-data text-[11px] opacity-85">
+                      {applicationStore.items.length}
                     </span>
                   )}
                 </button>
@@ -786,7 +1053,7 @@ export function App() {
                       type="button"
                       onClick={handleToggleTheme}
                       aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-                      className={`inline-flex items-center justify-center h-8 w-8 rounded-full transition-colors ${
+                      className={`inline-flex items-center justify-center h-10 w-10 sm:h-8 sm:w-8 rounded-full transition-colors ${
                         isHeroOverlayHeader
                           ? 'text-white/75 hover:text-white hover:bg-white/[0.1]'
                           : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
@@ -809,7 +1076,7 @@ export function App() {
                   onClick={() => setIsMobileMenuOpen((v) => !v)}
                   aria-label={isMobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
                   aria-expanded={isMobileMenuOpen}
-                  className={`md:hidden inline-flex items-center justify-center h-9 w-9 rounded-full border transition-colors ${
+                  className={`md:hidden inline-flex items-center justify-center h-10 w-10 sm:h-8 sm:w-8 rounded-full border transition-colors ${
                     isHeroOverlayHeader
                       ? 'bg-white/[0.08] border-white/[0.14] text-white'
                       : 'bg-[var(--bg-surface)] border-[var(--border-default)] text-[var(--text-primary)]'
@@ -849,43 +1116,101 @@ export function App() {
                 </SheetClose>
               </div>
 
-              <nav aria-label="Mobile navigation" className="space-y-0.5">
-                {(
-                  [
-                    { id: 'CHECK', label: 'Match CV' },
-                    { id: 'FEED', label: `Jobs (${jobs.length.toLocaleString()})` },
-                    { id: 'SAVED', label: `Saved (${savedEntries.length})` },
-                    { id: 'TAILOR', label: hasCheckout ? 'ATS Resume Tailor (Pro)' : 'ATS Resume Tailor' },
-                    { id: 'PREP', label: hasCheckout ? 'Interview Prep (Pro)' : 'Interview Prep' },
-                    { id: 'OFFERS', label: hasCheckout ? 'Offer & ESOP Calculator (Pro)' : 'Offer & ESOP Calculator' },
-                    { id: 'INDEX', label: 'Hiring Trends Index' },
-                    { id: 'FOUNDERS', label: 'For Founders (Preview)' },
-                  ] as { id: ActiveScreen; label: string }[]
-                ).map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => navigateTo(item.id)}
-                    className="w-full text-left px-3 py-2.5 rounded-md text-sm font-medium transition-colors"
-                    style={
-                      screen === item.id
-                        ? {
-                            backgroundColor: 'var(--bg-recessed)',
-                            color: 'var(--text-primary)',
-                            fontWeight: 600,
-                          }
-                        : { color: 'var(--text-secondary)' }
-                    }
+              <nav aria-label="Mobile navigation" className="space-y-3">
+                <div className="space-y-0.5">
+                  <div
+                    className="px-3 pt-1 pb-1 font-mono-data text-[11px] uppercase tracking-wider"
+                    style={{ color: 'var(--text-muted)' }}
                   >
-                    {item.label}
+                    Workspace
+                  </div>
+                  {(
+                    [
+                      { id: 'CHECK', label: candidate ? 'Matches' : 'Match CV' },
+                      { id: 'FEED', label: `Jobs (${jobs.length.toLocaleString()})` },
+                      { id: 'TRACKER', label: `Tracker (${applicationStore.items.length})` },
+                    ] as { id: ActiveScreen; label: string }[]
+                  ).map((item) => {
+                    const isActive =
+                      screen === item.id || (item.id === 'TRACKER' && screen === 'SAVED');
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => navigateTo(item.id)}
+                        aria-current={isActive ? 'page' : undefined}
+                        className="w-full text-left px-3 py-2.5 rounded-md text-sm font-medium transition-colors"
+                        style={
+                          isActive
+                            ? {
+                                backgroundColor: 'var(--bg-recessed)',
+                                color: 'var(--text-primary)',
+                                fontWeight: 600,
+                              }
+                            : { color: 'var(--text-secondary)' }
+                        }
+                      >
+                        {item.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="space-y-0.5 pt-2 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+                  <div
+                    className="px-3 pb-1 font-mono-data text-[11px] uppercase tracking-wider"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    Tools
+                  </div>
+                  {(
+                    [
+                      { id: 'TAILOR', label: hasCheckout ? 'ATS Resume Tailor (Pro)' : 'ATS Resume Tailor' },
+                      { id: 'PREP', label: hasCheckout ? 'Interview Prep (Pro)' : 'Interview Prep' },
+                      { id: 'OFFERS', label: hasCheckout ? 'Offer & ESOP Calculator (Pro)' : 'Offer & ESOP Calculator' },
+                      { id: 'INDEX', label: 'Hiring Trends Index' },
+                    ] as { id: ActiveScreen; label: string }[]
+                  ).map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => navigateTo(item.id)}
+                      aria-current={screen === item.id ? 'page' : undefined}
+                      className="w-full text-left px-3 py-2.5 rounded-md text-sm font-medium transition-colors"
+                      style={
+                        screen === item.id
+                          ? {
+                              backgroundColor: 'var(--bg-recessed)',
+                              color: 'var(--text-primary)',
+                              fontWeight: 600,
+                            }
+                          : { color: 'var(--text-secondary)' }
+                      }
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="space-y-0.5 pt-2 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMobileMenuOpen(false);
+                      setIsPrivacyOpen(true);
+                    }}
+                    className="w-full text-left px-3 py-2.5 rounded-md text-sm font-medium transition-colors"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    Privacy &amp; Sources
                   </button>
-                ))}
+                </div>
               </nav>
             </SheetContent>
           </Sheet>
 
           {/* MAIN CONTENT */}
-          <main className="flex-1">
+          <main id="main-content" className="flex-1">
             {sharedSnapshot && (
               <div className="max-w-6xl mx-auto px-4 sm:px-8 pt-6 no-print">
                 <section
@@ -956,7 +1281,7 @@ export function App() {
               </div>
             )}
 
-            {feedError && screen !== 'CHECK' ? (
+            {feedError && screen !== 'CHECK' && screen !== 'TRACKER' ? (
               <div className="px-4 sm:px-8 py-16">
                 <ErrorState
                   title="Unable to load job feed"
@@ -964,7 +1289,7 @@ export function App() {
                   onRetry={handleReloadFeed}
                 />
               </div>
-            ) : !feed && !(screen === 'CHECK' && !candidate) ? (
+            ) : !feed && screen !== 'TRACKER' && !(screen === 'CHECK' && !candidate) ? (
               <div className="px-4 sm:px-8 py-20">
                 <LoadingState />
               </div>
@@ -984,7 +1309,11 @@ export function App() {
                     totalJobs={jobs.length}
                     feedStats={feed?.stats}
                     fetchedAt={feed?.fetchedAt ?? ''}
-                    onSetCandidate={setCandidate}
+                    matchRegionScope={matchRegionScope}
+                    onChangeMatchRegionScope={setMatchRegionScope}
+                    onTrackJob={handleTrackFromJobDetail}
+                    savedIds={savedIds}
+                    onSetCandidate={handleSetCandidate}
                     onAddSkill={handleAddSkill}
                     onRemoveSkill={handleRemoveSkill}
                     onGoToFeed={() => navigateTo('FEED')}
@@ -996,7 +1325,7 @@ export function App() {
                     onOpenTailorForJob={handleOpenTailorForJob}
                     onOpenPrepForJob={handleOpenPrepForJob}
                     onOpenOfferLab={() => navigateTo('OFFERS')}
-                    onOpenSaved={() => navigateTo('SAVED')}
+                    onOpenSaved={() => navigateTo('TRACKER')}
                     onOpenPrivacy={() => setIsPrivacyOpen(true)}
                   />
                 )}
@@ -1006,6 +1335,8 @@ export function App() {
                     key={feedPresetQuery.nonce}
                     matches={allMatches}
                     candidate={candidate}
+                    senderName={effectiveSenderName}
+                    onChangeSenderName={handleChangeSenderName}
                     feedStats={feed.stats}
                     fetchedAt={feed.fetchedAt}
                     newSinceLastVisit={newSinceLastVisit}
@@ -1013,6 +1344,7 @@ export function App() {
                     initialQuery={feedPresetQuery.q}
                     isPro={effectiveIsPro}
                     onToggleSave={handleToggleSave}
+                    onTrackJob={handleTrackFromJobDetail}
                     onMarkPitched={handleMarkPitched}
                     onMarkPortalApplied={handleMarkPortalApplied}
                     onInspectMatch={(m, initialView = 'post') => {
@@ -1059,22 +1391,22 @@ export function App() {
                   />
                 )}
 
-                {screen === 'SAVED' && feed && (
-                  <SavedJobsView
-                    savedEntries={savedEntries}
+                {(screen === 'TRACKER' || screen === 'SAVED') && (
+                  <ApplicationTrackerView
+                    key={trackerPrefill?.nonce ?? 0}
+                    items={applicationStore.items}
                     matchById={matchById}
                     candidate={candidate}
-                    onUpdateStatus={handleUpdateStatus}
-                    onUpdateNotes={handleUpdateNotes}
-                    onMarkFollowUpSent={handleMarkFollowUpSent}
-                    onLogManualPortalApp={handleLogManualPortalApp}
-                    onRemoveSaved={handleRemoveSaved}
+                    senderName={effectiveSenderName}
+                    onChangeSenderName={handleChangeSenderName}
+                    prefill={trackerPrefill}
+                    onClearPrefill={() => setTrackerPrefill(null)}
+                    onChangeItems={updateStoreItems}
                     onInspectMatch={(m, initialView = 'post') =>
                       setInspected({ jobId: m.job.id, initialView })
                     }
                     onOpenTailorForJob={handleOpenTailorForJob}
                     onOpenPrepForJob={handleOpenPrepForJob}
-                    onGoToFeed={() => navigateTo('FEED')}
                   />
                 )}
 
@@ -1123,7 +1455,7 @@ export function App() {
                       JobPilot
                     </span>
                   </div>
-                  <p className="text-xs sm:text-[13px] leading-relaxed max-w-xs">
+                  <p className="text-xs sm:text-[13px] leading-relaxed max-w-xs text-pretty">
                     Private startup job matching for engineers. Resume parsing and role scoring run locally in your browser with zero server uploads.
                   </p>
                 </div>
@@ -1152,6 +1484,11 @@ export function App() {
                     <li>
                       <button type="button" onClick={() => navigateTo('FEED')} className="hover:underline">
                         Live Roles
+                      </button>
+                    </li>
+                    <li>
+                      <button type="button" onClick={() => navigateTo('TRACKER')} className="hover:underline">
+                        Application Tracker
                       </button>
                     </li>
                     <li>
@@ -1241,28 +1578,39 @@ export function App() {
 
           {/* Accessible Job Detail Slide-Over Sheet (Radix Dialog) */}
           {inspectedMatch && (
-            <JobDetailSheet
-              key={`${inspectedMatch.job.id}-${inspected?.initialView ?? 'post'}-${candidate?.skills.length ?? 0}`}
-              match={inspectedMatch}
-              candidate={candidate}
-              isSaved={savedIds.has(inspectedMatch.job.id)}
-              onToggleSave={handleToggleSave}
-              onMarkPitched={handleMarkPitched}
-              onMarkPortalApplied={handleMarkPortalApplied}
-              onOpenTailorForJob={handleOpenTailorForJob}
-              onClose={() => setInspected(null)}
-              initialView={inspected?.initialView ?? 'post'}
-            />
+            <Suspense fallback={null}>
+              <JobDetailSheet
+                key={`${inspectedMatch.job.id}-${inspected?.initialView ?? 'post'}-${candidate?.skills.length ?? 0}`}
+                match={inspectedMatch}
+                candidate={candidate}
+                senderName={effectiveSenderName}
+                onChangeSenderName={handleChangeSenderName}
+                isPro={effectiveIsPro}
+                onOpenPricing={() => setIsPricingOpen(true)}
+                isSaved={savedIds.has(inspectedMatch.job.id)}
+                onToggleSave={handleToggleSave}
+                onTrackJob={handleTrackFromJobDetail}
+                onMarkPitched={handleMarkPitched}
+                onMarkPortalApplied={handleMarkPortalApplied}
+                onOpenTailorForJob={handleOpenTailorForJob}
+                onClose={() => setInspected(null)}
+                initialView={inspected?.initialView ?? 'post'}
+              />
+            </Suspense>
           )}
 
           {/* Privacy & Data Sources Dialog (Radix Dialog) */}
-          <PrivacyModal
-            isOpen={isPrivacyOpen}
-            onClose={() => setIsPrivacyOpen(false)}
-            sources={feed?.sources ?? []}
-            fetchedAt={feed?.fetchedAt ?? ''}
-            onClearLocalData={handleClearLocalData}
-          />
+          {isPrivacyOpen && (
+            <Suspense fallback={null}>
+              <PrivacyModal
+                isOpen={isPrivacyOpen}
+                onClose={() => setIsPrivacyOpen(false)}
+                sources={feed?.sources ?? []}
+                fetchedAt={feed?.fetchedAt ?? ''}
+                onClearLocalData={handleClearLocalData}
+              />
+            </Suspense>
+          )}
 
           {/* Build / Pricing Dialog (Radix Dialog) */}
           <Suspense fallback={null}>

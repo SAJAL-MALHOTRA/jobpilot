@@ -48,6 +48,8 @@ export interface CandidateResume {
   sourceLabel: string;
   rawText: string;
   name: string;
+  /** Optional user-entered sign-off name persisted across cold pitches and follow-ups */
+  senderName?: string;
   email: string | null;
   skills: string[];
   roles: string[];
@@ -66,6 +68,8 @@ export interface JobMatchResult {
   score: number;
   tier: MatchTier;
   tierLabel: 'Strong fit' | 'Good fit' | 'Stretch';
+  /** True when the posting lists no concrete stack keywords (displayed as "Unlisted stack · Role fit", not a %) */
+  unlistedStack?: boolean;
   jobSkills: string[];
   matchedSkills: string[];
   missingSkills: string[];
@@ -130,6 +134,59 @@ export interface SavedJobEntry {
   manualTitle?: string;
 }
 
+export type ApplicationKind = 'internship' | 'job';
+
+export type ApplicationChannel = 'portal' | 'cold pitch' | 'referral' | 'campus';
+
+export type ApplicationStatus =
+  | 'saved'
+  | 'applied'
+  | 'oa_pending'
+  | 'oa_cleared'
+  | 'interview_pending'
+  | 'interviewed'
+  | 'offer'
+  | 'rejected'
+  | 'withdrawn';
+
+export interface ApplicationRecord {
+  id: string;
+  company: string;
+  role: string;
+  kind: ApplicationKind;
+  link?: string;
+  sourceJobId?: string;
+  channel: ApplicationChannel;
+  appliedOn: string;
+  status: ApplicationStatus;
+  statusChangedOn: string;
+  nextFollowUpOn?: string;
+  responseOn?: string;
+  note?: string;
+  /** Preserved metadata for backwards compatibility with #/saved */
+  legacyStatus?: SavedStatus;
+  legacyChannel?: OutreachChannel;
+  savedAt?: string;
+  sentAt?: string;
+  repliedAt?: string;
+  followUpCount?: number;
+}
+
+export interface ApplicationStore {
+  version: number;
+  items: ApplicationRecord[];
+}
+
+export interface TrackerPrefill {
+  company: string;
+  role: string;
+  kind: ApplicationKind;
+  link?: string;
+  sourceJobId?: string;
+  channel: ApplicationChannel;
+  nonce: number;
+}
+
 export type ActiveScreen =
   | 'CHECK'
   | 'FEED'
@@ -137,5 +194,6 @@ export type ActiveScreen =
   | 'PREP'
   | 'OFFERS'
   | 'SAVED'
+  | 'TRACKER'
   | 'INDEX'
   | 'FOUNDERS';
