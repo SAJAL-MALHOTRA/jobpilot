@@ -190,7 +190,7 @@ export const VerifiedCompaniesStrip: React.FC<VerifiedCompaniesStripProps> = ({
           className="text-xs font-medium tracking-[-0.01em]"
           style={{ color: 'var(--text-muted)' }}
         >
-          Pulled directly from public ATS boards — click any company to filter open roles
+          Live startup boards · click to filter
         </span>
       </div>
 
@@ -227,7 +227,7 @@ export const VerifiedCompaniesStrip: React.FC<VerifiedCompaniesStripProps> = ({
               {company}
             </span>
             <span
-              className="font-mono-data text-[11px] px-1.5 py-0.5 rounded-xs"
+              className="font-mono-data text-xs px-1.5 py-0.5 rounded-xs"
               style={{
                 backgroundColor: 'var(--bg-recessed)',
                 color: 'var(--text-muted)',

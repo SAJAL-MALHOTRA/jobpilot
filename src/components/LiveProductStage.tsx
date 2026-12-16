@@ -17,6 +17,9 @@ interface LiveProductStageProps {
 
 type ArtifactTab = 'fit' | 'diff' | 'pitch';
 
+const GENERIC_SHOWCASE_EMAIL_RE =
+  /^(?:recruiting|careers|jobs|hr|talent|hiring|people|peopleops|info|hello|support|contact|team|resume)@/i;
+
 const EXCLUDED_SHOWCASE_LEVEL_RE =
   /\b(intern|internship|co-op|student|trainee|staff|principal|director|manager|vp)\b/i;
 
@@ -127,8 +130,11 @@ export const LiveProductStage: React.FC<LiveProductStageProps> = ({
       const hasGap = missingSkills.length >= 1;
       const hasRichGap = missingSkills.length >= 1 && missingSkills.length <= 5;
       const singleRoleClean = !job.title.includes(',');
+      const hasDirectPersonalEmail = Boolean(
+        job.contactEmail && !GENERIC_SHOWCASE_EMAIL_RE.test(job.contactEmail.trim()),
+      );
       return (
-        (job.contactEmail ? 900 : 0) +
+        (hasDirectPersonalEmail ? 900 : 0) +
         (hasGap ? 350 : 0) +
         (tier === 'strong' ? 500 : tier === 'good' ? 300 : 0) +
         (matchedSkills.length >= 2 ? 200 : 0) +
@@ -222,20 +228,19 @@ export const LiveProductStage: React.FC<LiveProductStageProps> = ({
   return (
     <section
       id="examples"
-      className="scroll-mt-20 max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 pt-24 pb-20 sm:pt-32 sm:pb-28"
+      className="scroll-mt-20 max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 pt-16 pb-14 sm:pt-20 sm:pb-20"
       aria-label="Example output artifacts from JobPilot"
     >
       {/* Sharp, outcome-driven section header */}
-      <div className="max-w-2xl space-y-3 mb-10 sm:mb-12">
+      <div className="max-w-xl space-y-2 mb-8 sm:mb-10">
         <h2
-          className="font-editorial text-[clamp(26px,3vw,40px)] font-bold leading-[1.1] tracking-[-0.03em] text-balance"
+          className="font-editorial text-[clamp(26px,3vw,38px)] font-bold leading-[1.1] tracking-[-0.03em] text-balance"
           style={{ color: 'var(--text-primary)' }}
         >
           Skip the portal. Reach the team directly.
         </h2>
         <p className="text-sm sm:text-base leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-          Turn your resume into a sharp hiring-manager note, a tailored bullet rewrite, and an exact skill
-          check for any open startup role — ready in seconds.
+          One resume in. Direct pitch, bullet diff, and skill fit out.
         </p>
       </div>
 
@@ -431,10 +436,7 @@ export const LiveProductStage: React.FC<LiveProductStageProps> = ({
               </div>
             </div>
 
-            <div className="pt-4 border-t flex items-center justify-between gap-3" style={{ borderColor: 'var(--border-subtle)' }}>
-              <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                Want to test this sample live?
-              </span>
+            <div className="pt-4 border-t flex items-center justify-end gap-3" style={{ borderColor: 'var(--border-subtle)' }}>
               <button
                 type="button"
                 onClick={() => onLoadFullSample(sampleCandidate)}
@@ -565,10 +567,10 @@ export const LiveProductStage: React.FC<LiveProductStageProps> = ({
                   <div className="space-y-5">
                     <div className="space-y-1">
                       <h3 className="font-editorial text-lg sm:text-xl font-bold tracking-[-0.02em]" style={{ color: 'var(--text-primary)' }}>
-                        Fact-locked ATS bullet tailoring &amp; rewrite
+                        Fact-locked bullet diff
                       </h3>
                       <p className="text-xs sm:text-sm" style={{ color: 'var(--text-secondary)' }}>
-                        Reorders your strongest bullets to the top and tightens vague phrasing with an X-Y-Z diff using only metrics already in your source CV.
+                        Tightens vague bullets using only metrics already in your CV.
                       </p>
                     </div>
 
@@ -635,13 +637,13 @@ export const LiveProductStage: React.FC<LiveProductStageProps> = ({
                   className="space-y-6 flex-1 flex flex-col justify-between"
                 >
                   <div className="space-y-4">
-                    <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-2">
                       <h3 className="font-editorial text-lg sm:text-xl font-bold tracking-[-0.02em]" style={{ color: 'var(--text-primary)' }}>
                         Direct outreach draft
                       </h3>
-                      <p className="text-xs sm:text-sm" style={{ color: 'var(--text-secondary)' }}>
-                        Short enough for a hiring manager to read in ten seconds, anchored in real work.
-                      </p>
+                      <span className="font-mono-data text-xs" style={{ color: 'var(--text-muted)' }}>
+                        10-second read
+                      </span>
                     </div>
 
                     <div

@@ -100,7 +100,6 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
   onOpenTailorForJob,
   onOpenPrepForJob,
   onOpenOfferLab,
-  onOpenSaved,
   onOpenPrivacy,
 }) => {
   const [isDragging, setIsDragging] = useState(false);
@@ -374,7 +373,6 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
   if (!candidate || !report) {
     const formattedJobs = totalJobs.toLocaleString();
     const atsBoards = feedStats?.atsBoardsActive ?? 160;
-    const firstJobId = jobs[0]?.id ?? '';
 
     const handleScrollToComposer = () => {
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -432,14 +430,10 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
               </h1>
 
               <p
-                className="text-sm sm:text-[16px] leading-relaxed max-w-xl mx-auto text-white"
+                className="text-sm sm:text-[16px] leading-relaxed max-w-lg mx-auto text-white/95"
                 style={{ color: '#FFFFFF' }}
               >
-                Chat your stack, paste your resume, or drop a PDF. Matched locally against{' '}
-                <span className="font-semibold text-white">
-                  {totalJobs > 0 ? `${formattedJobs} live roles` : 'live startup roles'}
-                </span>{' '}
-                from {atsBoards} public ATS boards and HN — 0 KB uploaded.
+                Paste your CV, drop a PDF, or type your stack — matched locally.
               </p>
             </section>
 
@@ -523,7 +517,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                       placeholder={
                         isParsing
                           ? 'Parsing resume locally…'
-                          : 'Describe your stack & years of experience, paste your CV, or drop a PDF here…'
+                          : 'Paste your CV, type your stack, or drop a PDF…'
                       }
                       disabled={isParsing || chatStatus !== 'idle'}
                       className="jp-chatbox-textarea w-full resize-none bg-transparent text-[15px] leading-relaxed outline-none placeholder:text-[var(--text-muted)]"
@@ -705,7 +699,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
 
         {/* 3. SINGLE QUIET VERIFIED STARTUPS STRIP (FULL-BLEED, ZERO STACKED MARQUEE CLUTTER) */}
         <div
-          className="w-full py-10 sm:py-12 border-b"
+          className="w-full py-8 sm:py-9 border-b"
           style={{ borderColor: 'var(--border-subtle)' }}
         >
           <VerifiedCompaniesStrip
@@ -730,48 +724,42 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
         {/* 5. ARCHITECTURAL LOCAL-FIRST PIPELINE SPLIT (#how-it-works — CONTRASTING RECESSED BAND) */}
         <section
           id="how-it-works"
-          className="scroll-mt-20 border-y py-20 sm:py-28"
+          className="scroll-mt-20 border-t py-14 sm:py-20"
           style={{
             backgroundColor: 'var(--bg-recessed)',
             borderColor: 'var(--border-subtle)',
           }}
           aria-label="How JobPilot matches locally"
         >
-          <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center">
-            <div className="lg:col-span-5 space-y-6">
-              <div className="space-y-3">
-                <h2
-                  className="font-editorial text-[clamp(26px,3vw,40px)] font-bold leading-[1.1] tracking-[-0.03em] text-balance"
-                  style={{ color: 'var(--text-primary)' }}
-                >
-                  Your resume never leaves your tab.
-                </h2>
-                <p className="text-sm sm:text-base leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                  Most job boards upload your PDF to third-party servers, recycle stale listings, and hide how
-                  matches are ranked. JobPilot parses your resume locally and scores it with an open formula.
-                </p>
-              </div>
+          <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+            <div className="lg:col-span-5 space-y-5">
+              <h2
+                className="font-editorial text-[clamp(26px,3vw,38px)] font-bold leading-[1.1] tracking-[-0.03em] text-balance"
+                style={{ color: 'var(--text-primary)' }}
+              >
+                Your resume never leaves your tab.
+              </h2>
 
               <dl className="divide-y divide-[var(--border-subtle)] border-t border-[var(--border-subtle)]">
                 {[
                   {
-                    term: 'Zero server uploads',
-                    detail: 'PDF and text parsing run locally in a browser worker — check the Network tab anytime.',
+                    term: 'Zero uploads',
+                    detail: 'Parsed in a browser worker. Check the Network tab.',
                   },
                   {
-                    term: 'Direct ATS boards',
-                    detail: `Openings pulled straight from ${atsBoards} public Greenhouse, Lever, Ashby, and HN boards.`,
+                    term: `${atsBoards} direct ATS boards`,
+                    detail: 'Greenhouse, Lever, Ashby, and HN — no scrapers.',
                   },
                   {
-                    term: 'Inspectable scoring',
-                    detail: 'Every match explains exact matched skills, missing requirements, and transparent scoring weights — zero black-box AI.',
+                    term: 'Open scoring',
+                    detail: 'Exact matched and missing skills. No black-box AI.',
                   },
                 ].map((row) => (
-                  <div key={row.term} className="py-4 space-y-1">
+                  <div key={row.term} className="py-3.5 space-y-0.5">
                     <dt className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
                       {row.term}
                     </dt>
-                    <dd className="text-xs sm:text-[13.5px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                    <dd className="text-xs sm:text-sm" style={{ color: 'var(--text-secondary)' }}>
                       {row.detail}
                     </dd>
                   </div>
@@ -785,95 +773,19 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
           </div>
         </section>
 
-        {/* 6. REPLY-RATE WORKSPACE LOOP — FOCUSED STRICTLY ON LANDING REPLIES */}
+        {/* 6. HIGH-CONTRAST CLOSING BOOKEND ECHOING THE HERO HORIZON */}
         <section
-          className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 py-20 sm:py-28"
-          aria-label="Reply-rate workflow tools"
-        >
-          <div className="max-w-2xl space-y-3 mb-10 sm:mb-12">
-            <h2
-              className="font-editorial text-[clamp(26px,3vw,40px)] font-bold leading-[1.1] tracking-[-0.03em] text-balance"
-              style={{ color: 'var(--text-primary)' }}
-            >
-              Built to turn cold pitches into replies.
-            </h2>
-            <p className="text-sm sm:text-base leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              Skip ghost listings and generic Easy Apply forms. Tailor your proof, find who is hiring, and
-              measure your real reply rate against portal applications.
-            </p>
-          </div>
-
-          <div className="border-t border-b border-[var(--border-subtle)] divide-y divide-[var(--border-subtle)]">
-            {[
-              {
-                name: 'Fresh Startup Roles (≤45 days)',
-                summary:
-                  'Stale ghost listings are filtered out automatically. Every role pairs direct ATS postings with verified emails or 1-click hiring-manager lookup.',
-                action: 'Browse roles',
-                onClick: onGoToFeed,
-              },
-              {
-                name: 'Fact-Locked ATS Tailor',
-                summary:
-                  'Prioritizes the exact bullets on your CV that match a target startup stack and exports a clean single-column PDF with zero fabricated claims.',
-                action: 'Open Tailor',
-                onClick: () => onOpenTailorForJob(firstJobId ?? ''),
-              },
-              {
-                name: 'Application Tracker & Follow-Ups',
-                summary:
-                  'Logs cold pitches alongside portal, campus, and referral applications, tracks responses by channel, and surfaces suggested +7d follow-ups due today.',
-                action: 'Open Tracker',
-                onClick: () => (onOpenSaved ? onOpenSaved() : onGoToFeed()),
-              },
-            ].map((studio) => (
-              <button
-                key={studio.name}
-                type="button"
-                onClick={studio.onClick}
-                className="w-full text-left py-6 sm:py-7 px-3 sm:px-5 transition-colors hover:bg-[var(--bg-hover)] grid grid-cols-1 md:grid-cols-12 gap-3 md:gap-6 items-center group"
-              >
-                <div className="md:col-span-4">
-                  <span
-                    className="font-editorial text-lg sm:text-xl font-bold tracking-[-0.02em]"
-                    style={{ color: 'var(--text-primary)' }}
-                  >
-                    {studio.name}
-                  </span>
-                </div>
-                <p
-                  className="md:col-span-6 text-xs sm:text-sm leading-relaxed"
-                  style={{ color: 'var(--text-secondary)' }}
-                >
-                  {studio.summary}
-                </p>
-                <div className="md:col-span-2 flex md:justify-end">
-                  <span
-                    className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold"
-                    style={{ color: 'var(--accent-text)' }}
-                  >
-                    <span>{studio.action}</span>
-                    <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
-                  </span>
-                </div>
-              </button>
-            ))}
-          </div>
-        </section>
-
-        {/* 7. HIGH-CONTRAST CLOSING BOOKEND ECHOING THE HERO HORIZON */}
-        <section
-          className="jp-closing-band py-20 sm:py-28 px-4 sm:px-8 lg:px-12 text-center"
+          className="jp-closing-band py-16 sm:py-20 px-4 sm:px-8 lg:px-12 text-center"
           aria-label="Start matching your resume"
         >
-          <div className="max-w-2xl mx-auto space-y-6">
-            <h2 className="font-editorial text-[clamp(28px,3.6vw,46px)] font-bold leading-[1.08] tracking-[-0.03em] text-white text-balance">
+          <div className="max-w-xl mx-auto space-y-5">
+            <h2 className="font-editorial text-[clamp(26px,3.4vw,42px)] font-bold leading-[1.08] tracking-[-0.03em] text-white text-balance">
               Know where you stand before you apply.
             </h2>
-            <p className="text-sm sm:text-base leading-relaxed max-w-lg mx-auto text-white/75">
-              Drop your PDF or type your stack once. Get ranked startup fits and exact skill gaps in under two seconds.
+            <p className="text-sm sm:text-base leading-relaxed text-white/75">
+              Drop a PDF or type your stack. Zero uploads.
             </p>
-            <div className="flex flex-wrap items-center justify-center gap-4 pt-2">
+            <div className="flex flex-wrap items-center justify-center gap-4 pt-1">
               <TactileButton size="md" onClick={handleScrollToComposer}>
                 <span>Drop your CV</span>
                 <ArrowUp className="w-4 h-4" />
@@ -884,7 +796,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                 className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-9 text-sm font-medium text-white/80 hover:text-white transition-colors px-2 py-2"
               >
                 <span>
-                  Browse all {totalJobs > 0 ? `${formattedJobs} ` : ''}roles
+                  Browse {totalJobs > 0 ? `${formattedJobs} ` : ''}roles
                 </span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
