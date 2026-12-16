@@ -111,6 +111,7 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
   const [view, setView] = useState<JobDetailViewTab>(initialView);
   const [copied, setCopied] = useState<'email' | 'bullets' | null>(null);
   const [pitchFocusNonce, setPitchFocusNonce] = useState(0);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
   const tabpanelRef = useRef<HTMLDivElement>(null);
 
   const tailorPreview = useMemo(() => {
@@ -121,7 +122,12 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
   useEffect(() => {
     if (initialView === 'pitch' && match) {
       const timer = window.setTimeout(() => {
-        tabpanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        if (scrollContainerRef.current && tabpanelRef.current) {
+          scrollContainerRef.current.scrollTo({
+            top: Math.max(0, tabpanelRef.current.offsetTop - 16),
+            behavior: 'smooth',
+          });
+        }
         setPitchFocusNonce((n) => n + 1);
       }, 120);
       return () => window.clearTimeout(timer);
@@ -137,12 +143,29 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
   );
   const contactLinks = buildHiringContactLinks(job);
 
+  const scrollSheetToTabpanel = () => {
+    window.requestAnimationFrame(() => {
+      if (scrollContainerRef.current && tabpanelRef.current) {
+        scrollContainerRef.current.scrollTo({
+          top: Math.max(0, tabpanelRef.current.offsetTop - 16),
+          behavior: 'smooth',
+        });
+      }
+    });
+  };
+
+  const handleTabChange = (next: JobDetailViewTab) => {
+    setView(next);
+    if (next === 'pitch') {
+      scrollSheetToTabpanel();
+      setPitchFocusNonce((n) => n + 1);
+    }
+  };
+
   const handleJumpToPitch = () => {
     setView('pitch');
-    window.requestAnimationFrame(() => {
-      tabpanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      setPitchFocusNonce((n) => n + 1);
-    });
+    scrollSheetToTabpanel();
+    setPitchFocusNonce((n) => n + 1);
   };
 
   const handleCopyEmail = async () => {
@@ -195,7 +218,10 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
         </div>
 
         {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto px-5 sm:px-7 py-6 space-y-5">
+        <div
+          ref={scrollContainerRef}
+          className="flex-1 overflow-y-auto px-5 sm:px-7 py-5 space-y-4"
+        >
           {/* Header Block */}
           <div className="space-y-3">
             <div className="space-y-1">
@@ -229,7 +255,7 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
 
             {/* Primary Actions via Radix Slot (Button asChild) */}
             <div className="flex flex-wrap items-center gap-2 pt-1">
-              {preferColdPitch && (
+              {preferColdPitch && view !== 'pitch' && (
                 <Button variant="primary" size="sm" onClick={handleJumpToPitch}>
                   <Mail className="w-3.5 h-3.5" />
                   <span>Cold Pitch</span>
@@ -272,67 +298,12 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
             </div>
           </div>
 
-          {/* Shared Match Breakdown (only when resume is loaded) */}
-          {candidate && <MatchBreakdown match={match} />}
-
-          {/* Direct Email OR 1-Click Hiring-Manager Finder Banner */}
-          {job.contactEmail ? (
-            <div
-              className="px-4 py-3 rounded-md border flex flex-wrap items-center justify-between gap-3"
-              style={{
-                backgroundColor: 'var(--bg-recessed)',
-                borderColor: 'var(--border-subtle)',
-              }}
-            >
-              <div className="flex items-center gap-2 text-xs min-w-0">
-                <Mail className="w-4 h-4 shrink-0" style={{ color: 'var(--ok-fg)' }} />
-                <span style={{ color: 'var(--text-secondary)' }}>Verified email in post:</span>
-                <span className="font-mono-data font-medium truncate" style={{ color: 'var(--text-primary)' }}>
-                  {job.contactEmail}
-                </span>
-              </div>
-              <Button variant="secondary" size="sm" onClick={handleCopyEmail}>
-                {copied === 'email' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                <span>{copied === 'email' ? 'Copied' : 'Copy'}</span>
-              </Button>
-            </div>
-          ) : (
-            <div
-              className="px-4 py-3 rounded-md border flex flex-wrap items-center justify-between gap-3"
-              style={{
-                backgroundColor: 'var(--bg-recessed)',
-                borderColor: 'var(--border-subtle)',
-              }}
-            >
-              <div className="flex items-center gap-2 text-xs min-w-0">
-                <Users className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-text)' }} />
-                <span style={{ color: 'var(--text-secondary)' }}>
-                  {job.sourceType === 'ats' ? 'No email in ATS post' : 'No email in HN post'} — find the hiring manager at <strong style={{ color: 'var(--text-primary)' }}>{job.company}</strong>:
-                </span>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <Button variant="secondary" size="sm" asChild>
-                  <a href={contactLinks.linkedinPeopleUrl} target="_blank" rel="noopener noreferrer">
-                    <span>LinkedIn Managers</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
-                </Button>
-                <Button variant="ghost" size="sm" asChild>
-                  <a href={contactLinks.xSearchUrl} target="_blank" rel="noopener noreferrer">
-                    <span>X Search</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
-                </Button>
-              </div>
-            </div>
-          )}
-
           {/* 3-Tab Action Workspace: Role & Fit · Cold Pitch · Tailor Bullets */}
           <Tabs
             ariaLabel="Role post, cold pitch, or tailored bullets"
             panelId="job-sheet-tabpanel"
             value={view}
-            onChange={setView}
+            onChange={handleTabChange}
             options={[
               { id: 'post', label: 'Role & Fit' },
               { id: 'pitch', label: 'Cold Pitch' },
@@ -342,7 +313,64 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
 
           <div id="job-sheet-tabpanel" ref={tabpanelRef} role="tabpanel" className="scroll-mt-4">
             {view === 'post' && (
-              <div className="space-y-4 pb-8">{renderTextWithLinks(job.text)}</div>
+              <div className="space-y-4 pb-8">
+                {/* Shared Match Breakdown (only when resume is loaded) */}
+                {candidate && <MatchBreakdown match={match} />}
+
+                {/* Direct Email OR 1-Click Hiring-Manager Finder Banner */}
+                {job.contactEmail ? (
+                  <div
+                    className="px-4 py-3 border-l-2 flex flex-wrap items-center justify-between gap-3"
+                    style={{
+                      backgroundColor: 'var(--bg-recessed)',
+                      borderColor: 'var(--ok-fg)',
+                    }}
+                  >
+                    <div className="flex items-center gap-2 text-xs min-w-0">
+                      <Mail className="w-4 h-4 shrink-0" style={{ color: 'var(--ok-fg)' }} />
+                      <span style={{ color: 'var(--text-secondary)' }}>Verified email in post:</span>
+                      <span className="font-mono-data font-medium truncate" style={{ color: 'var(--text-primary)' }}>
+                        {job.contactEmail}
+                      </span>
+                    </div>
+                    <Button variant="secondary" size="sm" onClick={handleCopyEmail}>
+                      {copied === 'email' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                      <span>{copied === 'email' ? 'Copied' : 'Copy'}</span>
+                    </Button>
+                  </div>
+                ) : (
+                  <div
+                    className="px-4 py-3 border-l-2 flex flex-wrap items-center justify-between gap-3"
+                    style={{
+                      backgroundColor: 'var(--bg-recessed)',
+                      borderColor: 'var(--accent)',
+                    }}
+                  >
+                    <div className="flex items-center gap-2 text-xs min-w-0">
+                      <Users className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-text)' }} />
+                      <span style={{ color: 'var(--text-secondary)' }}>
+                        {job.sourceType === 'ats' ? 'No email in ATS post' : 'No email in HN post'} — find the hiring manager at <strong style={{ color: 'var(--text-primary)' }}>{job.company}</strong>:
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button variant="secondary" size="sm" asChild>
+                        <a href={contactLinks.linkedinPeopleUrl} target="_blank" rel="noopener noreferrer">
+                          <span>LinkedIn Managers</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      </Button>
+                      <Button variant="ghost" size="sm" asChild>
+                        <a href={contactLinks.xSearchUrl} target="_blank" rel="noopener noreferrer">
+                          <span>X Search</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      </Button>
+                    </div>
+                  </div>
+                )}
+
+                {renderTextWithLinks(job.text)}
+              </div>
             )}
 
             {view === 'pitch' && (

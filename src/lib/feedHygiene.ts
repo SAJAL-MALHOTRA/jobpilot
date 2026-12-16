@@ -11,25 +11,25 @@ const CLOSED_POST_RE =
  * Note: `\bU\.S\.(?!\w)` intentionally avoids a trailing `\b` after `.`.
  */
 const REGION_RESTRICTED_RE =
-  /\b(?:United States|Canada|Waterloo|Toronto|Vancouver|Montreal|United Kingdom|London|Europe|EMEA|Germany|Berlin|Munich|France|Paris|Spain|Madrid|Barcelona|Poland|Warsaw|Sweden|Stockholm|Ireland|Dublin|Netherlands|Amsterdam|Austria|Vienna|Israel|Tel Aviv|Japan|Tokyo|Australia|Sydney|Melbourne|North America|Americas?|LATAM|Brazil|Colombia|Mexico|Switzerland|Zurich|Maryland|Virginia|Florida|California|Texas|Utah|Nevada|NYC|New York|San Francisco|SF Bay|Bay Area|Seattle|Bellevue|Austin|Boston|Chicago|Denver|Los Angeles|Atlanta|Miami|Portland|San Diego|Cape Coral|Fort Myers|Gainesville|Malibu|Reno|Washington,?\s*DC|East Coast|West Coast|Eastern\s+time|Central\s+time|Pacific\s+time|Mountain\s+time|PT\s+to\s+ET|US-only|US\s+only|U\.S\.\s+only|EU-only|EU\s+only|UK-only|UK\s+only|CET-only|EST-only|PST-only|EST\s+hours|PST\s+hours)\b|\bU\.S\.(?!\w)|\bUS-[A-Z]{2}\b/i;
+  /\b(?:United States|Canada|Waterloo|Toronto|Vancouver|Montreal|United Kingdom|London|Europe|EMEA|Germany|Berlin|Munich|France|Paris|Spain|Madrid|Barcelona|Poland|Warsaw|Sweden|Stockholm|Ireland|Dublin|Netherlands|Amsterdam|Austria|Vienna|Israel|Tel Aviv|Japan|Tokyo|Australia|Sydney|Melbourne|New Zealand|Auckland|Wellington|Singapore|South Korea|Korea|Seoul|Saudi Arabia|Riyadh|Dubai|Abu Dhabi|Philippines|Manila|Vietnam|Taiwan|Taipei|Hong Kong|Indonesia|Jakarta|Malaysia|Kuala Lumpur|Thailand|Bangkok|North America|Americas?|LATAM|Brazil|Colombia|Mexico|Switzerland|Zurich|Maryland|Virginia|Florida|California|Texas|Utah|Nevada|NYC|New York|San Francisco|SF Bay|Bay Area|Seattle|Bellevue|Austin|Boston|Chicago|Denver|Los Angeles|Atlanta|Miami|Portland|San Diego|Cape Coral|Fort Myers|Gainesville|Malibu|Reno|Washington,?\s*DC|East Coast|West Coast|Eastern\s+time|Central\s+time|Pacific\s+time|Mountain\s+time|PT\s+to\s+ET|US-only|US\s+only|U\.S\.\s+only|EU-only|EU\s+only|UK-only|UK\s+only|CET-only|EST-only|PST-only|EST\s+hours|PST\s+hours)\b|\bU\.S\.(?!\w)|\bUS-[A-Z]{2}\b/i;
 
 /**
  * Case-sensitive region, US state, Canadian province & timezone abbreviations so English words
  * like "us", "in", or "on" in job descriptions do not false-trigger.
  */
 const REGION_RESTRICTED_CODE_RE =
-  /\b(?:US|USA|UK|EU|NL|ISR|CET|EST|EDT|PST|PDT|CST|MST|AMER)\b|\bPT\s+to\s+ET\b|(?:,\s*|\(\s*)(?:AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|DC|ON|BC|QC)\b/;
+  /\b(?:US|USA|UK|EU|NL|ISR|CET|EST|EDT|PST|PDT|CST|MST|AMER|KSA|UAE|NZ|SG|KR|JP|AU)\b|\bPT\s+to\s+ET\b|(?:,\s*|\(\s*)(?:AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|DC|ON|BC|QC)\b/;
 
 /** Explicit hard exclusions inside opening snippet text (e.g., "100% US Remote" inside a "Remote" listing) */
 const SNIPPET_HARD_REGION_RE =
   /\b(?:us[\s-]only|u\.s\.[\s-]only|usa[\s-]only|eu[\s-]only|uk[\s-]only|100%\s+us\s+remote|us\s+remote|remote\s*\(\s*us\s*\)|remote\s+within\s+(?:the\s+)?(?:us|united\s+states|canada)|americas?\s+or\s+europe|north\s+america\s+(?:&|and)\s+europe|est\s+hours|pst\s+hours|pt\s+to\s+et)\b/i;
 
-/** Explicit India or APAC/Asia eligibility signals (can override alongside a multi-region list like "US / India") */
+/** Explicit India city/country eligibility signals (generic APAC/Asia does NOT override Singapore/NZ/Japan/Korea restrictions) */
 const INDIA_EXPLICIT_RE =
-  /\b(india|bengaluru|bangalore|pune|mumbai|hyderabad|delhi|gurugram|gurgaon|noida|chennai|kolkata|apac|apj|asia)\b/i;
+  /\b(india|bengaluru|bangalore|pune|mumbai|hyderabad|delhi|gurugram|gurgaon|noida|chennai|kolkata)\b/i;
 
-/** Generic global-remote signals (do NOT override explicit non-India lists like "Worldwide: US / Europe / LATAM") */
-const GLOBAL_REMOTE_RE = /\b(worldwide|global|anywhere)\b/i;
+/** Generic global/APAC remote signals (valid only when no explicit non-India country/region restriction is present) */
+const GLOBAL_REMOTE_RE = /\b(worldwide|global|anywhere|apac|apj|asia)\b/i;
 
 /**
  * Non-engineering roles that must be excluded BEFORE checking the engineering keyword guard
@@ -113,22 +113,28 @@ export function cleanHnCompany(job: RealJob): string {
 }
 
 /**
- * Prevents HN opening paragraphs from leaking into `job.location` when the author omitted a `|` delimiter.
+ * Cleans template placeholders (e.g. `[Location / Remote Policy]`) and prevents HN opening paragraphs
+ * from leaking into `job.location` when the author omitted a `|` delimiter.
  */
 export function cleanHnLocation(job: RealJob): string {
-  if (job.sourceType !== 'hn' || !job.location || job.location.length <= 65) {
-    return job.location;
+  if (!job.location) return job.location;
+  const trimmedLoc = job.location.trim();
+  if (/^\[[^\]]+\]$/.test(trimmedLoc) || /^location\s*\/\s*remote/i.test(trimmedLoc)) {
+    return job.remote ? 'Remote' : '';
   }
-  const leadingTag = job.location.match(
+  if (job.sourceType !== 'hn' || trimmedLoc.length <= 65) {
+    return trimmedLoc;
+  }
+  const leadingTag = trimmedLoc.match(
     /^(?:100%\s+)?(?:remote|hybrid|onsite|on-site|in-person)(?:\s*\([^)]{1,45}\))?/i,
   );
   if (leadingTag) {
     return leadingTag[0].trim();
   }
-  const cut = job.location.split(
+  const cut = trimmedLoc.split(
     /\s+(?:we['’]?re\b|we\s+are\b|we\s+build\b|our\s+|full[\s-]?time\b|fluency\s+|join\s+|build\s+ai\b|send\s+\d)/i,
   )[0];
-  const trimmed = (cut || job.location).replace(/[\s,;:\-–—]+$/, '').trim();
+  const trimmed = (cut || trimmedLoc).replace(/[\s,;:\-–—]+$/, '').trim();
   if (trimmed.length <= 55) return trimmed;
   return `${trimmed.slice(0, 52).replace(/\s+\S*$/, '')}…`;
 }

@@ -441,9 +441,15 @@ function buildFactLockedSummary(
 
   let sentence2: string;
   if (leadStack.length > 0) {
-    const extraClause =
-      supportStack.length > 0 ? `, backed by additional experience in ${supportStack.join(', ')}` : '';
-    sentence2 = `Experience aligned with ${job.company}'s ${job.title} stack across ${leadStack.join(', ')}${extraClause}.`;
+    if (supportStack.length > 0 && bulletCount > 0) {
+      sentence2 = `Additional production depth in ${supportStack.join(', ')} across ${bulletCount} verified project and delivery bullets tailored for ${job.company}'s ${job.title} team.`;
+    } else if (supportStack.length > 0) {
+      sentence2 = `Backed by additional hands-on delivery across ${supportStack.join(', ')} for ${job.company}'s ${job.title} role.`;
+    } else if (bulletCount > 0) {
+      sentence2 = `Backed by ${bulletCount} concrete project and delivery bullets prioritized directly for ${job.company}'s ${job.title} team.`;
+    } else {
+      sentence2 = `Hands-on engineering delivery aligned directly with ${job.company}'s ${job.title} scope.`;
+    }
   } else if (bulletCount > 0) {
     sentence2 = `Hands-on engineering background documented across ${bulletCount} resume project and delivery bullets for ${job.company}'s ${job.title} team.`;
   } else {

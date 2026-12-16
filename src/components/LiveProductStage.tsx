@@ -27,7 +27,7 @@ const SPECIALIST_TITLE_TOKENS: { re: RegExp; skillKeys: string[] }[] = [
   { re: /\b(?:android|kotlin)\b/i, skillKeys: ['kotlin'] },
   { re: /\bc\+\+/i, skillKeys: ['c++'] },
   { re: /\b(?:embedded|systems)\b/i, skillKeys: ['distributed systems', 'c++', 'rust'] },
-  { re: /\b(?:ml|ai)\b/i, skillKeys: ['llm / ai', 'machine learning', 'pytorch', 'tensorflow'] },
+  { re: /\b(?:ml|ai)\b(?!-first\b)/i, skillKeys: ['llm / ai', 'machine learning', 'pytorch', 'tensorflow'] },
   { re: /\b(?:devops|sre)\b/i, skillKeys: ['kubernetes', 'terraform', 'docker'] },
   { re: /\bsecurity\b/i, skillKeys: ['security'] },
   { re: /\bsalesforce\b/i, skillKeys: ['salesforce'] },
@@ -124,16 +124,18 @@ export const LiveProductStage: React.FC<LiveProductStageProps> = ({
 
     const rankCandidate = (scored: ReturnType<typeof scoreJobAgainstResume>): number => {
       const { job, tier, score, matchedSkills, missingSkills } = scored;
-      const hasRichGap = missingSkills.length >= 1 && missingSkills.length <= 3;
+      const hasGap = missingSkills.length >= 1;
+      const hasRichGap = missingSkills.length >= 1 && missingSkills.length <= 5;
       const singleRoleClean = !job.title.includes(',');
       return (
-        (tier === 'strong' ? 1000 : tier === 'good' ? 300 : 0) +
-        (job.contactEmail ? 400 : 0) +
+        (job.contactEmail ? 900 : 0) +
+        (hasGap ? 350 : 0) +
+        (tier === 'strong' ? 500 : tier === 'good' ? 300 : 0) +
         (matchedSkills.length >= 2 ? 200 : 0) +
-        (primaryRoleTitleRe.test(job.title) ? 20 : 0) +
-        (singleRoleClean ? 15 : 0) +
-        (preferredSet.has(job.company.toLowerCase()) ? 12 : 0) +
-        (hasRichGap ? 6 : 0) +
+        (primaryRoleTitleRe.test(job.title) ? 80 : 0) +
+        (singleRoleClean ? 20 : 0) +
+        (preferredSet.has(job.company.toLowerCase()) ? 15 : 0) +
+        (hasRichGap ? 25 : 0) +
         score
       );
     };
@@ -656,7 +658,7 @@ export const LiveProductStage: React.FC<LiveProductStageProps> = ({
                         <div>
                           To: <span style={{ color: 'var(--text-primary)' }}>{pitchEmail}</span>
                         </div>
-                        <div className="truncate">
+                        <div className="break-words">
                           Subject: <span style={{ color: 'var(--text-primary)' }}>{pitchSubject}</span>
                         </div>
                       </div>

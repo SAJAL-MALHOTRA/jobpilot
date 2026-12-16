@@ -92,18 +92,18 @@ export const SignalGauge: React.FC<SignalGaugeProps> = ({
       </div>
 
       <div
-        className="grid grid-cols-2 gap-3 pt-4 border-t"
+        className="grid grid-cols-2 gap-3.5 pt-4 border-t"
         style={{ borderColor: 'var(--border-subtle)' }}
       >
         {axes.map((ax, idx) => (
-          <div key={ax.label} className="space-y-1.5 min-w-0">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 text-[11px]">
-              <span style={{ color: 'var(--text-muted)' }}>
+          <div key={ax.label} className="flex flex-col justify-between gap-1.5 min-w-0">
+            <div className="space-y-0.5">
+              <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
                 {ax.label}
-              </span>
-              <span className="font-mono-data font-semibold" style={{ color: 'var(--text-primary)' }}>
+              </div>
+              <div className="font-mono-data text-xs font-semibold leading-snug" style={{ color: 'var(--text-primary)' }}>
                 {formatAxisReadout(ax.readout)}
-              </span>
+              </div>
             </div>
             <div className="w-full h-1.5 rounded-xs overflow-hidden" style={{ backgroundColor: 'var(--bg-recessed)' }}>
               <motion.div

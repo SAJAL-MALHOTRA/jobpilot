@@ -408,6 +408,14 @@ html.dark .jp-tactile-btn:hover:not(:disabled) {
   min-height: 40px;
 }
 
+@media (max-width: 639px) {
+  .jp-btn-sm,
+  .jp-tactile-btn-sm,
+  .jp-tactile-btn-md {
+    min-height: 44px;
+  }
+}
+
 /* Hero Chatbox physical hover, focus-within lift, and smooth height expansion */
 .jp-chatbox-surface {
   transition:

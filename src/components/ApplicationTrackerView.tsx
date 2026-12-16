@@ -29,8 +29,8 @@ import {
   buildOutreachSequence,
   resolveEffectiveSenderName,
 } from '../lib/pitchBuilder';
-import { TactileButton } from './ui';
-import { ChevronDown, ChevronUp, Download, ExternalLink, Plus, Search, X } from 'lucide-react';
+import { TactileButton, Tooltip, TooltipContent, TooltipTrigger } from './ui';
+import { ChevronDown, ChevronUp, Download, ExternalLink, HelpCircle, Plus, Search, X } from 'lucide-react';
 
 interface ApplicationTrackerViewProps {
   items: ApplicationRecord[];
@@ -219,12 +219,31 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
     match?: JobMatchResult | null;
     displayCompany: string;
     displayRole: string;
+    customDraft?: { subject: string; body: string };
+  } | null>(null);
+  const [previewFollowUp, setPreviewFollowUp] = useState<{
+    record: ApplicationRecord;
+    match?: JobMatchResult | null;
+    displayCompany: string;
+    displayRole: string;
+    subject: string;
+    body: string;
   } | null>(null);
   const [followUpNameInput, setFollowUpNameInput] = useState('');
+  const [lastSavedRowId, setLastSavedRowId] = useState<string | null>(null);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const companyInputRef = useRef<HTMLInputElement>(null);
   const followUpNameInputRef = useRef<HTMLInputElement>(null);
+  const savedTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (savedTimerRef.current !== null) {
+        window.clearTimeout(savedTimerRef.current);
+      }
+    };
+  }, []);
 
   // Focus company input when add form opens
   useEffect(() => {
@@ -301,7 +320,21 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
     setIsAddOpen(true);
   };
 
-  const handleUpdateApplication = (id: string, patch: Partial<ApplicationRecord>) => {
+  const markRowSaved = (id: string) => {
+    setLastSavedRowId(id);
+    if (savedTimerRef.current !== null) {
+      window.clearTimeout(savedTimerRef.current);
+    }
+    savedTimerRef.current = window.setTimeout(() => {
+      setLastSavedRowId((prev) => (prev === id ? null : prev));
+    }, 1800);
+  };
+
+  const handleUpdateApplication = (
+    id: string,
+    patch: Partial<ApplicationRecord>,
+    opts?: { silent?: boolean },
+  ) => {
     onChangeItems((prev) =>
       prev.map((e) => {
         if (e.id !== id) return e;
@@ -323,6 +356,28 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
         };
       }),
     );
+    if (!opts?.silent) {
+      markRowSaved(id);
+    }
+  };
+
+  const handleClearableFieldUpdate = <K extends 'nextFollowUpOn' | 'responseOn' | 'link' | 'note'>(
+    record: ApplicationRecord,
+    field: K,
+    nextValue: string | undefined,
+    fieldLabel: string,
+  ) => {
+    const prevValue = record[field];
+    handleUpdateApplication(record.id, { [field]: nextValue } as Partial<ApplicationRecord>);
+    if (prevValue && !nextValue) {
+      toast(`Cleared ${fieldLabel}`, {
+        action: {
+          label: 'Undo',
+          onClick: () =>
+            handleUpdateApplication(record.id, { [field]: prevValue } as Partial<ApplicationRecord>),
+        },
+      });
+    }
   };
 
   const handleUpdateStatus = (id: string, nextStatus: ApplicationStatus) => {
@@ -366,32 +421,69 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
     });
   };
 
+  const buildDraftForRecord = (
+    record: ApplicationRecord,
+    match: JobMatchResult | null | undefined,
+    displayCompany: string,
+    displayRole: string,
+    explicitName?: string,
+  ): { subject: string; body: string } => {
+    const resolvedName = resolveEffectiveSenderName(candidate, explicitName ?? senderName);
+    if (match) {
+      const seq = buildOutreachSequence(match, candidate, resolvedName);
+      const touchIdx = (record.followUpCount ?? 0) === 0 ? 1 : 2;
+      const touch = seq[touchIdx] ?? seq[1];
+      return { subject: touch.subject, body: touch.body };
+    }
+    return buildManualFollowUpDraft(
+      {
+        company: displayCompany,
+        role: displayRole,
+        followUpCount: record.followUpCount,
+      },
+      candidate,
+      resolvedName,
+    );
+  };
+
+  const handleOpenFollowUpPreview = (
+    record: ApplicationRecord,
+    match: JobMatchResult | null | undefined,
+    displayCompany: string,
+    displayRole: string,
+  ) => {
+    const draft = buildDraftForRecord(record, match, displayCompany, displayRole);
+    setPendingFollowUp(null);
+    setPreviewFollowUp({
+      record,
+      match,
+      displayCompany,
+      displayRole,
+      subject: draft.subject,
+      body: draft.body,
+    });
+  };
+
   const handleCopyFollowUp = async (
     record: ApplicationRecord,
     match: JobMatchResult | null | undefined,
     displayCompany: string,
     displayRole: string,
     explicitName?: string,
+    customDraft?: { subject: string; body: string },
   ) => {
     const resolvedName = resolveEffectiveSenderName(candidate, explicitName ?? senderName);
-    const touch = match
-      ? (() => {
-          const seq = buildOutreachSequence(match, candidate, resolvedName);
-          const touchIdx = (record.followUpCount ?? 0) === 0 ? 1 : 2;
-          return seq[touchIdx] ?? seq[1];
-        })()
-      : buildManualFollowUpDraft(
-          {
-            company: displayCompany,
-            role: displayRole,
-            followUpCount: record.followUpCount,
-          },
-          candidate,
-          resolvedName,
-        );
+    const touch = customDraft
+      ? {
+          subject: customDraft.subject,
+          body: resolvedName
+            ? customDraft.body.replace(/\[Your name\]/g, resolvedName)
+            : customDraft.body,
+        }
+      : buildDraftForRecord(record, match, displayCompany, displayRole, explicitName);
 
     if (touch.body.includes('[Your name]')) {
-      setPendingFollowUp({ record, match, displayCompany, displayRole });
+      setPendingFollowUp({ record, match, displayCompany, displayRole, customDraft });
       setFollowUpNameInput('');
       toast.warning('Enter your name to replace [Your name] before copying.');
       window.requestAnimationFrame(() => {
@@ -409,21 +501,30 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
         getTodayDateString(),
         SUGGESTED_FOLLOW_UP_DAYS,
       );
-      handleUpdateApplication(record.id, {
-        followUpCount: prevCount + 1,
-        nextFollowUpOn: nextFollowUpDate,
-      });
+      handleUpdateApplication(
+        record.id,
+        {
+          followUpCount: prevCount + 1,
+          nextFollowUpOn: nextFollowUpDate,
+        },
+        { silent: true },
+      );
       setPendingFollowUp(null);
+      setPreviewFollowUp(null);
       toast.success(
         `Copied follow-up for ${displayCompany} · next due ${formatShortDate(nextFollowUpDate)}`,
         {
           action: {
             label: 'Undo',
             onClick: () =>
-              handleUpdateApplication(record.id, {
-                followUpCount: prevCount,
-                nextFollowUpOn: prevNextFollowUpOn,
-              }),
+              handleUpdateApplication(
+                record.id,
+                {
+                  followUpCount: prevCount,
+                  nextFollowUpOn: prevNextFollowUpOn,
+                },
+                { silent: true },
+              ),
           },
         },
       );
@@ -632,7 +733,7 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
         className="flex flex-wrap items-end justify-between gap-4 pb-5 border-b"
         style={{ borderColor: 'var(--border-subtle)' }}
       >
-        <div className="space-y-1.5 min-w-0">
+        <div className="flex-1 max-w-xl space-y-1.5 min-w-0">
           <h1
             className="font-editorial text-2xl sm:text-3xl font-bold tracking-tight"
             style={{ color: 'var(--text-primary)' }}
@@ -649,39 +750,21 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
           )}
         </div>
 
-        {(!isEmpty || isAddOpen) && (
+        {!isEmpty && (
           <div className="flex flex-wrap items-center gap-3 shrink-0">
-            {!isEmpty && (
-              <button
-                type="button"
-                onClick={handleExportCsv}
-                className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-8 text-xs font-medium px-2.5 py-2 rounded-md border transition-colors hover:bg-[var(--bg-hover)]"
-                style={{
-                  borderColor: 'var(--border-default)',
-                  color: 'var(--text-secondary)',
-                }}
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Export CSV</span>
-              </button>
-            )}
-            {isAddOpen ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setIsAddOpen(false);
-                  onClearPrefill();
-                }}
-                className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-8 text-xs font-medium px-3 py-2 rounded-md border transition-colors hover:bg-[var(--bg-hover)]"
-                style={{
-                  borderColor: 'var(--border-default)',
-                  color: 'var(--text-secondary)',
-                }}
-              >
-                <X className="w-3.5 h-3.5" />
-                <span>Close</span>
-              </button>
-            ) : (
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-8 text-xs font-medium px-2.5 py-2 rounded-md border transition-colors hover:bg-[var(--bg-hover)]"
+              style={{
+                borderColor: 'var(--border-default)',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Export CSV</span>
+            </button>
+            {!isAddOpen && (
               <TactileButton size="sm" onClick={openBlankAddForm}>
                 <Plus className="w-3.5 h-3.5" />
                 <span>Add application</span>
@@ -963,9 +1046,9 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
             className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b"
             style={{ borderColor: 'var(--border-subtle)' }}
           >
-            {/* Status Group Filter + Needs Follow-up Toggle */}
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <div role="group" aria-label="Filter by status group" className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
+            {/* Status Group Filter + Needs Follow-up Toggle (single horizontal strip on mobile) */}
+            <div className="flex flex-nowrap overflow-x-auto sm:flex-wrap items-center gap-x-4 pb-0.5 -mx-1 px-1">
+              <div role="group" aria-label="Filter by status group" className="flex flex-nowrap sm:flex-wrap items-center gap-x-3.5 shrink-0">
                 {STATUS_GROUP_TABS.map((tab) => {
                   const active = statusGroup === tab.id;
                   const count = statusGroupCounts[tab.id];
@@ -975,7 +1058,7 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
                       type="button"
                       aria-pressed={active}
                       onClick={() => setStatusGroup(tab.id)}
-                      className="inline-flex items-center gap-1.5 text-xs py-2 min-h-11 sm:min-h-8 border-b-2 transition-colors"
+                      className="inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap text-xs py-2 min-h-11 sm:min-h-8 border-b-2 transition-colors"
                       style={{
                         color: active ? 'var(--text-primary)' : 'var(--text-muted)',
                         fontWeight: active ? 600 : 500,
@@ -996,7 +1079,7 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
 
               <span
                 aria-hidden="true"
-                className="hidden sm:inline-block h-3.5 w-px"
+                className="inline-block h-3.5 w-px shrink-0"
                 style={{ backgroundColor: 'var(--border-subtle)' }}
               />
 
@@ -1004,7 +1087,7 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
                 type="button"
                 aria-pressed={onlyNeedsFollowUp}
                 onClick={() => setOnlyNeedsFollowUp((v) => !v)}
-                className="inline-flex items-center text-xs py-2 min-h-11 sm:min-h-8 border-b-2 transition-colors font-medium"
+                className="inline-flex items-center shrink-0 whitespace-nowrap text-xs py-2 min-h-11 sm:min-h-8 border-b-2 transition-colors font-medium"
                 style={{
                   color: onlyNeedsFollowUp
                     ? 'var(--warn-fg)'
@@ -1018,44 +1101,62 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
               </button>
             </div>
 
-            {/* Search Input */}
-            <div className="relative w-full md:w-64 shrink-0">
-              <Search
-                className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                style={{ color: 'var(--text-muted)' }}
-              />
-              <input
-                ref={searchInputRef}
-                type="text"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                aria-label="Search tracked applications"
-                placeholder="Search company or role…"
-                className="jp-input pl-8 pr-8 py-1.5 text-xs"
-              />
-              {query ? (
-                <button
-                  type="button"
-                  onClick={() => setQuery('')}
-                  aria-label="Clear search"
-                  className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5"
+            {/* Search Input + Keyboard Shortcuts Hint */}
+            <div className="flex items-center gap-2 w-full md:w-auto shrink-0">
+              <div className="relative flex-1 md:w-64">
+                <Search
+                  className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
                   style={{ color: 'var(--text-muted)' }}
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              ) : (
-                <kbd
-                  aria-hidden="true"
-                  className="hidden sm:inline-flex items-center justify-center absolute right-2 top-1/2 -translate-y-1/2 h-5 w-5 rounded border font-mono-data text-[10px] pointer-events-none"
-                  style={{
-                    backgroundColor: 'var(--bg-recessed)',
-                    borderColor: 'var(--border-subtle)',
-                    color: 'var(--text-muted)',
-                  }}
-                >
-                  /
-                </kbd>
-              )}
+                />
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  aria-label="Search tracked applications"
+                  placeholder="Search company or role…"
+                  className="jp-input pl-8 pr-8 min-h-11 sm:min-h-8 py-2 sm:py-1.5 text-xs"
+                />
+                {query ? (
+                  <button
+                    type="button"
+                    onClick={() => setQuery('')}
+                    aria-label="Clear search"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                ) : (
+                  <kbd
+                    aria-hidden="true"
+                    className="hidden sm:inline-flex items-center justify-center absolute right-2 top-1/2 -translate-y-1/2 h-5 w-5 rounded border font-mono-data text-[10px] pointer-events-none"
+                    style={{
+                      backgroundColor: 'var(--bg-recessed)',
+                      borderColor: 'var(--border-subtle)',
+                      color: 'var(--text-muted)',
+                    }}
+                  >
+                    /
+                  </kbd>
+                )}
+              </div>
+
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label="Keyboard shortcuts"
+                    className="hidden md:inline-flex items-center justify-center min-h-8 min-w-8 rounded-full transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    <HelpCircle className="w-3.5 h-3.5" />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent className="text-xs font-mono-data">
+                  / Focus search · Esc Close form / clear
+                </TooltipContent>
+              </Tooltip>
             </div>
           </div>
 
@@ -1076,6 +1177,7 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
                   pendingFollowUp.displayCompany,
                   pendingFollowUp.displayRole,
                   trimmed,
+                  pendingFollowUp.customDraft,
                 );
               }}
               className="px-4 py-3 rounded-md border flex flex-col sm:flex-row sm:items-center gap-2.5"
@@ -1098,7 +1200,7 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
                 value={followUpNameInput}
                 onChange={(e) => setFollowUpNameInput(e.target.value)}
                 placeholder="Replaces [Your name] across pitches"
-                className="jp-input py-1.5 text-xs flex-1"
+                className="jp-input min-h-11 sm:min-h-8 py-2 sm:py-1.5 text-xs flex-1"
               />
               <div className="flex items-center gap-2 shrink-0">
                 <TactileButton type="submit" size="sm">
@@ -1107,13 +1209,105 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setPendingFollowUp(null)}
-                  className="text-xs font-medium px-2 py-1.5 hover:underline"
+                  className="text-xs font-medium px-2 py-1.5 min-h-11 sm:min-h-8 hover:underline"
                   style={{ color: 'var(--text-secondary)' }}
                 >
                   Cancel
                 </button>
               </div>
             </form>
+          )}
+
+          {/* Optional inline follow-up preview / edit panel */}
+          {previewFollowUp && (
+            <div
+              className="p-4 border-l-2 space-y-3"
+              style={{
+                backgroundColor: 'var(--bg-recessed)',
+                borderColor: 'var(--accent)',
+              }}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  Follow-up draft for {previewFollowUp.displayCompany}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPreviewFollowUp(null)}
+                  aria-label="Close follow-up preview"
+                  className="min-h-9 min-w-9 inline-flex items-center justify-center rounded-md hover:bg-[var(--bg-hover)]"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <div className="space-y-1">
+                <label
+                  htmlFor="tracker-preview-subject"
+                  className="block text-xs font-medium"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  Subject
+                </label>
+                <input
+                  id="tracker-preview-subject"
+                  type="text"
+                  value={previewFollowUp.subject}
+                  onChange={(e) =>
+                    setPreviewFollowUp((prev) =>
+                      prev ? { ...prev, subject: e.target.value } : prev,
+                    )
+                  }
+                  className="jp-input py-1.5 text-xs"
+                />
+              </div>
+              <div className="space-y-1">
+                <label
+                  htmlFor="tracker-preview-body"
+                  className="block text-xs font-medium"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  Message
+                </label>
+                <textarea
+                  id="tracker-preview-body"
+                  rows={5}
+                  value={previewFollowUp.body}
+                  onChange={(e) =>
+                    setPreviewFollowUp((prev) =>
+                      prev ? { ...prev, body: e.target.value } : prev,
+                    )
+                  }
+                  className="jp-input resize-y text-xs sm:text-sm leading-relaxed"
+                />
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <TactileButton
+                  type="button"
+                  size="sm"
+                  onClick={() =>
+                    void handleCopyFollowUp(
+                      previewFollowUp.record,
+                      previewFollowUp.match,
+                      previewFollowUp.displayCompany,
+                      previewFollowUp.displayRole,
+                      undefined,
+                      { subject: previewFollowUp.subject, body: previewFollowUp.body },
+                    )
+                  }
+                >
+                  Copy &amp; advance +{SUGGESTED_FOLLOW_UP_DAYS}d
+                </TactileButton>
+                <button
+                  type="button"
+                  onClick={() => setPreviewFollowUp(null)}
+                  className="text-xs font-medium px-2 py-1.5 min-h-11 sm:min-h-8 hover:underline"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
           )}
 
           {/* List View */}
@@ -1177,48 +1371,45 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
                         <div className="py-3.5 grid grid-cols-1 md:grid-cols-[minmax(0,2.1fr)_minmax(0,1.45fr)_196px_minmax(0,1.35fr)_28px] gap-y-2.5 md:gap-x-4 md:items-center">
                           {/* Column 1: Company, Role, Channel, Kind */}
                           <div className="min-w-0 space-y-0.5">
-                            <div className="flex items-baseline gap-1.5 flex-wrap">
+                            <div className="flex items-center gap-1.5 min-w-0">
                               {match ? (
                                 <button
                                   type="button"
                                   onClick={() => onInspectMatch(match)}
-                                  className="text-sm font-semibold text-left hover:underline truncate max-w-full"
+                                  className="text-sm font-semibold text-left hover:underline truncate"
                                   style={{ color: 'var(--text-primary)' }}
                                 >
                                   {displayCompany}
                                 </button>
                               ) : (
                                 <span
-                                  className="text-sm font-semibold truncate max-w-full"
+                                  className="text-sm font-semibold truncate"
                                   style={{ color: 'var(--text-primary)' }}
                                 >
                                   {displayCompany}
                                 </span>
                               )}
 
-                              <span style={{ color: 'var(--border-strong)' }}>/</span>
-
-                              <span className="inline-flex items-center gap-1.5 min-w-0 max-w-full">
-                                <span
-                                  className="text-sm truncate"
-                                  style={{ color: 'var(--text-secondary)' }}
+                              {displayLink && (
+                                <a
+                                  href={displayLink}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  aria-label={`Open link for ${displayCompany}`}
+                                  className="inline-flex items-center justify-center shrink-0 min-h-10 min-w-10 -my-2 sm:my-0 sm:min-h-6 sm:min-w-6 rounded-sm hover:opacity-80"
+                                  style={{ color: 'var(--text-muted)' }}
                                 >
-                                  {displayRole}
-                                </span>
+                                  <ExternalLink className="w-3.5 h-3.5 sm:w-3 sm:h-3" />
+                                </a>
+                              )}
+                            </div>
 
-                                {displayLink && (
-                                  <a
-                                    href={displayLink}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    aria-label={`Open link for ${displayCompany}`}
-                                    className="inline-flex items-center shrink-0 hover:opacity-80"
-                                    style={{ color: 'var(--text-muted)' }}
-                                  >
-                                    <ExternalLink className="w-3 h-3" />
-                                  </a>
-                                )}
-                              </span>
+                            <div
+                              className="text-xs sm:text-sm truncate"
+                              style={{ color: 'var(--text-secondary)' }}
+                              title={displayRole}
+                            >
+                              {displayRole}
                             </div>
 
                             <div
@@ -1267,7 +1458,7 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
                               }
                               aria-label={`Status for ${displayCompany} ${displayRole}`}
                               title={item.status === 'oa_pending' ? 'Online Assessment (OA) pending' : undefined}
-                              className="jp-input py-1.5 px-2.5 text-xs font-medium"
+                              className="jp-input min-h-11 sm:min-h-8 py-2 sm:py-1.5 px-2.5 text-xs font-medium"
                             >
                               {STATUS_OPTIONS.map((opt) => (
                                 <option key={opt.value} value={opt.value}>
@@ -1296,21 +1487,38 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
                                       ? `Due ${formatShortDate(item.nextFollowUpOn)}`
                                       : `Suggested · ${SUGGESTED_FOLLOW_UP_DAYS}d after apply`}
                                   </div>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      void handleCopyFollowUp(
-                                        item,
-                                        match,
-                                        displayCompany,
-                                        displayRole,
-                                      )
-                                    }
-                                    className="text-xs font-medium hover:underline pt-0.5 block text-left"
-                                    style={{ color: 'var(--accent-text)' }}
-                                  >
-                                    Copy follow-up
-                                  </button>
+                                  <div className="flex items-center gap-3 pt-0.5">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        void handleCopyFollowUp(
+                                          item,
+                                          match,
+                                          displayCompany,
+                                          displayRole,
+                                        )
+                                      }
+                                      className="inline-flex items-center min-h-10 sm:min-h-0 py-1 sm:py-0 text-xs font-medium hover:underline text-left"
+                                      style={{ color: 'var(--accent-text)' }}
+                                    >
+                                      Copy follow-up
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleOpenFollowUpPreview(
+                                          item,
+                                          match,
+                                          displayCompany,
+                                          displayRole,
+                                        )
+                                      }
+                                      className="inline-flex items-center min-h-10 sm:min-h-0 py-1 sm:py-0 text-xs hover:underline text-left"
+                                      style={{ color: 'var(--text-muted)' }}
+                                    >
+                                      Preview
+                                    </button>
+                                  </div>
                                 </>
                               ) : item.nextFollowUpOn ? (
                                 <div
@@ -1504,11 +1712,14 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
                                   type="date"
                                   value={item.nextFollowUpOn ?? ''}
                                   onChange={(e) =>
-                                    handleUpdateApplication(item.id, {
-                                      nextFollowUpOn: e.target.value || undefined,
-                                    })
+                                    handleClearableFieldUpdate(
+                                      item,
+                                      'nextFollowUpOn',
+                                      e.target.value || undefined,
+                                      'follow-up date',
+                                    )
                                   }
-                                  className="jp-input py-1.5 text-xs font-mono-data"
+                                  className="jp-input min-h-11 sm:min-h-8 py-2 sm:py-1.5 text-xs font-mono-data"
                                 />
                               </div>
 
@@ -1525,11 +1736,14 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
                                   type="date"
                                   value={item.responseOn ?? ''}
                                   onChange={(e) =>
-                                    handleUpdateApplication(item.id, {
-                                      responseOn: e.target.value || undefined,
-                                    })
+                                    handleClearableFieldUpdate(
+                                      item,
+                                      'responseOn',
+                                      e.target.value || undefined,
+                                      'response date',
+                                    )
                                   }
-                                  className="jp-input py-1.5 text-xs font-mono-data"
+                                  className="jp-input min-h-11 sm:min-h-8 py-2 sm:py-1.5 text-xs font-mono-data"
                                 />
                               </div>
 
@@ -1546,12 +1760,15 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
                                   type="url"
                                   value={item.link ?? ''}
                                   onChange={(e) =>
-                                    handleUpdateApplication(item.id, {
-                                      link: e.target.value.trim() || undefined,
-                                    })
+                                    handleClearableFieldUpdate(
+                                      item,
+                                      'link',
+                                      e.target.value.trim() || undefined,
+                                      'link',
+                                    )
                                   }
                                   placeholder="https://…"
-                                  className="jp-input py-1.5 text-xs"
+                                  className="jp-input min-h-11 sm:min-h-8 py-2 sm:py-1.5 text-xs"
                                 />
                               </div>
 
@@ -1568,12 +1785,15 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
                                   type="text"
                                   value={item.note ?? ''}
                                   onChange={(e) =>
-                                    handleUpdateApplication(item.id, {
-                                      note: e.target.value || undefined,
-                                    })
+                                    handleClearableFieldUpdate(
+                                      item,
+                                      'note',
+                                      e.target.value || undefined,
+                                      'note',
+                                    )
                                   }
                                   placeholder="Interviewers, OA notes, referral contact…"
-                                  className="jp-input py-1.5 text-xs"
+                                  className="jp-input min-h-11 sm:min-h-8 py-2 sm:py-1.5 text-xs"
                                 />
                               </div>
                             </div>
@@ -1582,6 +1802,11 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
                               <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                                 <span className="font-mono-data" style={{ color: 'var(--text-muted)' }}>
                                   Stage updated {formatShortDate(item.statusChangedOn)}
+                                  {lastSavedRowId === item.id && (
+                                    <span className="ml-2 font-medium" style={{ color: 'var(--ok-fg)' }}>
+                                      · Saved
+                                    </span>
+                                  )}
                                 </span>
                                 {followUpDue && (
                                   <button

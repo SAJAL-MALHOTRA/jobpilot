@@ -19,6 +19,9 @@ import {
   DropdownMenuTrigger,
   EmptyState,
   Tabs,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
 } from './ui';
 import {
   Search,
@@ -35,6 +38,7 @@ import {
   Users,
   ClipboardList,
   MoreHorizontal,
+  HelpCircle,
 } from 'lucide-react';
 
 interface LiveFeedViewProps {
@@ -189,6 +193,7 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const asideRef = useRef<HTMLElement>(null);
   const detailTabpanelRef = useRef<HTMLDivElement>(null);
   const rowRefs = useRef<Map<string, HTMLElement>>(new Map());
 
@@ -293,10 +298,25 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
     return visible[0];
   }, [visible, selectedJobId]);
 
+  const activeJobId = activeMatch?.job.id ?? null;
+
+  useEffect(() => {
+    if (asideRef.current) {
+      asideRef.current.scrollTo({ top: 0 });
+    }
+  }, [activeJobId]);
+
   const handleJumpToOutreach = () => {
     setPaneTab('sequence');
     window.requestAnimationFrame(() => {
-      detailTabpanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const asideEl = asideRef.current;
+      const panelEl = detailTabpanelRef.current;
+      if (asideEl && panelEl) {
+        asideEl.scrollTo({
+          top: Math.max(0, panelEl.offsetTop - 16),
+          behavior: 'smooth',
+        });
+      }
       setPitchFocusNonce((n) => n + 1);
     });
   };
@@ -563,9 +583,23 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
           </div>
 
           <div className="flex items-center gap-2.5">
-            <span className="hidden md:inline font-mono-data text-[11px]" style={{ color: 'var(--text-muted)' }}>
-              {visible.length} of {filtered.length.toLocaleString()} roles
-              <span className="hidden lg:inline"> · J/K to step</span>
+            <span className="hidden md:inline-flex items-center gap-1.5 font-mono-data text-xs" style={{ color: 'var(--text-muted)' }}>
+              <span>{visible.length} of {filtered.length.toLocaleString()} roles</span>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label="Keyboard shortcuts"
+                    className="hidden lg:inline-flex items-center justify-center p-1 rounded-full hover:text-[var(--text-primary)] transition-colors"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    <HelpCircle className="w-3.5 h-3.5" />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent className="text-xs font-mono-data">
+                  / Search · J/K Next/Prev role · Esc Clear
+                </TooltipContent>
+              </Tooltip>
             </span>
             {candidate && (
               <select
@@ -777,7 +811,8 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
           {/* RIGHT DETAIL PANEL (7 cols, Desktop) */}
           {activeMatch && (
             <aside
-              className="hidden lg:flex lg:col-span-7 flex-col lg:max-h-[76vh] overflow-y-auto"
+              ref={asideRef}
+              className="relative hidden lg:flex lg:col-span-7 flex-col lg:max-h-[76vh] overflow-y-auto"
               style={{ backgroundColor: 'var(--bg-surface)' }}
             >
               <div
@@ -882,9 +917,9 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
 
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="sm" aria-label="More role tools">
+                      <Button variant="ghost" size="sm" aria-label="More role actions">
                         <MoreHorizontal className="w-4 h-4" />
-                        <span>Tools</span>
+                        <span>More</span>
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="w-48">
@@ -982,13 +1017,13 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                 style={{ borderColor: 'var(--border-subtle)' }}
               >
                 <Tabs
-                  ariaLabel="Job description or outreach drafts"
+                  ariaLabel="Role details or cold pitch"
                   panelId="feed-detail-tabpanel"
                   value={paneTab}
                   onChange={setPaneTab}
                   options={[
-                    { id: 'dossier', label: 'Job description' },
-                    { id: 'sequence', label: 'Outreach drafts (Day 0 / 4 / 9)' },
+                    { id: 'dossier', label: 'Role & Fit' },
+                    { id: 'sequence', label: 'Cold Pitch' },
                   ]}
                 />
               </div>
@@ -1013,7 +1048,7 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                     isPro={isPro}
                     onOpenPricing={onOpenPricing}
                     onMarkPitched={onMarkPitched}
-                    rows={8}
+                    rows={10}
                     focusGuardNonce={pitchFocusNonce}
                   />
                 )}

@@ -73,6 +73,7 @@ import {
   Moon,
   Sun,
   X,
+  ExternalLink,
 } from 'lucide-react';
 
 // Code-split secondary studios & screens for snappy initial paint
@@ -272,7 +273,10 @@ export function App() {
       const h = window.location.hash;
       setSharedSnapshot(decodeLocalShareHash(h));
       const matched = screenFromHash(h);
-      if (matched) setScreen(matched);
+      if (matched) {
+        setInspected(null);
+        setScreen(matched);
+      }
     };
     window.addEventListener('hashchange', syncFromUrl);
     window.addEventListener('popstate', syncFromUrl);
@@ -464,6 +468,7 @@ export function App() {
 
   const navigateTo = useCallback((next: ActiveScreen) => {
     setScreen(next);
+    setInspected(null);
     setIsMobileMenuOpen(false);
     const targetHash = SCREEN_TO_HASH[next];
     if (typeof window !== 'undefined' && !window.location.hash.startsWith('#rc=')) {
@@ -1128,7 +1133,13 @@ export function App() {
                     [
                       { id: 'CHECK', label: candidate ? 'Matches' : 'Match CV' },
                       { id: 'FEED', label: `Jobs (${jobs.length.toLocaleString()})` },
-                      { id: 'TRACKER', label: `Tracker (${applicationStore.items.length})` },
+                      {
+                        id: 'TRACKER',
+                        label:
+                          applicationStore.items.length > 0
+                            ? `Tracker (${applicationStore.items.length})`
+                            : 'Tracker',
+                      },
                     ] as { id: ActiveScreen; label: string }[]
                   ).map((item) => {
                     const isActive =
@@ -1498,7 +1509,7 @@ export function App() {
                     </li>
                     <li>
                       <button type="button" onClick={() => setIsPricingOpen(true)} className="inline-flex items-center min-h-11 sm:min-h-0 hover:underline">
-                        {hasCheckout ? 'Pricing' : 'Free Build'}
+                        {hasCheckout ? 'Pricing' : 'What’s Free & Local'}
                       </button>
                     </li>
                   </ul>
@@ -1545,9 +1556,10 @@ export function App() {
                         href="https://github.com/SAJAL-MALHOTRA/jobpilot/issues/new?title=Add+startup+ATS+board"
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center min-h-11 sm:min-h-0 hover:underline"
+                        className="inline-flex items-center gap-1 min-h-11 sm:min-h-0 hover:underline"
                       >
-                        Submit a startup board
+                        <span>Submit a startup board</span>
+                        <ExternalLink className="w-3 h-3 opacity-70 shrink-0" aria-hidden="true" />
                       </a>
                     </li>
                     <li>
@@ -1555,9 +1567,10 @@ export function App() {
                         href="https://github.com/SAJAL-MALHOTRA/jobpilot/tree/master/extension"
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center min-h-11 sm:min-h-0 hover:underline"
+                        className="inline-flex items-center gap-1 min-h-11 sm:min-h-0 hover:underline"
                       >
-                        Chrome Extension
+                        <span>Chrome Extension</span>
+                        <ExternalLink className="w-3 h-3 opacity-70 shrink-0" aria-hidden="true" />
                       </a>
                     </li>
                     <li>

@@ -131,6 +131,50 @@ export function compareJobMatches(a: JobMatchResult, b: JobMatchResult): number 
   return b.job.postedAt.localeCompare(a.job.postedAt);
 }
 
+const SPECIALIST_TITLE_TOKENS: { re: RegExp; skillKeys: string[] }[] = [
+  { re: /\brust\b/i, skillKeys: ['rust'] },
+  { re: /\b(?:go|golang)\b/i, skillKeys: ['go'] },
+  { re: /\b(?:ios|swift)\b/i, skillKeys: ['swift'] },
+  { re: /\b(?:android|kotlin)\b/i, skillKeys: ['kotlin'] },
+  { re: /\bc\+\+/i, skillKeys: ['c++'] },
+  { re: /\b(?:embedded|firmware|kernel)\b/i, skillKeys: ['c++', 'rust', 'linux'] },
+  { re: /\b(?:ml|ai|llm|genai|machine\s+learning|computer\s+vision)\b(?!-first\b)/i, skillKeys: ['llm / ai', 'machine learning', 'pytorch', 'tensorflow'] },
+  { re: /\b(?:devops|sre|site\s+reliability)\b/i, skillKeys: ['kubernetes', 'terraform', 'docker'] },
+  { re: /\b(?:security|secops|appsec|infosec)\b/i, skillKeys: ['security'] },
+  { re: /\b(?:mobile|flutter|react\s+native)\b/i, skillKeys: ['react native', 'flutter', 'swift', 'kotlin'] },
+];
+
+/**
+ * Returns true when a role title explicitly calls for a specialist discipline or language
+ * (e.g., AI/ML, SecOps, Rust, Go, iOS/Android, DevOps) that is absent from the candidate's stack.
+ */
+export function hasSpecialistTitleMismatch(
+  title: string,
+  candidateSkillsLower: Set<string>,
+  missingSkills: string[],
+): boolean {
+  const titleLower = title.toLowerCase();
+  for (const sk of missingSkills) {
+    const tokens = sk
+      .toLowerCase()
+      .split(/\s*\/\s*/)
+      .filter((t) => t.length >= 2);
+    for (const tok of tokens) {
+      const escaped = tok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const boundaryEnd = /\w$/.test(tok) ? '\\b' : '(?!\\w)';
+      if (new RegExp(`\\b${escaped}${boundaryEnd}`, 'i').test(titleLower)) {
+        return true;
+      }
+    }
+  }
+  for (const { re, skillKeys } of SPECIALIST_TITLE_TOKENS) {
+    if (re.test(title) && !skillKeys.some((k) => candidateSkillsLower.has(k))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function scoreJobAgainstResume(job: RealJob, candidate: CandidateResume, precomputedSkills?: string[]): JobMatchResult {
   const jobSkills = precomputedSkills ?? job.skills ?? extractSkillsFromText(`${job.title} ${job.text}`);
   const candSet = new Set(candidate.skills.map((s) => s.toLowerCase()));
@@ -138,9 +182,10 @@ export function scoreJobAgainstResume(job: RealJob, candidate: CandidateResume, 
   const matchedSkills = jobSkills.filter((s) => candSet.has(s.toLowerCase()));
   const missingSkills = jobSkills.filter((s) => !candSet.has(s.toLowerCase()));
   const unlistedStack = jobSkills.length === 0;
+  const specialistMismatch = hasSpecialistTitleMismatch(job.title, candSet, missingSkills);
 
-  const titleMatched = candidate.roles.some((r) => jobMatchesRoleTitle(job, r));
-  const roleMatched = titleMatched || candidate.roles.some((r) => jobMatchesRole(job, r));
+  const titleMatched = !specialistMismatch && candidate.roles.some((r) => jobMatchesRoleTitle(job, r));
+  const roleMatched = titleMatched || (!specialistMismatch && candidate.roles.some((r) => jobMatchesRole(job, r)));
 
   // Differentiated deterministic score (clamped 8-98):
   // Skill overlap (up to 64 pts) + role fit (18 title / 12 desc) + stack depth (up to 12 pts) + directness (up to 6 pts) = 100 max
@@ -151,7 +196,7 @@ export function scoreJobAgainstResume(job: RealJob, candidate: CandidateResume, 
   } else {
     const coverage = matchedSkills.length / jobSkills.length;
     const effectiveCoverage =
-      jobSkills.length <= 2 ? matchedSkills.length / (jobSkills.length + 1.5) : coverage;
+      jobSkills.length <= 3 ? matchedSkills.length / (jobSkills.length + 1.2) : coverage;
     const rawSkillPts = Math.round(effectiveCoverage * 64);
     const depthBonus = Math.min(12, Math.round(matchedSkills.length * 1.8));
     const rolePts = titleMatched ? 18 : roleMatched ? 12 : 0;
@@ -166,9 +211,9 @@ export function scoreJobAgainstResume(job: RealJob, candidate: CandidateResume, 
   if (jobSkills.length >= 3 && matchedSkills.length === 0) {
     score = Math.min(score, 26);
   }
-  const canEarnStrong = !unlistedStack && matchedSkills.length >= 2;
+  const canEarnStrong = !unlistedStack && !specialistMismatch && matchedSkills.length >= 2;
   if (!canEarnStrong && score >= 70) {
-    score = 69;
+    score = specialistMismatch ? 68 : 69;
   }
   score = Math.max(8, Math.min(98, score));
 

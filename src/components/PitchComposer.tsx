@@ -52,10 +52,13 @@ export const PitchComposer: React.FC<PitchComposerProps> = ({
   onOpenPricing,
   onMarkPitched,
   stickyActions = false,
-  rows = 9,
+  rows = 10,
   focusGuardNonce = 0,
 }) => {
   const effectiveInitialName = resolveEffectiveSenderName(candidate, senderName);
+  const hasProofBullet = Boolean(
+    candidate && (candidate.metricSnippets.length > 0 || candidate.wordCount >= 45),
+  );
   const touches = useMemo(
     () => buildOutreachSequence(match, candidate, senderName),
     [match, candidate, senderName],
@@ -223,7 +226,9 @@ export const PitchComposer: React.FC<PitchComposerProps> = ({
           <>
             <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
               {activeTouchIdx === 0
-                ? 'Grounded in your top role-matched CV bullet. Edit freely before sending.'
+                ? hasProofBullet
+                  ? 'Grounded in your top role-matched CV bullet. Edit freely before sending.'
+                  : 'Matched from your quick stack. Add a concrete proof line or edit freely before sending.'
                 : activeTouch?.label}
             </p>
 
@@ -301,7 +306,7 @@ export const PitchComposer: React.FC<PitchComposerProps> = ({
             <div
               className={
                 stickyActions
-                  ? 'sticky bottom-0 -mx-5 sm:-mx-7 px-5 sm:px-7 py-3 border-t flex flex-wrap items-center gap-2 z-10'
+                  ? 'sticky bottom-0 -mx-5 sm:-mx-7 px-5 sm:px-7 py-2.5 border-t flex items-center gap-2 z-10'
                   : 'flex flex-wrap items-center gap-2 pt-1'
               }
               style={
@@ -330,13 +335,18 @@ export const PitchComposer: React.FC<PitchComposerProps> = ({
 
               {mailtoHref && (
                 <Button variant="secondary" size="sm" asChild>
-                  <a href={mailtoHref} onClick={handleMailtoClick}>
-                    <Mail className="w-3.5 h-3.5" />
-                    <span>
-                      {stickyActions
-                        ? `Open in Mail (${match.job.contactEmail})`
-                        : 'Open in Mail'}
-                    </span>
+                  <a href={mailtoHref} onClick={handleMailtoClick} className="truncate max-w-full">
+                    <Mail className="w-3.5 h-3.5 shrink-0" />
+                    {stickyActions ? (
+                      <>
+                        <span className="sm:hidden">Open Mail</span>
+                        <span className="hidden sm:inline truncate">
+                          Open in Mail ({match.job.contactEmail})
+                        </span>
+                      </>
+                    ) : (
+                      <span>Open in Mail</span>
+                    )}
                   </a>
                 </Button>
               )}

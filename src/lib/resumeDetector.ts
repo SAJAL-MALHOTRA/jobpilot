@@ -123,12 +123,23 @@ export function extractMetricSnippets(raw: string): string[] {
     .slice(0, 3);
 }
 
-// Estimate YOE either from explicit statement ("4+ years") or earliest work year (excluding education)
+// Estimate YOE either from explicit statement ("4+ years experience" or quick-stack "3 yrs ...") or earliest work year (excluding education)
 function detectYearsOfExperience(raw: string): number | null {
   const explicit = raw.match(
-    /(\d{1,2}(?:\.\d)?)\+?\s*(?:years?|yrs?)\s+(?:of\s+)?(?:professional\s+|industry\s+|work\s+|software\s+|engineering\s+)?experience/i,
+    /(\d{1,2}(?:\.\d)?)\+?\s*(?:years?|yrs?)\s+(?:of\s+)?(?:professional\s+|industry\s+|work\s+|software\s+|engineering\s+)?experience\b/i,
   );
   if (explicit) return Math.min(35, parseFloat(explicit[1]));
+
+  const shortExp = raw.match(
+    /(?:^\s*|\b)(\d{1,2}(?:\.\d)?)\+?\s*(?:years?|yrs?)\s*(?:exp\b|yoe\b)/i,
+  );
+  if (shortExp) return Math.min(35, parseFloat(shortExp[1]));
+
+  // Quick-stack prompt pattern: "3 yrs TypeScript, React, PostgreSQL"
+  const leadingYrs = raw.match(/^\s*(\d{1,2}(?:\.\d)?)\+?\s*(?:years?|yrs?)\b(?:\s+|$)/i);
+  if (leadingYrs && raw.length <= 280) {
+    return Math.min(35, parseFloat(leadingYrs[1]));
+  }
 
   const currentYear = new Date().getFullYear();
 
@@ -206,14 +217,23 @@ export function buildCandidateResume(raw: string, sourceLabel: string): Candidat
     .map((l) => l.trim())
     .filter(Boolean);
   let name = 'Candidate';
-  if (firstLines.length > 0) {
+  const isQuickStackPrompt = /chat\s+prompt|quick\s+stack/i.test(sourceLabel);
+  const nonNameTokenRe =
+    /\b(?:resume|curriculum|vitae|engineer|developer|swe|sde|architect|intern|stack|backend|frontend|fullstack|full-stack|years?|yrs?|exp|yoe|remote|bengaluru|bangalore|india|skills?|experience|summary|profile)\b/i;
+
+  if (!isQuickStackPrompt && firstLines.length > 0) {
     const candidateLine = firstLines[0];
+    const lineWords = candidateLine.split(/\s+/).filter(Boolean);
     if (
       candidateLine.length >= 3 &&
       candidateLine.length <= 42 &&
+      lineWords.length >= 1 &&
+      lineWords.length <= 4 &&
       !candidateLine.includes('@') &&
       !candidateLine.includes('http') &&
-      !/resume|curriculum|vitae/i.test(candidateLine)
+      !/[\d/,|:]/.test(candidateLine) &&
+      !nonNameTokenRe.test(candidateLine) &&
+      extractSkillsFromText(candidateLine).length === 0
     ) {
       const cleanedName = candidateLine.replace(/[^\p{L}\p{M}.\-\s]/gu, '').trim();
       if (cleanedName.length >= 2) name = cleanedName;

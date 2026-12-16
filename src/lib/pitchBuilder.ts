@@ -60,7 +60,23 @@ function sanitizeScrapedSnippet(snippet: string): string | null {
   return cleaned;
 }
 
-function detectRoleContext(postText: string): string | null {
+function isCompanySelfDescription(sentence: string, companyName: string): boolean {
+  const escapedCompany = companyName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (
+    escapedCompany &&
+    new RegExp(`^${escapedCompany}\\s+(?:is|builds|enables|helps|provides|powers|offers|delivers|connects|transforms|simplifies)\\b`, 'i').test(sentence)
+  ) {
+    return true;
+  }
+  return /^[A-Z][\w.-]*(?:\s+[A-Z][\w.-]*)?\s+is\s+(?:the|a|an)\s+[\w\s-]{0,40}\b(?:platform|leader|company|solution|workspace|engine|suite)\b/i.test(
+    sentence,
+  );
+}
+
+function detectRoleContext(postText: string, companyName: string, isHn: boolean): string | null {
+  // ATS job descriptions almost always open with corporate brand boilerplate that sounds robotic when echoed back.
+  if (!isHn) return null;
+
   const cleaned = postText
     .replace(/\s+/g, ' ')
     .replace(/https?:\/\/\S+/g, '')
@@ -79,6 +95,7 @@ function detectRoleContext(postText: string): string | null {
     ) {
       continue;
     }
+    if (isCompanySelfDescription(s, companyName)) continue;
     const safe = sanitizeScrapedSnippet(s);
     if (safe) return safe;
   }
@@ -88,7 +105,20 @@ function detectRoleContext(postText: string): string | null {
 function cleanRoleTitle(title: string): string {
   const normalized = title.replace(/\s+/g, ' ').trim();
   if (normalized.length <= 52) return normalized;
-  return `${normalized.slice(0, 49).replace(/\s+\S*$/, '')}…`;
+
+  // Prefer splitting cleanly on a delimiter before hard word-truncation so titles never end with "…."
+  for (const sep of [' — ', ' – ', ' | ', ' - ', ' (']) {
+    const idx = normalized.indexOf(sep);
+    if (idx >= 12 && idx <= 52) {
+      return normalized.slice(0, idx).replace(/[\s,;:\-–—(]+$/, '').trim();
+    }
+  }
+
+  return normalized
+    .slice(0, 52)
+    .replace(/\s+\S*$/, '')
+    .replace(/[\s,;:\-–—(…]+$/, '')
+    .trim();
 }
 
 const GENERIC_CANDIDATE_NAME_RE = /^(candidate|engineer|anonymous|user)$/i;
@@ -249,7 +279,7 @@ export function buildHonestPitch(
   const roleShort = cleanRoleTitle(job.title);
   const subject = buildPitchSubject(roleShort, matchedSkills, candidate, senderNameOverride);
 
-  const roleContext = detectRoleContext(job.text);
+  const roleContext = detectRoleContext(job.text, companyName, isHn);
 
   const stackLine =
     matchedSkills.length > 0
