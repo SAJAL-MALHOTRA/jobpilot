@@ -565,10 +565,10 @@ export const LiveProductStage: React.FC<LiveProductStageProps> = ({
                   <div className="space-y-5">
                     <div className="space-y-1">
                       <h3 className="font-editorial text-lg sm:text-xl font-bold tracking-[-0.02em]" style={{ color: 'var(--text-primary)' }}>
-                        Fact-locked ATS bullet rewrite
+                        Fact-locked ATS bullet tailoring &amp; rewrite
                       </h3>
                       <p className="text-xs sm:text-sm" style={{ color: 'var(--text-secondary)' }}>
-                        Tightens vague phrasing using only metrics and tools already verified in your source CV.
+                        Reorders your strongest bullets to the top and tightens vague phrasing with an X-Y-Z diff using only metrics already in your source CV.
                       </p>
                     </div>
 

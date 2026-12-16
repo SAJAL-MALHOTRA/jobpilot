@@ -5,15 +5,26 @@ import type {
   ApplicationKind,
   ApplicationRecord,
   ApplicationStatus,
+  ApplicationStore,
   CandidateResume,
   JobMatchResult,
+  ReplyAttribution,
   TrackerPrefill,
 } from '../types';
 import {
+  APPLICATION_STORE_VERSION,
+  createAttemptId,
+  getRecordConfirmation,
   getTodayDateString,
   inferApplicationKind,
   mapApplicationStatusToSavedStatus,
 } from '../lib/applicationStore';
+import {
+  exportPortableSnapshot,
+  previewPortableMerge,
+  validatePortableSnapshot,
+  type PortableMergePreview,
+} from '../lib/portableState';
 import {
   SUGGESTED_FOLLOW_UP_DAYS,
   SUGGESTED_GHOSTED_DAYS,
@@ -30,10 +41,11 @@ import {
   resolveEffectiveSenderName,
 } from '../lib/pitchBuilder';
 import { TactileButton, Tooltip, TooltipContent, TooltipTrigger } from './ui';
-import { ChevronDown, ChevronUp, Download, ExternalLink, HelpCircle, Plus, Search, X } from 'lucide-react';
+import { ArrowLeftRight, Check, ChevronDown, ChevronUp, Download, ExternalLink, HelpCircle, Plus, Search, Upload, X } from 'lucide-react';
 
 interface ApplicationTrackerViewProps {
   items: ApplicationRecord[];
+  store?: ApplicationStore;
   matchById: Map<string, JobMatchResult>;
   candidate?: CandidateResume | null;
   senderName?: string;
@@ -41,6 +53,7 @@ interface ApplicationTrackerViewProps {
   prefill: TrackerPrefill | null;
   onClearPrefill: () => void;
   onChangeItems: (updater: (items: ApplicationRecord[]) => ApplicationRecord[]) => void;
+  onReplaceStore?: (next: ApplicationStore) => void;
   onInspectMatch: (match: JobMatchResult, initialView?: 'post' | 'pitch' | 'bullets') => void;
   onOpenTailorForJob?: (jobId: string) => void;
   onOpenPrepForJob?: (jobId: string) => void;
@@ -184,6 +197,7 @@ const NonEmptyRowInput: React.FC<NonEmptyRowInputProps> = ({
 
 export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
   items,
+  store,
   matchById,
   candidate = null,
   senderName = '',
@@ -191,6 +205,7 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
   prefill,
   onClearPrefill,
   onChangeItems,
+  onReplaceStore,
   onInspectMatch,
   onOpenTailorForJob,
   onOpenPrepForJob,
@@ -231,10 +246,23 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
   } | null>(null);
   const [followUpNameInput, setFollowUpNameInput] = useState('');
   const [lastSavedRowId, setLastSavedRowId] = useState<string | null>(null);
+  const [isJsonPanelOpen, setIsJsonPanelOpen] = useState(false);
+  const [jsonImportErrors, setJsonImportErrors] = useState<string[]>([]);
+  const [jsonImportFileName, setJsonImportFileName] = useState<string>('');
+  const [jsonMergePreview, setJsonMergePreview] = useState<PortableMergePreview | null>(null);
+  const [filterScrollFade, setFilterScrollFade] = useState<{ left: boolean; right: boolean }>({
+    left: false,
+    right: false,
+  });
 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const companyInputRef = useRef<HTMLInputElement>(null);
   const followUpNameInputRef = useRef<HTMLInputElement>(null);
+  const pendingFollowUpRef = useRef<HTMLFormElement>(null);
+  const previewPanelRef = useRef<HTMLDivElement>(null);
+  const previewSubjectRef = useRef<HTMLInputElement>(null);
+  const filterScrollRef = useRef<HTMLDivElement>(null);
+  const jsonFileInputRef = useRef<HTMLInputElement>(null);
   const savedTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -244,6 +272,52 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
       }
     };
   }, []);
+
+  const previewRecordId = previewFollowUp?.record.id ?? null;
+  const pendingRecordId = pendingFollowUp?.record.id ?? null;
+
+  // Scroll inline follow-up preview into view and move focus to subject input
+  useEffect(() => {
+    if (!previewRecordId) return;
+    const frame = window.requestAnimationFrame(() => {
+      previewPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      previewSubjectRef.current?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [previewRecordId]);
+
+  // Scroll inline sign-off name guardrail into view and focus input
+  useEffect(() => {
+    if (!pendingRecordId) return;
+    const frame = window.requestAnimationFrame(() => {
+      pendingFollowUpRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      followUpNameInputRef.current?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [pendingRecordId]);
+
+  // Track horizontal overflow fade cues on the mobile status filter strip
+  useEffect(() => {
+    const el = filterScrollRef.current;
+    if (!el) return;
+    const updateFade = () => {
+      const left = el.scrollLeft > 4;
+      const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
+      setFilterScrollFade((prev) =>
+        prev.left === left && prev.right === right ? prev : { left, right },
+      );
+    };
+    updateFade();
+    el.addEventListener('scroll', updateFade, { passive: true });
+    window.addEventListener('resize', updateFade, { passive: true });
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateFade) : null;
+    ro?.observe(el);
+    return () => {
+      el.removeEventListener('scroll', updateFade);
+      window.removeEventListener('resize', updateFade);
+      ro?.disconnect();
+    };
+  }, [items.length]);
 
   // Focus company input when add form opens
   useEffect(() => {
@@ -283,9 +357,23 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
           }
           return;
         }
+        if (isJsonPanelOpen) {
+          setIsJsonPanelOpen(false);
+          setJsonImportErrors([]);
+          setJsonMergePreview(null);
+          return;
+        }
         if (isAddOpen) {
           setIsAddOpen(false);
           onClearPrefill();
+          return;
+        }
+        if (pendingFollowUp) {
+          setPendingFollowUp(null);
+          return;
+        }
+        if (previewFollowUp) {
+          setPreviewFollowUp(null);
           return;
         }
         if (expandedId) {
@@ -296,7 +384,7 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [expandedId, isAddOpen, onClearPrefill, query]);
+  }, [expandedId, isAddOpen, isJsonPanelOpen, onClearPrefill, pendingFollowUp, previewFollowUp, query]);
 
   const resetForm = () => {
     setCompany('');
@@ -391,6 +479,8 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
           ...e,
           status: nextStatus,
           statusChangedOn: today,
+          confirmation: 'confirmed',
+          updatedAt: nowIso,
           responseOn: gotResponse ? (e.responseOn ?? today) : e.responseOn,
           repliedAt: gotResponse ? (e.repliedAt ?? nowIso) : e.repliedAt,
           sentAt: nextStatus !== 'saved' ? (e.sentAt ?? nowIso) : e.sentAt,
@@ -398,6 +488,17 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
         };
       }),
     );
+  };
+
+  const handleConfirmLegacyRecord = (record: ApplicationRecord, label: string) => {
+    handleUpdateApplication(record.id, { confirmation: 'confirmed' }, { silent: true });
+    toast.success(`Confirmed ${label} in channel counts`, {
+      action: {
+        label: 'Undo',
+        onClick: () =>
+          handleUpdateApplication(record.id, { confirmation: 'unconfirmed' }, { silent: true }),
+      },
+    });
   };
 
   const handleRemoveApplication = (id: string) => {
@@ -452,6 +553,10 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
     displayCompany: string,
     displayRole: string,
   ) => {
+    if (previewFollowUp?.record.id === record.id) {
+      setPreviewFollowUp(null);
+      return;
+    }
     const draft = buildDraftForRecord(record, match, displayCompany, displayRole);
     setPendingFollowUp(null);
     setPreviewFollowUp({
@@ -555,7 +660,11 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
 
     onChangeItems((prev) => {
       if (sourceJobId) {
-        const existing = prev.find((it) => it.id === sourceJobId || it.sourceJobId === sourceJobId);
+        const existing = prev.find(
+          (it) =>
+            (it.id === sourceJobId || it.sourceJobId === sourceJobId) &&
+            (it.channel === channel || it.status === 'saved'),
+        );
         if (existing) {
           return prev.map((it) =>
             it.id === existing.id
@@ -569,6 +678,8 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
                   appliedOn: appliedDate,
                   status,
                   statusChangedOn: appliedDate,
+                  confirmation: 'confirmed',
+                  updatedAt: nowIso,
                   nextFollowUpOn: nextFollowUpOn || undefined,
                   responseOn: responseDate ?? it.responseOn,
                   note: note.trim() || undefined,
@@ -580,7 +691,7 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
         }
       }
 
-      const id = sourceJobId ?? `app-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const id = createAttemptId(channel);
       const record: ApplicationRecord = {
         id,
         company: cleanCompany,
@@ -592,6 +703,8 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
         appliedOn: appliedDate,
         status,
         statusChangedOn: appliedDate,
+        confirmation: 'confirmed',
+        updatedAt: nowIso,
         nextFollowUpOn: nextFollowUpOn || undefined,
         responseOn: responseDate,
         note: note.trim() || undefined,
@@ -672,6 +785,105 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
     toast.success(`Exported ${resolvedItems.length} application${resolvedItems.length === 1 ? '' : 's'} to CSV`);
   };
 
+  const currentStoreSnapshot: ApplicationStore = useMemo(
+    () =>
+      store ?? {
+        version: APPLICATION_STORE_VERSION,
+        items,
+        deletedIds: {},
+      },
+    [store, items],
+  );
+
+  const handleExportJson = () => {
+    const payload = exportPortableSnapshot(currentStoreSnapshot, candidate, senderName);
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: 'application/json;charset=utf-8;',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `jobpilot-state-${getTodayDateString()}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    toast.success(`Exported JSON snapshot (${items.length} record${items.length === 1 ? '' : 's'})`);
+  };
+
+  const handleJsonFilePicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setJsonImportFileName(file.name);
+    setJsonImportErrors([]);
+    setJsonMergePreview(null);
+    try {
+      const text = await file.text();
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(text);
+      } catch {
+        setJsonImportErrors(['File is not valid JSON. No existing tracker data was modified.']);
+        return;
+      }
+      const validation = validatePortableSnapshot(parsed);
+      if (!validation.ok) {
+        setJsonImportErrors(validation.errors);
+        return;
+      }
+      const preview = previewPortableMerge(
+        currentStoreSnapshot,
+        candidate,
+        senderName,
+        validation.snapshot,
+        validation.isLegacyImport,
+      );
+      setJsonMergePreview(preview);
+    } catch {
+      setJsonImportErrors(['Could not read the selected file.']);
+    }
+  };
+
+  const handleApplyJsonImport = () => {
+    if (!jsonMergePreview) return;
+    const { added, updated, tombstoned, mergedStore, senderNameToApply } = jsonMergePreview;
+    if (onReplaceStore) {
+      onReplaceStore(mergedStore);
+    } else {
+      onChangeItems(() => mergedStore.items);
+    }
+    if (senderNameToApply) {
+      onChangeSenderName?.(senderNameToApply);
+    }
+    const totalChanged = added + updated + tombstoned;
+    toast.success(
+      totalChanged === 0
+        ? 'Already up to date — 0 changes applied'
+        : `Imported JSON: +${added} added, ~${updated} updated${tombstoned > 0 ? `, ${tombstoned} deleted` : ''}`,
+    );
+    setJsonMergePreview(null);
+    setJsonImportFileName('');
+    setJsonImportErrors([]);
+    setIsJsonPanelOpen(false);
+  };
+
+  const dualChannelJobIds = useMemo(() => {
+    const channelsByJob = new Map<string, Set<ApplicationChannel>>();
+    for (const row of resolvedItems) {
+      const key = row.item.sourceJobId;
+      if (!key || row.item.status === 'saved') continue;
+      const set = channelsByJob.get(key) ?? new Set<ApplicationChannel>();
+      set.add(row.item.channel);
+      channelsByJob.set(key, set);
+    }
+    const dual = new Set<string>();
+    for (const [jobId, set] of channelsByJob.entries()) {
+      if (set.size >= 2) dual.add(jobId);
+    }
+    return dual;
+  }, [resolvedItems]);
+
   const followUpDueCount = useMemo(
     () => resolvedItems.filter((r) => r.followUpDue).length,
     [resolvedItems],
@@ -696,19 +908,63 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
     return counts;
   }, [resolvedItems]);
 
-  const channelBreakdownText = useMemo(() => {
-    if (resolvedItems.length === 0) return '';
+  const { channelBreakdownText, channelThresholdNote } = useMemo(() => {
+    if (resolvedItems.length === 0) return { channelBreakdownText: '', channelThresholdNote: '' };
     const channels: ApplicationChannel[] = ['cold pitch', 'portal', 'referral', 'campus'];
     const parts: string[] = [];
+    let confirmedCold = 0;
+    let confirmedPortal = 0;
+    let ambiguousReplies = 0;
+    let unconfirmedCount = 0;
+
+    for (const row of resolvedItems) {
+      if (row.item.status === 'saved') continue;
+      if (getRecordConfirmation(row.item) === 'unconfirmed') {
+        unconfirmedCount += 1;
+        continue;
+      }
+      if (
+        row.item.replyAttribution === 'ambiguous' &&
+        (Boolean(row.item.responseOn) || isResponseStatus(row.item.status))
+      ) {
+        ambiguousReplies += 1;
+      }
+    }
+
     for (const ch of channels) {
-      const group = resolvedItems.filter((r) => r.item.channel === ch && r.item.status !== 'saved');
+      const group = resolvedItems.filter(
+        (r) =>
+          r.item.channel === ch &&
+          r.item.status !== 'saved' &&
+          getRecordConfirmation(r.item) === 'confirmed',
+      );
+      if (ch === 'cold pitch') confirmedCold = group.length;
+      if (ch === 'portal') confirmedPortal = group.length;
       if (group.length === 0) continue;
       const replied = group.filter(
-        (r) => Boolean(r.item.responseOn) || isResponseStatus(r.item.status),
+        (r) =>
+          (Boolean(r.item.responseOn) || isResponseStatus(r.item.status)) &&
+          r.item.replyAttribution !== 'ambiguous',
       ).length;
-      parts.push(`${group.length} ${ch} (${replied} ${replied === 1 ? 'response' : 'responses'})`);
+      parts.push(`${formatChannelLabel(ch)}: ${replied}/${group.length} confirmed`);
     }
-    return parts.join(' · ');
+
+    if (ambiguousReplies > 0) {
+      parts.push(`${ambiguousReplies} ambiguous ${ambiguousReplies === 1 ? 'reply' : 'replies'}`);
+    }
+    if (unconfirmedCount > 0) {
+      parts.push(`${unconfirmedCount} unconfirmed (legacy)`);
+    }
+
+    const thresholdNote =
+      (confirmedCold > 0 || confirmedPortal > 0) && (confirmedCold < 3 || confirmedPortal < 3)
+        ? 'Display threshold: compare channels once you have at least 3 confirmed attempts each.'
+        : '';
+
+    return {
+      channelBreakdownText: parts.join(' · '),
+      channelThresholdNote: thresholdNote,
+    };
   }, [resolvedItems]);
 
   const visibleRows = useMemo(() => {
@@ -730,10 +986,10 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
     <div className="max-w-5xl mx-auto px-4 sm:px-8 py-8 sm:py-10 space-y-6 animate-paper-reveal">
       {/* Hairline Header */}
       <div
-        className="flex flex-wrap items-end justify-between gap-4 pb-5 border-b"
+        className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b"
         style={{ borderColor: 'var(--border-subtle)' }}
       >
-        <div className="flex-1 max-w-xl space-y-1.5 min-w-0">
+        <div className="w-full sm:flex-1 sm:max-w-xl space-y-1.5 min-w-0">
           <h1
             className="font-editorial text-2xl sm:text-3xl font-bold tracking-tight"
             style={{ color: 'var(--text-primary)' }}
@@ -744,35 +1000,182 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
             Log internships and roles locally to track every stage (including Online Assessments / OA), suggested +{SUGGESTED_FOLLOW_UP_DAYS}d follow-ups, and {SUGGESTED_GHOSTED_DAYS}d ghosted reminders.
           </p>
           {channelBreakdownText && (
-            <p className="font-mono-data text-xs pt-0.5" style={{ color: 'var(--text-muted)' }}>
-              {channelBreakdownText}
-            </p>
+            <div className="pt-0.5 space-y-0.5">
+              <p className="font-mono-data text-xs" style={{ color: 'var(--text-muted)' }}>
+                {channelBreakdownText}
+              </p>
+              {channelThresholdNote && (
+                <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                  {channelThresholdNote}
+                </p>
+              )}
+            </div>
           )}
         </div>
 
-        {!isEmpty && (
-          <div className="flex flex-wrap items-center gap-3 shrink-0">
-            <button
-              type="button"
-              onClick={handleExportCsv}
-              className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-8 text-xs font-medium px-2.5 py-2 rounded-md border transition-colors hover:bg-[var(--bg-hover)]"
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            aria-expanded={isJsonPanelOpen}
+            onClick={() => {
+              setIsJsonPanelOpen((v) => !v);
+              setJsonImportErrors([]);
+              setJsonMergePreview(null);
+            }}
+            className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-8 text-xs font-medium px-2.5 py-2 rounded-md border transition-colors hover:bg-[var(--bg-hover)]"
+            style={{
+              borderColor: isJsonPanelOpen ? 'var(--accent)' : 'var(--border-default)',
+              color: isJsonPanelOpen ? 'var(--accent-text)' : 'var(--text-secondary)',
+            }}
+          >
+            <ArrowLeftRight className="w-3.5 h-3.5" />
+            <span>JSON</span>
+          </button>
+
+          {!isEmpty && (
+            <>
+              <button
+                type="button"
+                onClick={handleExportCsv}
+                className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-8 text-xs font-medium px-2.5 py-2 rounded-md border transition-colors hover:bg-[var(--bg-hover)]"
+                style={{
+                  borderColor: 'var(--border-default)',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Export CSV</span>
+              </button>
+              {!isAddOpen && (
+                <TactileButton size="sm" onClick={openBlankAddForm}>
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add application</span>
+                </TactileButton>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Validated, Previewed, Idempotent JSON Snapshot Exchange */}
+      {isJsonPanelOpen && (
+        <section
+          aria-label="JSON backup and import"
+          className="pb-5 border-b space-y-3"
+          style={{ borderColor: 'var(--border-subtle)' }}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <h2 className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                Portable JSON backup &amp; merge
+              </h2>
+              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                Validates the entire file before writing, previews exact merge counts, and keeps richer local CV text intact.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleExportJson}
+                className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-8 px-3 py-1.5 rounded-md border text-xs font-medium transition-colors hover:bg-[var(--bg-hover)]"
+                style={{
+                  borderColor: 'var(--border-default)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Export JSON</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => jsonFileInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-8 px-3 py-1.5 rounded-md border text-xs font-medium transition-colors hover:bg-[var(--bg-hover)]"
+                style={{
+                  borderColor: 'var(--border-default)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>Import JSON…</span>
+              </button>
+              <input
+                ref={jsonFileInputRef}
+                type="file"
+                accept=".json,application/json"
+                onChange={(e) => void handleJsonFilePicked(e)}
+                className="sr-only"
+                aria-label="Choose JobPilot JSON backup file"
+              />
+            </div>
+          </div>
+
+          {jsonImportErrors.length > 0 && (
+            <div
+              role="alert"
+              className="px-3.5 py-2.5 rounded-md border space-y-1 text-xs"
               style={{
-                borderColor: 'var(--border-default)',
-                color: 'var(--text-secondary)',
+                backgroundColor: 'var(--danger-bg)',
+                borderColor: 'var(--danger-border)',
+                color: 'var(--danger-fg)',
               }}
             >
-              <Download className="w-3.5 h-3.5" />
-              <span>Export CSV</span>
-            </button>
-            {!isAddOpen && (
-              <TactileButton size="sm" onClick={openBlankAddForm}>
-                <Plus className="w-3.5 h-3.5" />
-                <span>Add application</span>
-              </TactileButton>
-            )}
-          </div>
-        )}
-      </div>
+              <div className="font-semibold">
+                Import blocked{jsonImportFileName ? ` (${jsonImportFileName})` : ''} — nothing was changed:
+              </div>
+              <ul className="list-disc pl-4 space-y-0.5">
+                {jsonImportErrors.map((err, i) => (
+                  <li key={i}>{err}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {jsonMergePreview && (
+            <div
+              className="px-4 py-3 rounded-md border space-y-2.5"
+              style={{
+                backgroundColor: 'var(--bg-recessed)',
+                borderColor: 'var(--border-subtle)',
+              }}
+            >
+              <div className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                Merge preview{jsonImportFileName ? ` · ${jsonImportFileName}` : ''}
+              </div>
+              <p className="font-mono-data text-xs" style={{ color: 'var(--text-secondary)' }}>
+                +{jsonMergePreview.added} added · ~{jsonMergePreview.updated} updated · {jsonMergePreview.unchanged} unchanged
+                {jsonMergePreview.tombstoned > 0 ? ` · ${jsonMergePreview.tombstoned} deleted via tombstone` : ''}
+                {jsonMergePreview.skippedDeleted > 0 ? ` · ${jsonMergePreview.skippedDeleted} kept deleted` : ''}
+              </p>
+              {jsonMergePreview.preservedLocalResume && (
+                <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                  Your existing local CV text, bullets, and parsed roles remain untouched.
+                </p>
+              )}
+              <div className="flex flex-wrap items-center gap-2.5 pt-0.5">
+                <TactileButton size="sm" onClick={handleApplyJsonImport}>
+                  <Check className="w-3.5 h-3.5" />
+                  <span>
+                    {jsonMergePreview.added + jsonMergePreview.updated + jsonMergePreview.tombstoned === 0
+                      ? 'Confirm (no changes)'
+                      : 'Apply import'}
+                  </span>
+                </TactileButton>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setJsonMergePreview(null);
+                    setJsonImportFileName('');
+                  }}
+                  className="text-xs font-medium px-2 py-1.5 min-h-11 sm:min-h-8 hover:underline"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Fast 3-Field Inline Add Form (expandable for full details) */}
       {isAddOpen && (
@@ -1046,64 +1449,89 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
             className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b"
             style={{ borderColor: 'var(--border-subtle)' }}
           >
-            {/* Status Group Filter + Needs Follow-up Toggle (single horizontal strip on mobile) */}
-            <div className="flex flex-nowrap overflow-x-auto sm:flex-wrap items-center gap-x-4 pb-0.5 -mx-1 px-1">
-              <div role="group" aria-label="Filter by status group" className="flex flex-nowrap sm:flex-wrap items-center gap-x-3.5 shrink-0">
-                {STATUS_GROUP_TABS.map((tab) => {
-                  const active = statusGroup === tab.id;
-                  const count = statusGroupCounts[tab.id];
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => setStatusGroup(tab.id)}
-                      className="inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap text-xs py-2 min-h-11 sm:min-h-8 border-b-2 transition-colors"
-                      style={{
-                        color: active ? 'var(--text-primary)' : 'var(--text-muted)',
-                        fontWeight: active ? 600 : 500,
-                        borderColor: active ? 'var(--text-primary)' : 'transparent',
-                      }}
-                    >
-                      <span>{tab.label}</span>
-                      <span
-                        className="font-mono-data text-[11px] tabular-nums"
-                        style={{ color: active ? 'var(--text-secondary)' : 'var(--text-muted)' }}
-                      >
-                        {count}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <span
+            {/* Status Group Filter + Desktop Needs Follow-up Toggle */}
+            <div className="relative min-w-0 flex-1">
+              <div
                 aria-hidden="true"
-                className="inline-block h-3.5 w-px shrink-0"
-                style={{ backgroundColor: 'var(--border-subtle)' }}
-              />
-
-              <button
-                type="button"
-                aria-pressed={onlyNeedsFollowUp}
-                onClick={() => setOnlyNeedsFollowUp((v) => !v)}
-                className="inline-flex items-center shrink-0 whitespace-nowrap text-xs py-2 min-h-11 sm:min-h-8 border-b-2 transition-colors font-medium"
+                className="sm:hidden pointer-events-none absolute inset-y-0 left-0 w-7 z-10 transition-opacity duration-150"
                 style={{
-                  color: onlyNeedsFollowUp
-                    ? 'var(--warn-fg)'
-                    : followUpDueCount > 0
-                      ? 'var(--text-secondary)'
-                      : 'var(--text-muted)',
-                  borderColor: onlyNeedsFollowUp ? 'var(--warn-fg)' : 'transparent',
+                  opacity: filterScrollFade.left ? 1 : 0,
+                  background: 'linear-gradient(to right, var(--bg-canvas), transparent)',
                 }}
+              />
+              <div
+                aria-hidden="true"
+                className="sm:hidden pointer-events-none absolute inset-y-0 right-0 w-9 z-10 transition-opacity duration-150"
+                style={{
+                  opacity: filterScrollFade.right ? 1 : 0,
+                  background: 'linear-gradient(to left, var(--bg-canvas), transparent)',
+                }}
+              />
+              <div
+                ref={filterScrollRef}
+                className="flex flex-nowrap overflow-x-auto sm:flex-wrap items-center gap-x-4 pb-0.5"
               >
-                Needs follow-up{followUpDueCount > 0 ? ` (${followUpDueCount})` : ''}
-              </button>
+                <div
+                  role="group"
+                  aria-label="Filter by status group"
+                  className="flex flex-nowrap sm:flex-wrap items-center gap-x-3 sm:gap-x-3.5 shrink-0 pr-4 sm:pr-0"
+                >
+                  {STATUS_GROUP_TABS.map((tab) => {
+                    const active = statusGroup === tab.id;
+                    const count = statusGroupCounts[tab.id];
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setStatusGroup(tab.id)}
+                        className="inline-flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap text-xs px-1.5 sm:px-0 py-2 min-h-11 sm:min-h-8 border-b-2 transition-colors"
+                        style={{
+                          color: active ? 'var(--text-primary)' : 'var(--text-muted)',
+                          fontWeight: active ? 600 : 500,
+                          borderColor: active ? 'var(--text-primary)' : 'transparent',
+                        }}
+                      >
+                        <span>{tab.label}</span>
+                        <span
+                          className="font-mono-data text-[11px] tabular-nums"
+                          style={{ color: active ? 'var(--text-secondary)' : 'var(--text-muted)' }}
+                        >
+                          {count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <span
+                  aria-hidden="true"
+                  className="hidden sm:inline-block h-3.5 w-px shrink-0"
+                  style={{ backgroundColor: 'var(--border-subtle)' }}
+                />
+
+                <button
+                  type="button"
+                  aria-pressed={onlyNeedsFollowUp}
+                  onClick={() => setOnlyNeedsFollowUp((v) => !v)}
+                  className="hidden sm:inline-flex items-center shrink-0 whitespace-nowrap text-xs py-2 min-h-8 border-b-2 transition-colors font-medium"
+                  style={{
+                    color: onlyNeedsFollowUp
+                      ? 'var(--warn-fg)'
+                      : followUpDueCount > 0
+                        ? 'var(--text-secondary)'
+                        : 'var(--text-muted)',
+                    borderColor: onlyNeedsFollowUp ? 'var(--warn-fg)' : 'transparent',
+                  }}
+                >
+                  Needs follow-up{followUpDueCount > 0 ? ` (${followUpDueCount})` : ''}
+                </button>
+              </div>
             </div>
 
-            {/* Search Input + Keyboard Shortcuts Hint */}
-            <div className="flex items-center gap-2 w-full md:w-auto shrink-0">
-              <div className="relative flex-1 md:w-64">
+            {/* Search Input + Mobile Hoisted Needs Follow-up Pill + Keyboard Shortcuts Hint */}
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full md:w-auto shrink-0">
+              <div className="relative flex-1 min-w-[165px] md:w-64">
                 <Search
                   className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
                   style={{ color: 'var(--text-muted)' }}
@@ -1142,6 +1570,26 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
                 )}
               </div>
 
+              <button
+                type="button"
+                aria-pressed={onlyNeedsFollowUp}
+                onClick={() => setOnlyNeedsFollowUp((v) => !v)}
+                className="sm:hidden inline-flex items-center justify-center shrink-0 whitespace-nowrap min-h-11 px-3 rounded-md border text-xs font-medium transition-colors"
+                style={{
+                  backgroundColor: onlyNeedsFollowUp ? 'var(--warn-bg)' : 'var(--bg-surface)',
+                  borderColor: onlyNeedsFollowUp
+                    ? 'var(--warn-border)'
+                    : followUpDueCount > 0
+                      ? 'var(--warn-border)'
+                      : 'var(--border-default)',
+                  color: onlyNeedsFollowUp || followUpDueCount > 0
+                    ? 'var(--warn-fg)'
+                    : 'var(--text-secondary)',
+                }}
+              >
+                Needs follow-up{followUpDueCount > 0 ? ` (${followUpDueCount})` : ''}
+              </button>
+
               <Tooltip>
                 <TooltipTrigger asChild>
                   <button
@@ -1160,9 +1608,10 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
             </div>
           </div>
 
-          {/* Inline sign-off name guardrail when copying a follow-up without a saved name */}
-          {pendingFollowUp && (
+          {/* Fallback top-of-list sign-off guardrail if the target row is currently filtered out */}
+          {pendingFollowUp && !visibleRows.some((r) => r.item.id === pendingFollowUp.record.id) && (
             <form
+              ref={pendingFollowUpRef}
               onSubmit={(e) => {
                 e.preventDefault();
                 const trimmed = followUpNameInput.trim();
@@ -1218,98 +1667,6 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
             </form>
           )}
 
-          {/* Optional inline follow-up preview / edit panel */}
-          {previewFollowUp && (
-            <div
-              className="p-4 border-l-2 space-y-3"
-              style={{
-                backgroundColor: 'var(--bg-recessed)',
-                borderColor: 'var(--accent)',
-              }}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
-                  Follow-up draft for {previewFollowUp.displayCompany}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setPreviewFollowUp(null)}
-                  aria-label="Close follow-up preview"
-                  className="min-h-9 min-w-9 inline-flex items-center justify-center rounded-md hover:bg-[var(--bg-hover)]"
-                  style={{ color: 'var(--text-muted)' }}
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-              <div className="space-y-1">
-                <label
-                  htmlFor="tracker-preview-subject"
-                  className="block text-xs font-medium"
-                  style={{ color: 'var(--text-secondary)' }}
-                >
-                  Subject
-                </label>
-                <input
-                  id="tracker-preview-subject"
-                  type="text"
-                  value={previewFollowUp.subject}
-                  onChange={(e) =>
-                    setPreviewFollowUp((prev) =>
-                      prev ? { ...prev, subject: e.target.value } : prev,
-                    )
-                  }
-                  className="jp-input py-1.5 text-xs"
-                />
-              </div>
-              <div className="space-y-1">
-                <label
-                  htmlFor="tracker-preview-body"
-                  className="block text-xs font-medium"
-                  style={{ color: 'var(--text-secondary)' }}
-                >
-                  Message
-                </label>
-                <textarea
-                  id="tracker-preview-body"
-                  rows={5}
-                  value={previewFollowUp.body}
-                  onChange={(e) =>
-                    setPreviewFollowUp((prev) =>
-                      prev ? { ...prev, body: e.target.value } : prev,
-                    )
-                  }
-                  className="jp-input resize-y text-xs sm:text-sm leading-relaxed"
-                />
-              </div>
-              <div className="flex flex-wrap items-center gap-3">
-                <TactileButton
-                  type="button"
-                  size="sm"
-                  onClick={() =>
-                    void handleCopyFollowUp(
-                      previewFollowUp.record,
-                      previewFollowUp.match,
-                      previewFollowUp.displayCompany,
-                      previewFollowUp.displayRole,
-                      undefined,
-                      { subject: previewFollowUp.subject, body: previewFollowUp.body },
-                    )
-                  }
-                >
-                  Copy &amp; advance +{SUGGESTED_FOLLOW_UP_DAYS}d
-                </TactileButton>
-                <button
-                  type="button"
-                  onClick={() => setPreviewFollowUp(null)}
-                  className="text-xs font-medium px-2 py-1.5 min-h-11 sm:min-h-8 hover:underline"
-                  style={{ color: 'var(--text-muted)' }}
-                >
-                  Cancel
-                </button>
-              </div>
-            </div>
-          )}
-
           {/* List View */}
           {visibleRows.length === 0 ? (
             <div className="py-12 flex flex-wrap items-center gap-3 text-xs sm:text-sm" style={{ color: 'var(--text-muted)' }}>
@@ -1361,6 +1718,8 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
                     suggestedFollowUpDate,
                   }) => {
                     const isExpanded = expandedId === item.id;
+                    const isPreviewOpen = previewFollowUp?.record.id === item.id;
+                    const isPendingNameOpen = pendingFollowUp?.record.id === item.id;
 
                     return (
                       <div
@@ -1419,6 +1778,26 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
                               <span>{formatChannelLabel(item.channel)}</span>
                               <span>·</span>
                               <span>{item.kind === 'internship' ? 'Internship' : 'Job'}</span>
+                              {item.status !== 'saved' && getRecordConfirmation(item) === 'unconfirmed' && (
+                                <>
+                                  <span>·</span>
+                                  <span style={{ color: 'var(--warn-fg)' }}>Unconfirmed (legacy)</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleConfirmLegacyRecord(item, displayCompany)}
+                                    className="font-medium underline underline-offset-2 ml-0.5"
+                                    style={{ color: 'var(--accent-text)' }}
+                                  >
+                                    Confirm
+                                  </button>
+                                </>
+                              )}
+                              {item.replyAttribution === 'ambiguous' && (
+                                <>
+                                  <span>·</span>
+                                  <span style={{ color: 'var(--warn-fg)' }}>Reply attribution ambiguous</span>
+                                </>
+                              )}
                             </div>
                             {item.note && (
                               <p
@@ -1441,7 +1820,7 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
                             </div>
                             {possiblyGhosted && (
                               <div
-                                className="text-[11px] leading-snug"
+                                className="text-xs leading-snug"
                                 style={{ color: 'var(--text-muted)' }}
                               >
                                 Possibly ghosted · suggested ({SUGGESTED_GHOSTED_DAYS}d)
@@ -1480,7 +1859,7 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
                                     Follow up due
                                   </div>
                                   <div
-                                    className="font-mono-data text-[11px]"
+                                    className="font-mono-data text-xs"
                                     style={{ color: 'var(--text-muted)' }}
                                   >
                                     {item.nextFollowUpOn
@@ -1498,13 +1877,14 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
                                           displayRole,
                                         )
                                       }
-                                      className="inline-flex items-center min-h-10 sm:min-h-0 py-1 sm:py-0 text-xs font-medium hover:underline text-left"
+                                      className="inline-flex items-center min-h-11 sm:min-h-0 py-1 sm:py-0 text-xs font-medium hover:underline text-left"
                                       style={{ color: 'var(--accent-text)' }}
                                     >
                                       Copy follow-up
                                     </button>
                                     <button
                                       type="button"
+                                      aria-expanded={isPreviewOpen}
                                       onClick={() =>
                                         handleOpenFollowUpPreview(
                                           item,
@@ -1513,10 +1893,15 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
                                           displayRole,
                                         )
                                       }
-                                      className="inline-flex items-center min-h-10 sm:min-h-0 py-1 sm:py-0 text-xs hover:underline text-left"
-                                      style={{ color: 'var(--text-muted)' }}
+                                      className="inline-flex items-center min-h-11 sm:min-h-0 px-1 sm:px-0 py-1 sm:py-0 text-xs hover:underline text-left"
+                                      style={{
+                                        color: isPreviewOpen
+                                          ? 'var(--text-primary)'
+                                          : 'var(--text-muted)',
+                                        fontWeight: isPreviewOpen ? 600 : 400,
+                                      }}
                                     >
-                                      Preview
+                                      {isPreviewOpen ? 'Hide preview' : 'Preview'}
                                     </button>
                                   </div>
                                 </>
@@ -1586,6 +1971,159 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
                             </button>
                           </div>
                         </div>
+
+                        {/* Inline sign-off name guardrail anchored directly beneath this row */}
+                        {isPendingNameOpen && pendingFollowUp && (
+                          <form
+                            ref={pendingFollowUpRef}
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              const trimmed = followUpNameInput.trim();
+                              if (!trimmed) {
+                                followUpNameInputRef.current?.focus();
+                                return;
+                              }
+                              onChangeSenderName?.(trimmed);
+                              void handleCopyFollowUp(
+                                pendingFollowUp.record,
+                                pendingFollowUp.match,
+                                pendingFollowUp.displayCompany,
+                                pendingFollowUp.displayRole,
+                                trimmed,
+                                pendingFollowUp.customDraft,
+                              );
+                            }}
+                            className="px-3 sm:px-4 py-3 border-t flex flex-col sm:flex-row sm:items-center gap-2.5"
+                            style={{
+                              backgroundColor: 'var(--warn-bg)',
+                              borderColor: 'var(--warn-border)',
+                            }}
+                          >
+                            <label
+                              htmlFor="tracker-followup-sender-name"
+                              className="text-xs font-medium shrink-0"
+                              style={{ color: 'var(--warn-fg)' }}
+                            >
+                              Your name for {pendingFollowUp.displayCompany} follow-up
+                            </label>
+                            <input
+                              ref={followUpNameInputRef}
+                              id="tracker-followup-sender-name"
+                              type="text"
+                              value={followUpNameInput}
+                              onChange={(e) => setFollowUpNameInput(e.target.value)}
+                              placeholder="Replaces [Your name] across pitches"
+                              className="jp-input min-h-11 sm:min-h-8 py-2 sm:py-1.5 text-sm sm:text-xs flex-1"
+                            />
+                            <div className="flex items-center gap-2 shrink-0">
+                              <TactileButton type="submit" size="sm">
+                                <span>Save &amp; copy</span>
+                              </TactileButton>
+                              <button
+                                type="button"
+                                onClick={() => setPendingFollowUp(null)}
+                                className="text-xs font-medium px-2 py-1.5 min-h-11 sm:min-h-8 hover:underline"
+                                style={{ color: 'var(--text-secondary)' }}
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </form>
+                        )}
+
+                        {/* Inline follow-up preview / edit panel directly beneath the clicked row */}
+                        {isPreviewOpen && previewFollowUp && (
+                          <div
+                            ref={previewPanelRef}
+                            className="pb-4 pt-3 px-3 sm:px-4 border-t space-y-3"
+                            style={{
+                              backgroundColor: 'var(--bg-recessed)',
+                              borderColor: 'var(--border-subtle)',
+                            }}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                                Follow-up draft for {previewFollowUp.displayCompany}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setPreviewFollowUp(null)}
+                                aria-label="Close follow-up preview"
+                                className="min-h-11 min-w-11 sm:min-h-8 sm:min-w-8 inline-flex items-center justify-center rounded-md hover:bg-[var(--bg-hover)]"
+                                style={{ color: 'var(--text-muted)' }}
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                            <div className="space-y-1">
+                              <label
+                                htmlFor="tracker-preview-subject"
+                                className="block text-xs font-medium"
+                                style={{ color: 'var(--text-secondary)' }}
+                              >
+                                Subject
+                              </label>
+                              <input
+                                ref={previewSubjectRef}
+                                id="tracker-preview-subject"
+                                type="text"
+                                value={previewFollowUp.subject}
+                                onChange={(e) =>
+                                  setPreviewFollowUp((prev) =>
+                                    prev ? { ...prev, subject: e.target.value } : prev,
+                                  )
+                                }
+                                className="jp-input min-h-11 sm:min-h-8 py-2 sm:py-1.5 text-sm sm:text-xs"
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <label
+                                htmlFor="tracker-preview-body"
+                                className="block text-xs font-medium"
+                                style={{ color: 'var(--text-secondary)' }}
+                              >
+                                Message
+                              </label>
+                              <textarea
+                                id="tracker-preview-body"
+                                rows={5}
+                                value={previewFollowUp.body}
+                                onChange={(e) =>
+                                  setPreviewFollowUp((prev) =>
+                                    prev ? { ...prev, body: e.target.value } : prev,
+                                  )
+                                }
+                                className="jp-input resize-y text-sm sm:text-xs leading-relaxed"
+                              />
+                            </div>
+                            <div className="flex flex-wrap items-center gap-3">
+                              <TactileButton
+                                type="button"
+                                size="sm"
+                                onClick={() =>
+                                  void handleCopyFollowUp(
+                                    previewFollowUp.record,
+                                    previewFollowUp.match,
+                                    previewFollowUp.displayCompany,
+                                    previewFollowUp.displayRole,
+                                    undefined,
+                                    { subject: previewFollowUp.subject, body: previewFollowUp.body },
+                                  )
+                                }
+                              >
+                                Copy &amp; advance +{SUGGESTED_FOLLOW_UP_DAYS}d
+                              </TactileButton>
+                              <button
+                                type="button"
+                                onClick={() => setPreviewFollowUp(null)}
+                                className="text-xs font-medium px-2 py-1.5 min-h-11 sm:min-h-8 hover:underline"
+                                style={{ color: 'var(--text-muted)' }}
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </div>
+                        )}
 
                         {/* Inline Expandable Details Editor */}
                         {isExpanded && (
@@ -1746,6 +2284,36 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
                                   className="jp-input min-h-11 sm:min-h-8 py-2 sm:py-1.5 text-xs font-mono-data"
                                 />
                               </div>
+
+                              {item.sourceJobId &&
+                                dualChannelJobIds.has(item.sourceJobId) &&
+                                (Boolean(item.responseOn) || isResponseStatus(item.status)) && (
+                                  <div className="sm:col-span-4 space-y-1">
+                                    <label
+                                      htmlFor={`row-${item.id}-attribution`}
+                                      className="block text-[11px]"
+                                      style={{ color: 'var(--text-muted)' }}
+                                    >
+                                      Reply attribution (dual-channel role)
+                                    </label>
+                                    <select
+                                      id={`row-${item.id}-attribution`}
+                                      value={item.replyAttribution ?? item.channel}
+                                      onChange={(e) =>
+                                        handleUpdateApplication(item.id, {
+                                          replyAttribution: e.target.value as ReplyAttribution,
+                                        })
+                                      }
+                                      className="jp-input min-h-11 sm:min-h-8 py-2 sm:py-1.5 text-xs"
+                                    >
+                                      <option value="cold pitch">Cold pitch</option>
+                                      <option value="portal">Portal</option>
+                                      <option value="referral">Referral</option>
+                                      <option value="campus">Campus</option>
+                                      <option value="ambiguous">Ambiguous (unclear which prompted reply)</option>
+                                    </select>
+                                  </div>
+                                )}
 
                               <div className="sm:col-span-5 space-y-1">
                                 <label

@@ -22,13 +22,7 @@ export const MatchBreakdown: React.FC<MatchBreakdownProps> = ({ match, compact =
   const shownMissing = match.missingSkills.slice(0, maxMissing);
 
   return (
-    <div
-      className="rounded-md border p-3 space-y-2.5"
-      style={{
-        backgroundColor: 'var(--bg-recessed)',
-        borderColor: 'var(--border-subtle)',
-      }}
-    >
+    <div className="pt-2.5 border-t space-y-2.5" style={{ borderColor: 'var(--border-subtle)' }}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 min-w-0">
           {match.unlistedStack || match.jobSkills.length === 0 ? (
@@ -40,7 +34,7 @@ export const MatchBreakdown: React.FC<MatchBreakdownProps> = ({ match, compact =
               <Chip variant={tierVariant} className="whitespace-nowrap shrink-0">
                 {match.score}% · {match.tierLabel}
               </Chip>
-              <span className="font-mono-data text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              <span className="font-mono-data text-xs" style={{ color: 'var(--text-muted)' }}>
                 {match.matchedSkills.length}/{match.jobSkills.length} stack matched
                 {match.roleMatched ? ' · Role fit' : ''}
               </span>
@@ -50,9 +44,9 @@ export const MatchBreakdown: React.FC<MatchBreakdownProps> = ({ match, compact =
       </div>
 
       {match.jobSkills.length > 0 && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2.5 pt-2 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
           <div className="space-y-1.5 min-w-0">
-            <div className="font-mono-data text-[10px] uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+            <div className="font-mono-data text-xs" style={{ color: 'var(--text-muted)' }}>
               Matched ({match.matchedSkills.length})
             </div>
             <div className="flex flex-wrap gap-1">
@@ -69,7 +63,7 @@ export const MatchBreakdown: React.FC<MatchBreakdownProps> = ({ match, compact =
                   )}
                 </>
               ) : (
-                <span className="font-mono-data text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                <span className="font-mono-data text-xs" style={{ color: 'var(--text-muted)' }}>
                   None detected
                 </span>
               )}
@@ -77,7 +71,7 @@ export const MatchBreakdown: React.FC<MatchBreakdownProps> = ({ match, compact =
           </div>
 
           <div className="space-y-1.5 min-w-0">
-            <div className="font-mono-data text-[10px] uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+            <div className="font-mono-data text-xs" style={{ color: 'var(--text-muted)' }}>
               Missing ({match.missingSkills.length})
             </div>
             <div className="flex flex-wrap gap-1">
@@ -94,7 +88,7 @@ export const MatchBreakdown: React.FC<MatchBreakdownProps> = ({ match, compact =
                   )}
                 </>
               ) : (
-                <span className="font-mono-data text-[11px]" style={{ color: 'var(--ok-fg)' }}>
+                <span className="font-mono-data text-xs" style={{ color: 'var(--ok-fg)' }}>
                   0 missing
                 </span>
               )}

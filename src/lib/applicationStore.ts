@@ -1,16 +1,41 @@
 import type {
   ApplicationChannel,
+  ApplicationConfirmation,
   ApplicationKind,
   ApplicationRecord,
   ApplicationStatus,
   ApplicationStore,
   OutreachChannel,
+  ReplyAttribution,
   SavedJobEntry,
   SavedStatus,
 } from '../types';
 
 export const APPLICATION_STORE_KEY = 'jobpilot_v3_saved';
-export const APPLICATION_STORE_VERSION = 2;
+export const APPLICATION_STORE_VERSION = 3;
+
+const VALID_CONFIRMATIONS = new Set<ApplicationConfirmation>(['confirmed', 'unconfirmed']);
+const VALID_ATTRIBUTIONS = new Set<ReplyAttribution>([
+  'portal',
+  'cold pitch',
+  'referral',
+  'campus',
+  'ambiguous',
+]);
+
+export function createAttemptId(channel: ApplicationChannel): string {
+  const prefix = channel === 'cold pitch' ? 'pitch' : channel;
+  return `att_${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+export function getRecordConfirmation(record: ApplicationRecord): ApplicationConfirmation {
+  return record.confirmation ?? 'confirmed';
+}
+
+export function isValidIsoTimestamp(value: unknown): value is string {
+  if (typeof value !== 'string' || value.length < 10) return false;
+  return !Number.isNaN(Date.parse(value));
+}
 
 const VALID_STATUSES = new Set<ApplicationStatus>([
   'saved',
@@ -103,6 +128,12 @@ function migrateLegacySavedEntry(entry: SavedJobEntry): ApplicationRecord {
       : 'portal';
   const appliedOn = toDateString(entry.sentAt ?? entry.savedAt, today);
   const statusChangedOn = toDateString(entry.repliedAt ?? entry.sentAt ?? entry.savedAt, appliedOn);
+  const status = mapSavedStatusToApplicationStatus(entry.status);
+  const updatedAt =
+    (isValidIsoTimestamp(entry.repliedAt) && entry.repliedAt) ||
+    (isValidIsoTimestamp(entry.sentAt) && entry.sentAt) ||
+    (isValidIsoTimestamp(entry.savedAt) && entry.savedAt) ||
+    `${statusChangedOn}T00:00:00.000Z`;
 
   return {
     id: entry.jobId,
@@ -112,10 +143,12 @@ function migrateLegacySavedEntry(entry: SavedJobEntry): ApplicationRecord {
     sourceJobId: isManual ? undefined : entry.jobId,
     channel,
     appliedOn,
-    status: mapSavedStatusToApplicationStatus(entry.status),
+    status,
     statusChangedOn,
     responseOn: entry.repliedAt ? toDateString(entry.repliedAt, statusChangedOn) : undefined,
     note: entry.notes?.trim() ? entry.notes : undefined,
+    confirmation: status === 'saved' ? 'confirmed' : 'unconfirmed',
+    updatedAt,
     legacyStatus: entry.status,
     legacyChannel: entry.channel,
     savedAt: entry.savedAt,
@@ -125,7 +158,10 @@ function migrateLegacySavedEntry(entry: SavedJobEntry): ApplicationRecord {
   };
 }
 
-function normalizeRecord(raw: Record<string, unknown>): ApplicationRecord | null {
+function normalizeRecord(
+  raw: Record<string, unknown>,
+  sourceVersion: number,
+): ApplicationRecord | null {
   if (typeof raw.id !== 'string' || !raw.id.trim()) return null;
   const today = getTodayDateString();
   const company = typeof raw.company === 'string' ? raw.company : '';
@@ -145,6 +181,26 @@ function normalizeRecord(raw: Record<string, unknown>): ApplicationRecord | null
     typeof raw.statusChangedOn === 'string' ? raw.statusChangedOn : null,
     appliedOn,
   );
+  const explicitConfirmation =
+    typeof raw.confirmation === 'string' &&
+    VALID_CONFIRMATIONS.has(raw.confirmation as ApplicationConfirmation)
+      ? (raw.confirmation as ApplicationConfirmation)
+      : undefined;
+  // Legacy v2 records derived from link/copy clicks migrate as 'unconfirmed' unless saved bookmark
+  const confirmation: ApplicationConfirmation =
+    explicitConfirmation ??
+    (sourceVersion < 3 && status !== 'saved' ? 'unconfirmed' : 'confirmed');
+  const updatedAt =
+    (isValidIsoTimestamp(raw.updatedAt) && raw.updatedAt) ||
+    (isValidIsoTimestamp(raw.repliedAt) && raw.repliedAt) ||
+    (isValidIsoTimestamp(raw.sentAt) && raw.sentAt) ||
+    (isValidIsoTimestamp(raw.savedAt) && raw.savedAt) ||
+    `${statusChangedOn}T00:00:00.000Z`;
+  const replyAttribution =
+    typeof raw.replyAttribution === 'string' &&
+    VALID_ATTRIBUTIONS.has(raw.replyAttribution as ReplyAttribution)
+      ? (raw.replyAttribution as ReplyAttribution)
+      : undefined;
 
   return {
     id: raw.id,
@@ -167,6 +223,9 @@ function normalizeRecord(raw: Record<string, unknown>): ApplicationRecord | null
         ? raw.responseOn
         : undefined,
     note: typeof raw.note === 'string' && raw.note.trim() ? raw.note : undefined,
+    confirmation,
+    updatedAt,
+    replyAttribution,
     legacyStatus:
       typeof raw.legacyStatus === 'string' ? (raw.legacyStatus as SavedStatus) : undefined,
     legacyChannel:
@@ -178,6 +237,17 @@ function normalizeRecord(raw: Record<string, unknown>): ApplicationRecord | null
   };
 }
 
+function normalizeDeletedIds(raw: unknown): Record<string, string> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out: Record<string, string> = {};
+  for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
+    if (key.trim() && isValidIsoTimestamp(val)) {
+      out[key] = val;
+    }
+  }
+  return out;
+}
+
 export function migrateApplicationStore(raw: unknown): ApplicationStore {
   if (Array.isArray(raw)) {
     const items: ApplicationRecord[] = [];
@@ -186,41 +256,52 @@ export function migrateApplicationStore(raw: unknown): ApplicationStore {
         items.push(migrateLegacySavedEntry(item as SavedJobEntry));
       }
     }
-    return { version: APPLICATION_STORE_VERSION, items };
+    return { version: APPLICATION_STORE_VERSION, items, deletedIds: {} };
   }
 
   if (raw && typeof raw === 'object') {
-    const obj = raw as { version?: unknown; items?: unknown };
+    const obj = raw as { version?: unknown; items?: unknown; deletedIds?: unknown };
+    const sourceVersion = typeof obj.version === 'number' ? obj.version : 2;
     if (Array.isArray(obj.items)) {
       const items: ApplicationRecord[] = [];
       for (const item of obj.items) {
         if (item && typeof item === 'object') {
-          const normalized = normalizeRecord(item as Record<string, unknown>);
+          const normalized = normalizeRecord(item as Record<string, unknown>, sourceVersion);
           if (normalized) items.push(normalized);
         }
       }
-      return { version: APPLICATION_STORE_VERSION, items };
+      return {
+        version: APPLICATION_STORE_VERSION,
+        items,
+        deletedIds: normalizeDeletedIds(obj.deletedIds),
+      };
     }
   }
 
-  return { version: APPLICATION_STORE_VERSION, items: [] };
+  return { version: APPLICATION_STORE_VERSION, items: [], deletedIds: {} };
 }
 
 export function readApplicationStore(): ApplicationStore {
   if (typeof window === 'undefined') {
-    return { version: APPLICATION_STORE_VERSION, items: [] };
+    return { version: APPLICATION_STORE_VERSION, items: [], deletedIds: {} };
   }
   try {
     const rawText = localStorage.getItem(APPLICATION_STORE_KEY);
-    if (!rawText) return { version: APPLICATION_STORE_VERSION, items: [] };
+    if (!rawText) return { version: APPLICATION_STORE_VERSION, items: [], deletedIds: {} };
     const parsed: unknown = JSON.parse(rawText);
     const migrated = migrateApplicationStore(parsed);
-    if (Array.isArray(parsed)) {
+    const needsPersist =
+      Array.isArray(parsed) ||
+      (parsed !== null &&
+        typeof parsed === 'object' &&
+        typeof (parsed as { version?: unknown }).version === 'number' &&
+        ((parsed as { version: number }).version < APPLICATION_STORE_VERSION));
+    if (needsPersist) {
       localStorage.setItem(APPLICATION_STORE_KEY, JSON.stringify(migrated));
     }
     return migrated;
   } catch {
-    return { version: APPLICATION_STORE_VERSION, items: [] };
+    return { version: APPLICATION_STORE_VERSION, items: [], deletedIds: {} };
   }
 }
 
@@ -228,7 +309,11 @@ export function writeApplicationStore(store: ApplicationStore): void {
   try {
     localStorage.setItem(
       APPLICATION_STORE_KEY,
-      JSON.stringify({ version: APPLICATION_STORE_VERSION, items: store.items }),
+      JSON.stringify({
+        version: APPLICATION_STORE_VERSION,
+        items: store.items,
+        deletedIds: store.deletedIds ?? {},
+      }),
     );
   } catch {
     // ignore storage quota errors

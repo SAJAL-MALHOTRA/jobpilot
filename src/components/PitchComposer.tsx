@@ -8,7 +8,7 @@ import {
 } from '../lib/pitchBuilder';
 import { trackEvent } from '../lib/analytics';
 import { Button, Chip, Tabs } from './ui';
-import { Check, Copy, Mail } from 'lucide-react';
+import { Check, Copy, ExternalLink, Mail, Send } from 'lucide-react';
 
 export interface PitchComposerProps {
   idPrefix: string;
@@ -18,7 +18,10 @@ export interface PitchComposerProps {
   onChangeSenderName?: (nextName: string) => void;
   isPro?: boolean;
   onOpenPricing?: () => void;
-  onMarkPitched?: (jobId: string) => void;
+  /** Explicit confirmation callback — never fired merely by copying or opening compose. */
+  onMarkPitched?: (jobId: string, opts?: { isFollowUp?: boolean }) => void;
+  /** Whether a confirmed cold-pitch attempt already exists for this job. */
+  hasConfirmedPitch?: boolean;
   stickyActions?: boolean;
   rows?: number;
   /** Increment to focus the "Your name" input if `[Your name]` is still present. */
@@ -51,6 +54,7 @@ export const PitchComposer: React.FC<PitchComposerProps> = ({
   isPro = true,
   onOpenPricing,
   onMarkPitched,
+  hasConfirmedPitch = false,
   stickyActions = false,
   rows = 10,
   focusGuardNonce = 0,
@@ -147,6 +151,12 @@ export const PitchComposer: React.FC<PitchComposerProps> = ({
     return true;
   };
 
+  const handleConfirmPitchSent = () => {
+    if (guardMissingName()) return;
+    const isFollowUp = activeTouchIdx > 0 && hasConfirmedPitch;
+    onMarkPitched?.(match.job.id, { isFollowUp });
+  };
+
   const handleCopyDraft = async () => {
     if (guardMissingName()) return;
     try {
@@ -155,24 +165,51 @@ export const PitchComposer: React.FC<PitchComposerProps> = ({
       );
       setCopiedTouchIdx(activeTouchIdx);
       trackEvent('pitch_copied', { sourceType: match.job.sourceType ?? 'hn' });
-      onMarkPitched?.(match.job.id);
-      toast.success('Outreach draft copied & marked reached out');
+      const isFollowUp = activeTouchIdx > 0 && hasConfirmedPitch;
+      toast.success(
+        isFollowUp
+          ? 'Follow-up draft copied — confirm once you hit Send'
+          : 'Draft copied — click Mark pitch sent once you send it',
+        onMarkPitched
+          ? {
+              action: {
+                label: isFollowUp ? 'Log follow-up sent' : 'Mark pitch sent',
+                onClick: () => onMarkPitched(match.job.id, { isFollowUp }),
+              },
+            }
+          : undefined,
+      );
       window.setTimeout(() => setCopiedTouchIdx(null), 2000);
     } catch {
       toast.error('Clipboard unavailable in this browser');
     }
   };
 
-  const handleMailtoClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+  const handleComposeOpen = (e: React.MouseEvent<HTMLAnchorElement>, clientLabel: 'Gmail' | 'Mail') => {
     if (guardMissingName()) {
       e.preventDefault();
       return;
     }
-    onMarkPitched?.(match.job.id);
+    const isFollowUp = activeTouchIdx > 0 && hasConfirmedPitch;
+    toast(
+      `${clientLabel} draft opened — confirm once you hit Send`,
+      onMarkPitched
+        ? {
+            action: {
+              label: isFollowUp ? 'Log follow-up sent' : 'Mark pitch sent',
+              onClick: () => onMarkPitched(match.job.id, { isFollowUp }),
+            },
+          }
+        : undefined,
+    );
   };
 
   const mailtoHref = match.job.contactEmail
     ? `mailto:${encodeURIComponent(match.job.contactEmail)}?subject=${encodeURIComponent(activeDraft.subject)}&body=${encodeURIComponent(activeDraft.body)}`
+    : null;
+
+  const gmailHref = match.job.contactEmail
+    ? `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(match.job.contactEmail)}&su=${encodeURIComponent(activeDraft.subject)}&body=${encodeURIComponent(activeDraft.body)}`
     : null;
 
   const touchPanelId = `${idPrefix}-touch-tabpanel`;
@@ -306,7 +343,7 @@ export const PitchComposer: React.FC<PitchComposerProps> = ({
             <div
               className={
                 stickyActions
-                  ? 'sticky bottom-0 -mx-5 sm:-mx-7 px-5 sm:px-7 py-2.5 border-t flex items-center gap-2 z-10'
+                  ? 'sticky bottom-0 -mx-5 sm:-mx-7 px-5 sm:px-7 py-2.5 border-t flex flex-wrap items-center gap-2 z-10'
                   : 'flex flex-wrap items-center gap-2 pt-1'
               }
               style={
@@ -326,28 +363,55 @@ export const PitchComposer: React.FC<PitchComposerProps> = ({
                 )}
                 <span>
                   {copiedTouchIdx === activeTouchIdx
-                    ? 'Copied & marked pitched'
+                    ? 'Draft copied'
                     : activeTouchIdx === 0
                       ? 'Copy draft'
                       : `Copy Day-${activeTouch?.day ?? 4} draft`}
                 </span>
               </Button>
 
-              {mailtoHref && (
+              {gmailHref && (
                 <Button variant="secondary" size="sm" asChild>
-                  <a href={mailtoHref} onClick={handleMailtoClick} className="truncate max-w-full">
-                    <Mail className="w-3.5 h-3.5 shrink-0" />
-                    {stickyActions ? (
-                      <>
-                        <span className="sm:hidden">Open Mail</span>
-                        <span className="hidden sm:inline truncate">
-                          Open in Mail ({match.job.contactEmail})
-                        </span>
-                      </>
-                    ) : (
-                      <span>Open in Mail</span>
-                    )}
+                  <a
+                    href={gmailHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(e) => handleComposeOpen(e, 'Gmail')}
+                  >
+                    <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                    <span>{stickyActions ? 'Gmail' : 'Open in Gmail'}</span>
                   </a>
+                </Button>
+              )}
+
+              {mailtoHref && (
+                <Button variant="ghost" size="sm" asChild>
+                  <a href={mailtoHref} onClick={(e) => handleComposeOpen(e, 'Mail')} className="truncate max-w-full">
+                    <Mail className="w-3.5 h-3.5 shrink-0" />
+                    <span>{stickyActions ? 'Mail' : 'Mail app'}</span>
+                  </a>
+                </Button>
+              )}
+
+              {onMarkPitched && (
+                <Button
+                  variant={hasConfirmedPitch && activeTouchIdx === 0 ? 'ghost' : 'secondary'}
+                  size="sm"
+                  onClick={handleConfirmPitchSent}
+                  className={stickyActions ? 'ml-auto' : undefined}
+                >
+                  {hasConfirmedPitch && activeTouchIdx === 0 ? (
+                    <Check className="w-3.5 h-3.5" style={{ color: 'var(--ok-fg)' }} />
+                  ) : (
+                    <Send className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {activeTouchIdx > 0 && hasConfirmedPitch
+                      ? 'Log follow-up sent'
+                      : hasConfirmedPitch
+                        ? 'Pitch sent'
+                        : 'Mark pitch sent'}
+                  </span>
                 </Button>
               )}
             </div>

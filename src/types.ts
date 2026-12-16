@@ -149,6 +149,10 @@ export type ApplicationStatus =
   | 'rejected'
   | 'withdrawn';
 
+export type ApplicationConfirmation = 'confirmed' | 'unconfirmed';
+
+export type ReplyAttribution = ApplicationChannel | 'ambiguous';
+
 export interface ApplicationRecord {
   id: string;
   company: string;
@@ -163,6 +167,12 @@ export interface ApplicationRecord {
   nextFollowUpOn?: string;
   responseOn?: string;
   note?: string;
+  /** Explicit send/apply confirmation; click-derived v1/v2 records migrate as 'unconfirmed' */
+  confirmation?: ApplicationConfirmation;
+  /** Full ISO timestamp updated on every create or edit for deterministic sync/merge */
+  updatedAt?: string;
+  /** Explicit reply attribution when dual-channel attempts exist for the same opening */
+  replyAttribution?: ReplyAttribution;
   /** Preserved metadata for backwards compatibility with #/saved */
   legacyStatus?: SavedStatus;
   legacyChannel?: OutreachChannel;
@@ -175,6 +185,8 @@ export interface ApplicationRecord {
 export interface ApplicationStore {
   version: number;
   items: ApplicationRecord[];
+  /** Tombstones (`attemptId -> deletedAtIso`) so stale JSON snapshots cannot resurrect deleted attempts */
+  deletedIds?: Record<string, string>;
 }
 
 export interface TrackerPrefill {

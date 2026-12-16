@@ -15,6 +15,15 @@ import { extractSkillsFromText, ROLE_OPTIONS } from './resumeDetector';
 
 export const SCORING_WEIGHTS_LABEL = '64 skill + 18 role + 12 depth + 6 direct';
 
+/**
+ * True when the user entered a quick 1-line stack prompt (e.g. "3 yrs TypeScript, React, PostgreSQL")
+ * rather than uploading/pasting a full CV. Quick-stack runs in honest Stack Explorer mode.
+ */
+export function isQuickStackProfile(candidate: CandidateResume | null): boolean {
+  if (!candidate) return false;
+  return candidate.sourceLabel === 'Chat prompt' || candidate.wordCount < 35;
+}
+
 const INDIA_CANDIDATE_LOCATION_RE =
   /\b(india|bengaluru|bangalore|pune|mumbai|hyderabad|delhi|gurugram|gurgaon|noida|chennai|kolkata)\b/i;
 
@@ -175,6 +184,24 @@ export function hasSpecialistTitleMismatch(
   return false;
 }
 
+const INTERN_TITLE_RE = /\b(?:intern|internship|co-?op|trainee|summer\s+analyst|winter\s+intern)\b/i;
+const STAFF_PLUS_TITLE_RE =
+  /\b(?:staff|principal|distinguished|director|vp|vice\s+president|head\s+of|engineering\s+manager|tech(?:nical)?\s+lead|product\s+engineering\s+lead|engineering\s+lead|cto|chief\s+architect)\b/i;
+
+export function getSeniorityMismatchKind(
+  title: string,
+  candidateYoe: number | null,
+): 'intern' | 'staff_plus' | null {
+  if (candidateYoe === null) return null;
+  if (candidateYoe >= 2 && INTERN_TITLE_RE.test(title)) {
+    return 'intern';
+  }
+  if (candidateYoe <= 4 && STAFF_PLUS_TITLE_RE.test(title)) {
+    return 'staff_plus';
+  }
+  return null;
+}
+
 export function scoreJobAgainstResume(job: RealJob, candidate: CandidateResume, precomputedSkills?: string[]): JobMatchResult {
   const jobSkills = precomputedSkills ?? job.skills ?? extractSkillsFromText(`${job.title} ${job.text}`);
   const candSet = new Set(candidate.skills.map((s) => s.toLowerCase()));
@@ -183,21 +210,28 @@ export function scoreJobAgainstResume(job: RealJob, candidate: CandidateResume, 
   const missingSkills = jobSkills.filter((s) => !candSet.has(s.toLowerCase()));
   const unlistedStack = jobSkills.length === 0;
   const specialistMismatch = hasSpecialistTitleMismatch(job.title, candSet, missingSkills);
+  const seniorityMismatch = getSeniorityMismatchKind(job.title, candidate.yearsOfExperience);
 
   const titleMatched = !specialistMismatch && candidate.roles.some((r) => jobMatchesRoleTitle(job, r));
   const roleMatched = titleMatched || (!specialistMismatch && candidate.roles.some((r) => jobMatchesRole(job, r)));
 
   // Differentiated deterministic score (clamped 8-98):
   // Skill overlap (up to 64 pts) + role fit (18 title / 12 desc) + stack depth (up to 12 pts) + directness (up to 6 pts) = 100 max
+  const quickStackMode = isQuickStackProfile(candidate) && candidate.skills.length > 0 && candidate.skills.length <= 5;
   let score = 0;
   if (unlistedStack) {
     // Stack-agnostic posting: capped below Good fit (48) and displayed as "Unlisted stack · Role fit" (no numeric %)
     score = titleMatched ? 44 : roleMatched ? 38 : 24;
   } else {
     const coverage = matchedSkills.length / jobSkills.length;
-    const effectiveCoverage =
-      jobSkills.length <= 3 ? matchedSkills.length / (jobSkills.length + 1.2) : coverage;
-    const rawSkillPts = Math.round(effectiveCoverage * 64);
+    // In quick-stack mode, score against the breadth the user actually typed (capped by jobSkills)
+    // so a 3-skill prompt isn't unfairly crushed by 8-skill job posts while missingSkills stays honest.
+    const effectiveCoverage = quickStackMode
+      ? matchedSkills.length / Math.min(jobSkills.length, Math.max(candidate.skills.length + 0.8, 3))
+      : jobSkills.length <= 3
+        ? matchedSkills.length / (jobSkills.length + 1.2)
+        : coverage;
+    const rawSkillPts = Math.round(Math.min(1, effectiveCoverage) * 64);
     const depthBonus = Math.min(12, Math.round(matchedSkills.length * 1.8));
     const rolePts = titleMatched ? 18 : roleMatched ? 12 : 0;
     const directnessPts =
@@ -211,13 +245,17 @@ export function scoreJobAgainstResume(job: RealJob, candidate: CandidateResume, 
   if (jobSkills.length >= 3 && matchedSkills.length === 0) {
     score = Math.min(score, 26);
   }
-  const canEarnStrong = !unlistedStack && !specialistMismatch && matchedSkills.length >= 2;
+  if (seniorityMismatch) {
+    // Intern roles for >=2 YOE or Staff+/EM roles for <=4 YOE are explicit level stretches (never Good/Strong fit)
+    score = Math.min(score, seniorityMismatch === 'intern' ? 40 : 45);
+  }
+  const canEarnStrong = !unlistedStack && !specialistMismatch && !seniorityMismatch && matchedSkills.length >= 2;
   if (!canEarnStrong && score >= 70) {
     score = specialistMismatch ? 68 : 69;
   }
   score = Math.max(8, Math.min(98, score));
 
-  const tier: JobMatchResult['tier'] = unlistedStack
+  const tier: JobMatchResult['tier'] = unlistedStack || seniorityMismatch
     ? 'stretch'
     : score >= 70 && canEarnStrong
       ? 'strong'
@@ -245,8 +283,10 @@ export function scoreJobAgainstResume(job: RealJob, candidate: CandidateResume, 
     parts.push(roleMatched ? 'Unlisted stack · Role fit' : 'Unlisted stack (no specific tools listed)');
   }
 
+  if (seniorityMismatch === 'intern') parts.push('Level mismatch (intern role)');
+  else if (seniorityMismatch === 'staff_plus') parts.push('Seniority stretch (Staff/Lead)');
   if (job.remote) parts.push('Remote');
-  if (job.contactEmail) parts.push('Direct email in post');
+  if (job.contactEmail) parts.push('Listed hiring email');
   else if (job.ycBacked) parts.push('YC-backed');
 
   return {
@@ -342,53 +382,84 @@ export function generateRealityCheck(candidate: CandidateResume, jobs: RealJob[]
     };
   });
 
-  // 4-point honest Resume Signal Audit
+  // 4-point honest Resume Signal Audit (skipped with honest guidance in Quick-Stack Explorer mode)
+  const quickStack = isQuickStackProfile(candidate);
   const hasMetrics = candidate.metricSnippets.length >= 2;
   const hasProofLink = Boolean(candidate.githubUrl) || /https?:\/\/[^\s]+/i.test(candidate.rawText);
   const hasStackDepth = candidate.skills.length >= 6;
   const hasCleanLength = candidate.wordCount >= 140 && candidate.wordCount <= 950;
 
-  const signalAudit: SignalCheckItem[] = [
-    {
-      label: 'Quantified impact',
-      passed: hasMetrics,
-      detail: hasMetrics
-        ? `Found ${candidate.metricSnippets.length} concrete metric lines (e.g. "${candidate.metricSnippets[0].slice(0, 72)}…").`
-        : 'Found fewer than 2 measurable outcomes. Startups skim for latency, revenue, or scale numbers — not duty lists.',
-    },
-    {
-      label: 'Public proof of work',
-      passed: hasProofLink,
-      detail: candidate.githubUrl
-        ? `Linked ${candidate.githubUrl.replace(/^https?:\/\//, '')}. Founders click code links before reading bullet 4.`
-        : hasProofLink
-          ? 'Detected a URL in your resume. Make sure it points directly to live work or code.'
-          : 'No GitHub or live project URL found. In 2026 startup hiring, no link means instant skepticism.',
-    },
-    {
-      label: 'Stack clarity',
-      passed: hasStackDepth,
-      detail: hasStackDepth
-        ? `${candidate.skills.length} recognized engineering tools extracted cleanly from your text.`
-        : `Only ${candidate.skills.length} concrete tools detected. Name the exact DB, cloud, and runtime you shipped with.`,
-    },
-    {
-      label: 'Scannable length',
-      passed: hasCleanLength,
-      detail: hasCleanLength
-        ? `${candidate.wordCount} words — comfortably within a founder's 15-second first pass.`
-        : candidate.wordCount < 140
-          ? `${candidate.wordCount} words is thin; add specific projects and metrics.`
-          : `${candidate.wordCount} words is dense — tighten to ~450–700 words so your best proof doesn't get buried.`,
-    },
-  ];
+  const signalAudit: SignalCheckItem[] = quickStack
+    ? [
+        {
+          label: 'Quantified impact',
+          passed: false,
+          detail: 'Requires a full CV — drop your PDF or TXT resume to audit shipped latency, scale, or revenue metrics.',
+        },
+        {
+          label: 'Public proof of work',
+          passed: hasProofLink,
+          detail: hasProofLink
+            ? 'Detected a link in your prompt. Upload a full CV to tie it to your top shipped projects.'
+            : 'Requires a full CV — upload your PDF/TXT resume to check for GitHub or live project links.',
+        },
+        {
+          label: 'Stack clarity',
+          passed: candidate.skills.length >= 3,
+          detail: `Exploring with ${candidate.skills.length} typed skill${candidate.skills.length === 1 ? '' : 's'}. Upload a full CV to extract your complete backend, infra, and database footprint.`,
+        },
+        {
+          label: 'Scannable length',
+          passed: false,
+          detail: 'Not scored on a 1-line stack prompt. Upload your full resume to check founder 15-second scan length.',
+        },
+      ]
+    : [
+        {
+          label: 'Quantified impact',
+          passed: hasMetrics,
+          detail: hasMetrics
+            ? `Found ${candidate.metricSnippets.length} concrete metric lines (e.g. "${candidate.metricSnippets[0].slice(0, 72)}…").`
+            : 'Found fewer than 2 measurable outcomes. Startups skim for latency, revenue, or scale numbers — not duty lists.',
+        },
+        {
+          label: 'Public proof of work',
+          passed: hasProofLink,
+          detail: candidate.githubUrl
+            ? `Linked ${candidate.githubUrl.replace(/^https?:\/\//, '')}. Founders click code links before reading bullet 4.`
+            : hasProofLink
+              ? 'Detected a URL in your resume. Make sure it points directly to live work or code.'
+              : 'No GitHub or live project URL found. In 2026 startup hiring, no link means instant skepticism.',
+        },
+        {
+          label: 'Stack clarity',
+          passed: hasStackDepth,
+          detail: hasStackDepth
+            ? `${candidate.skills.length} recognized engineering tools extracted cleanly from your text.`
+            : `Only ${candidate.skills.length} concrete tools detected. Name the exact DB, cloud, and runtime you shipped with.`,
+        },
+        {
+          label: 'Scannable length',
+          passed: hasCleanLength,
+          detail: hasCleanLength
+            ? `${candidate.wordCount} words — comfortably within a founder's 15-second first pass.`
+            : candidate.wordCount < 140
+              ? `${candidate.wordCount} words is thin; add specific projects and metrics.`
+              : `${candidate.wordCount} words is dense — tighten to ~450–700 words so your best proof doesn't get buried.`,
+        },
+      ];
 
   // One Concrete Next Step
   const topGap = topMissingSkills[0];
   let nextStepTitle: string;
   let nextStepBody: string;
 
-  if (!hasMetrics && candidate.skills.length >= 4) {
+  if (quickStack) {
+    nextStepTitle = 'Upload your full CV to unlock proof-backed pitches and a full readiness audit.';
+    nextStepBody = topGap
+      ? `Stack Explorer matches live roles using the ${candidate.skills.length} skills you typed (${candidate.skills.join(', ')}). Drop your PDF/TXT resume locally (0 KB uploaded) to pull your full stack, audit bullets, and anchor cold pitches in real metrics — ${topGap.skill} also appears in ${topGap.demandPct}% of matching roles.`
+      : `Stack Explorer matches live roles using the ${candidate.skills.length} skills you typed. Drop your PDF/TXT resume locally (0 KB uploaded) to surface full stack depth and fact-locked cold pitch openers.`;
+  } else if (!hasMetrics && candidate.skills.length >= 4) {
     nextStepTitle = 'Rewrite your top 3 bullets with real numbers before applying anywhere.';
     nextStepBody = topGap
       ? `Your stack (${candidate.skills.slice(0, 3).join(', ')}) already matches ${viableMatches.length} live posts, but without quantified outcomes founders lump your CV with AI spam. After that, adding ${topGap.skill} (asked for in ${topGap.demandPct}% of matching roles) is your highest-leverage gap.`
@@ -403,13 +474,14 @@ export function generateRealityCheck(candidate: CandidateResume, jobs: RealJob[]
     nextStepBody =
       'Startup founders on Hacker News explicitly skip resumes without verifiable code. Pin your best repo with a crisp README and architecture diagram.';
   } else {
-    nextStepTitle = `Skip job boards — pitch the ${Math.max(1, directEmailFitCount)} matching teams with direct emails first.`;
+    nextStepTitle = `Skip job boards — pitch the ${Math.max(1, directEmailFitCount)} matching teams with listed hiring emails first.`;
     nextStepBody =
       'Your stack and proof signals are already sharp. Send 5 short, post-specific notes referencing the exact problem the founder wrote about — not a generic cover letter.';
   }
 
   // Editorial Verdict Headline & Share One-Liner (honest, crisp, mildly sharp)
   const primaryRole = candidate.roles[0] ?? 'Software Engineer';
+  const fitTotal = strongFitCount + goodFitCount;
   let verdictHeadline: string;
   let verdictSubline: string;
   let shareOneLiner: string;
@@ -419,34 +491,44 @@ export function generateRealityCheck(candidate: CandidateResume, jobs: RealJob[]
     verdictSubline =
       'We could not detect specific engineering tools in this text. Add concrete languages, frameworks, and databases to see where you stand.';
     shareOneLiner = 'My resume had zero detectable stack keywords. Time for an honest rewrite.';
+  } else if (quickStack) {
+    verdictHeadline =
+      fitTotal > 0
+        ? `Stack Explorer: ${fitTotal} matching ${primaryRole} ${fitTotal === 1 ? 'role' : 'roles'} right now.`
+        : `No close matches for that quick stack yet — add adjacent tools or upload your CV.`;
+    verdictSubline =
+      fitTotal > 0
+        ? `Matched against ${jobs.length} live roles using ${candidate.skills.join(', ')}${candidate.yearsOfExperience !== null ? ` (~${candidate.yearsOfExperience} yrs exp)` : ''}. Upload your full PDF/TXT resume for full stack depth, bullet checks, and proof-backed cold pitches.`
+        : `Scanned ${jobs.length} live roles for ${candidate.skills.join(', ')}. Adding your runtime, database, or cloud tool — or uploading your full CV — will surface wider matches.`;
+    shareOneLiner = `Explored ${jobs.length} live startup roles with ${candidate.skills.join(', ')}: ${fitTotal} matching ${primaryRole} ${fitTotal === 1 ? 'role' : 'roles'} live right now.`;
   } else if (strongFitCount >= 20) {
     verdictHeadline = `High-demand ${primaryRole} stack.`;
     verdictSubline = topGap
       ? `You strongly match ${strongFitCount} live startup roles today (${goodFitCount} more solid fits). ${topGap.skill} is the one gap showing up in ${topGap.demandPct}% of relevant openings.`
-      : `You strongly match ${strongFitCount} live startup roles today, including ${directEmailFitCount} teams with direct founder or hiring emails.`;
+      : `You strongly match ${strongFitCount} live startup roles today, including ${directEmailFitCount} teams with listed hiring emails.`;
     shareOneLiner = topGap
       ? `${strongFitCount} strong fits out of ${jobs.length} live startup roles — and ${topGap.skill} is the #1 skill separating me from ${topGap.demandCount} more.`
       : `${strongFitCount} strong fits out of ${jobs.length} live startup roles right now. No fluff, just real stack overlap.`;
-  } else if (strongFitCount + goodFitCount >= 12) {
+  } else if (fitTotal >= 12) {
     verdictHeadline = topGap
       ? `Solid ${primaryRole} core — ${topGap.skill} is holding back your ceiling.`
       : `Solid ${primaryRole} core with clear traction.`;
     verdictSubline = topGap
-      ? `You fit ${strongFitCount + goodFitCount} real roles today (${strongFitCount} strong), while ${topGap.demandPct}% of matching teams also expect ${topGap.skill}.`
-      : `You fit ${strongFitCount + goodFitCount} live roles out of ${jobs.length}, with ${remoteFitCount} open to remote work.`;
+      ? `You fit ${fitTotal} real roles today (${strongFitCount} strong), while ${topGap.demandPct}% of matching teams also expect ${topGap.skill}.`
+      : `You fit ${fitTotal} live roles out of ${jobs.length}, with ${remoteFitCount} open to remote work.`;
     shareOneLiner = topGap
-      ? `Checked my resume against ${jobs.length} live startup roles: ${strongFitCount + goodFitCount} solid matches, and ${topGap.skill} (${topGap.demandPct}% demand) is my #1 missing skill.`
-      : `Checked my resume against ${jobs.length} live startup roles: ${strongFitCount + goodFitCount} real fits, ${remoteFitCount} remote.`;
+      ? `Checked my resume against ${jobs.length} live startup roles: ${fitTotal} solid matches, and ${topGap.skill} (${topGap.demandPct}% demand) is my #1 missing skill.`
+      : `Checked my resume against ${jobs.length} live startup roles: ${fitTotal} real fits, ${remoteFitCount} remote.`;
   } else {
     verdictHeadline = topGap
       ? `Niche stack right now — adding ${topGap.skill} opens up the board.`
       : 'Thin match against today’s startup stack.';
     verdictSubline = topGap
-      ? `Only ${strongFitCount + goodFitCount} of ${jobs.length} live roles match your current resume well. ${topGap.skill} (${topGap.demandPct}%) and ${topMissingSkills[1]?.skill ?? 'cloud deployment'} show up most often in roles near your profile.`
-      : `Only ${strongFitCount + goodFitCount} of ${jobs.length} live roles match your current resume. Add specific production tools and shipped projects.`;
+      ? `Only ${fitTotal} of ${jobs.length} live roles match your current resume well. ${topGap.skill} (${topGap.demandPct}%) and ${topMissingSkills[1]?.skill ?? 'cloud deployment'} show up most often in roles near your profile.`
+      : `Only ${fitTotal} of ${jobs.length} live roles match your current resume. Add specific production tools and shipped projects.`;
     shareOneLiner = topGap
-      ? `Brutally honest resume reality check: ${strongFitCount + goodFitCount}/${jobs.length} live startup matches today. Missing ${topGap.skill} costs me ${topGap.demandPct}% of relevant roles.`
-      : `Brutally honest resume reality check: ${strongFitCount + goodFitCount}/${jobs.length} live startup matches today. Now I know exactly what to build next.`;
+      ? `Brutally honest resume reality check: ${fitTotal}/${jobs.length} live startup matches today. Missing ${topGap.skill} costs me ${topGap.demandPct}% of relevant roles.`
+      : `Brutally honest resume reality check: ${fitTotal}/${jobs.length} live startup matches today. Now I know exactly what to build next.`;
   }
 
   // Deterministic issue number based on current date (e.g., "NO. 2026-1208")

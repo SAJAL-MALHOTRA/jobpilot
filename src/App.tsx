@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, lazy, Suspense, useCallback } from 'react';
+import { useState, useEffect, useMemo, useRef, lazy, Suspense, useCallback } from 'react';
 import { MotionConfig } from 'motion/react';
 import { Toaster, toast } from 'sonner';
 import type {
@@ -11,17 +11,20 @@ import type {
   JobMatchResult,
   JobsFeedPayload,
   RealJob,
-  SavedStatus,
   TrackerPrefill,
 } from './types';
 import {
   APPLICATION_STORE_KEY,
   APPLICATION_STORE_VERSION,
+  createAttemptId,
+  getRecordConfirmation,
   getTodayDateString,
   inferApplicationKind,
+  migrateApplicationStore,
   readApplicationStore,
   writeApplicationStore,
 } from './lib/applicationStore';
+import { addDaysToDateString, SUGGESTED_FOLLOW_UP_DAYS } from './lib/trackerRules';
 import { sanitizeFeedJobs } from './lib/feedHygiene';
 import {
   compareJobMatches,
@@ -195,6 +198,7 @@ export function App() {
   const [candidate, setCandidate] = useState<CandidateResume | null>(() =>
     readJson<CandidateResume | null>(LS_RESUME, null),
   );
+  const hadCandidateRef = useRef<boolean>(Boolean(candidate));
   const [senderNameOverride, setSenderNameOverride] = useState<string>(() => {
     try {
       return localStorage.getItem(LS_SENDER_NAME) ?? '';
@@ -338,6 +342,39 @@ export function App() {
     writeApplicationStore(applicationStore);
   }, [applicationStore]);
 
+  // Multi-tab sync (F23): keep localStorage-backed state aligned across open JobPilot tabs
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (!e.key) return;
+      if (e.key === APPLICATION_STORE_KEY && e.newValue) {
+        try {
+          setApplicationStore(migrateApplicationStore(JSON.parse(e.newValue)));
+        } catch {
+          // ignore malformed external writes
+        }
+      } else if (e.key === LS_RESUME) {
+        if (!e.newValue) {
+          hadCandidateRef.current = false;
+          setCandidate(null);
+        } else {
+          try {
+            const parsed = JSON.parse(e.newValue) as CandidateResume;
+            hadCandidateRef.current = Boolean(parsed);
+            setCandidate(parsed);
+          } catch {
+            // ignore
+          }
+        }
+      } else if (e.key === LS_SENDER_NAME) {
+        setSenderNameOverride(e.newValue ?? '');
+      } else if (e.key === LS_THEME && (e.newValue === 'light' || e.newValue === 'dark')) {
+        setTheme(e.newValue);
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
   useEffect(() => {
     try {
       localStorage.setItem(LS_PRO_PREVIEW, JSON.stringify(isPro));
@@ -411,12 +448,67 @@ export function App() {
     [applicationStore.items],
   );
 
+  const confirmedPitchJobIds = useMemo(
+    () =>
+      new Set(
+        applicationStore.items
+          .filter(
+            (item) =>
+              item.channel === 'cold pitch' &&
+              item.status !== 'saved' &&
+              getRecordConfirmation(item) === 'confirmed',
+          )
+          .map((item) => item.sourceJobId ?? item.id),
+      ),
+    [applicationStore.items],
+  );
+
+  const confirmedPortalJobIds = useMemo(
+    () =>
+      new Set(
+        applicationStore.items
+          .filter(
+            (item) =>
+              item.channel === 'portal' &&
+              item.status !== 'saved' &&
+              getRecordConfirmation(item) === 'confirmed',
+          )
+          .map((item) => item.sourceJobId ?? item.id),
+      ),
+    [applicationStore.items],
+  );
+
   const updateStoreItems = useCallback(
     (updater: (items: ApplicationRecord[]) => ApplicationRecord[]) => {
-      setApplicationStore((prev) => ({
-        version: APPLICATION_STORE_VERSION,
-        items: updater(prev.items),
-      }));
+      setApplicationStore((prev) => {
+        const nowIso = new Date().toISOString();
+        const nextItems = updater(prev.items);
+        const nextIds = new Set(nextItems.map((i) => i.id));
+        const nextDeleted: Record<string, string> = { ...(prev.deletedIds ?? {}) };
+        for (const oldItem of prev.items) {
+          if (!nextIds.has(oldItem.id)) {
+            nextDeleted[oldItem.id] = nowIso;
+          }
+        }
+        for (const id of nextIds) {
+          if (nextDeleted[id]) delete nextDeleted[id];
+        }
+        const prevMap = new Map(prev.items.map((i) => [i.id, i]));
+        const stamped = nextItems.map((item) => {
+          const old = prevMap.get(item.id);
+          if (!old || old !== item) {
+            return item.updatedAt && item.updatedAt !== old?.updatedAt
+              ? item
+              : { ...item, updatedAt: nowIso };
+          }
+          return item;
+        });
+        return {
+          version: APPLICATION_STORE_VERSION,
+          items: stamped,
+          deletedIds: nextDeleted,
+        };
+      });
     },
     [],
   );
@@ -445,9 +537,16 @@ export function App() {
   }, []);
 
   const handleSetCandidate = useCallback((next: CandidateResume | null) => {
+    const wasEmpty = !hadCandidateRef.current;
+    hadCandidateRef.current = Boolean(next);
     setCandidate(next);
     if (next) {
       setMatchRegionScope(isIndiaCandidate(next) ? 'INDIA_GLOBAL' : 'ALL');
+      if (wasEmpty && typeof window !== 'undefined') {
+        window.requestAnimationFrame(() => {
+          window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+        });
+      }
     }
   }, []);
 
@@ -471,14 +570,17 @@ export function App() {
     setInspected(null);
     setIsMobileMenuOpen(false);
     const targetHash = SCREEN_TO_HASH[next];
-    if (typeof window !== 'undefined' && !window.location.hash.startsWith('#rc=')) {
-      if (targetHash) {
-        if (window.location.hash !== targetHash) {
-          window.history.pushState(null, '', targetHash);
+    if (typeof window !== 'undefined') {
+      if (!window.location.hash.startsWith('#rc=')) {
+        if (targetHash) {
+          if (window.location.hash !== targetHash) {
+            window.history.pushState(null, '', targetHash);
+          }
+        } else if (window.location.hash) {
+          window.history.pushState(null, '', `${window.location.pathname}${window.location.search}`);
         }
-      } else if (window.location.hash) {
-        window.history.pushState(null, '', `${window.location.pathname}${window.location.search}`);
       }
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
     }
   }, []);
 
@@ -508,17 +610,21 @@ export function App() {
   const addTrackedJob = (job: RealJob) => {
     const nowIso = new Date().toISOString();
     const today = getTodayDateString();
+    const channel = inferTrackChannel(job);
+    const attemptId = createAttemptId(channel);
     const newRecord: ApplicationRecord = {
-      id: job.id,
+      id: attemptId,
       company: job.company,
       role: job.title,
       kind: inferApplicationKind(job.title),
       link: job.link || job.sourceUrl || undefined,
       sourceJobId: job.id,
-      channel: inferTrackChannel(job),
+      channel,
       appliedOn: today,
       status: 'saved',
       statusChangedOn: today,
+      confirmation: 'confirmed',
+      updatedAt: nowIso,
       legacyStatus: 'saved',
       savedAt: nowIso,
     };
@@ -539,9 +645,7 @@ export function App() {
       cancel: {
         label: 'Undo',
         onClick: () =>
-          updateStoreItems((prev) =>
-            prev.filter((e) => e.id !== job.id && e.sourceJobId !== job.id),
-          ),
+          updateStoreItems((prev) => prev.filter((e) => e.id !== attemptId)),
       },
     });
   };
@@ -561,9 +665,10 @@ export function App() {
     }
     const nowIso = new Date().toISOString();
     const today = getTodayDateString();
+    const attemptId = createAttemptId('portal');
     updateStoreItems((prev) => [
       {
-        id: jobId,
+        id: attemptId,
         company: '',
         role: '',
         kind: 'job',
@@ -572,6 +677,8 @@ export function App() {
         appliedOn: today,
         status: 'saved',
         statusChangedOn: today,
+        confirmation: 'confirmed',
+        updatedAt: nowIso,
         legacyStatus: 'saved',
         savedAt: nowIso,
       },
@@ -585,22 +692,40 @@ export function App() {
     });
   };
 
-  const handleMarkPitched = (jobId: string) => {
+  /**
+   * Explicitly confirms a sent cold pitch (or follow-up on an existing cold pitch).
+   * Gives each channel attempt its own stable ID so pitching and applying via portal
+   * on the same role never overwrite each other.
+   */
+  const handleMarkPitched = (jobId: string, opts?: { isFollowUp?: boolean }) => {
     const job = matchById.get(jobId)?.job;
     const nowIso = new Date().toISOString();
     const today = getTodayDateString();
+    const nextSuggestedFollowUp = addDaysToDateString(today, SUGGESTED_FOLLOW_UP_DAYS);
+
+    const existingPitchBefore = applicationStore.items.find(
+      (e) => (e.sourceJobId === jobId || e.id === jobId) && e.channel === 'cold pitch',
+    );
+    const existingSavedBefore = !existingPitchBefore
+      ? applicationStore.items.find(
+          (e) => (e.sourceJobId === jobId || e.id === jobId) && e.status === 'saved',
+        )
+      : undefined;
+    const targetBefore = existingPitchBefore ?? existingSavedBefore;
+    const createdAttemptId = createAttemptId('cold pitch');
+    const isFollowUpOnExisting = Boolean(
+      opts?.isFollowUp && existingPitchBefore && existingPitchBefore.status !== 'saved',
+    );
+
     updateStoreItems((prev) => {
-      const existing = prev.find((e) => e.id === jobId || e.sourceJobId === jobId);
-      if (existing) {
+      const existingPitch = prev.find(
+        (e) => (e.sourceJobId === jobId || e.id === jobId) && e.channel === 'cold pitch',
+      );
+      if (existingPitch) {
         return prev.map((e) => {
-          if (e.id !== existing.id) return e;
-          const nextLegacyChannel =
-            e.legacyChannel === 'portal' || e.legacyChannel === 'both' ? 'both' : 'cold_pitch';
-          const nextLegacyStatus: SavedStatus =
-            e.legacyStatus === 'saved' || e.legacyStatus === 'applied' || !e.legacyStatus
-              ? 'pitched'
-              : e.legacyStatus;
+          if (e.id !== existingPitch.id) return e;
           const nextStatus: ApplicationStatus = e.status === 'saved' ? 'applied' : e.status;
+          const isFollowUp = Boolean(opts?.isFollowUp && e.status !== 'saved');
           return {
             ...e,
             company: e.company || job?.company || '',
@@ -608,16 +733,50 @@ export function App() {
             link: e.link || job?.link || job?.sourceUrl || undefined,
             channel: 'cold pitch',
             status: nextStatus,
+            appliedOn: e.status === 'saved' ? today : e.appliedOn,
             statusChangedOn: nextStatus !== e.status ? today : e.statusChangedOn,
-            legacyStatus: nextLegacyStatus,
-            legacyChannel: nextLegacyChannel,
+            confirmation: 'confirmed',
+            updatedAt: nowIso,
+            nextFollowUpOn: isFollowUp ? nextSuggestedFollowUp : e.nextFollowUpOn,
+            followUpCount: isFollowUp ? (e.followUpCount ?? 0) + 1 : (e.followUpCount ?? 0),
+            legacyStatus: e.legacyStatus === 'saved' || !e.legacyStatus ? 'pitched' : e.legacyStatus,
+            legacyChannel: 'cold_pitch',
             sentAt: e.sentAt ?? nowIso,
           };
         });
       }
+
+      // Upgrade a pure 'saved' bookmark (not yet applied via portal) into a confirmed cold-pitch attempt
+      const savedBookmark = prev.find(
+        (e) => (e.sourceJobId === jobId || e.id === jobId) && e.status === 'saved',
+      );
+      if (savedBookmark) {
+        return prev.map((e) =>
+          e.id !== savedBookmark.id
+            ? e
+            : {
+                ...e,
+                company: e.company || job?.company || '',
+                role: e.role || job?.title || '',
+                link: e.link || job?.link || job?.sourceUrl || undefined,
+                channel: 'cold pitch',
+                appliedOn: today,
+                status: 'applied',
+                statusChangedOn: today,
+                confirmation: 'confirmed',
+                updatedAt: nowIso,
+                legacyStatus: 'pitched',
+                legacyChannel: 'cold_pitch',
+                sentAt: nowIso,
+                followUpCount: 0,
+              },
+        );
+      }
+
+      // Otherwise create a brand-new independent cold-pitch attempt (preserves any existing portal attempt)
       return [
         {
-          id: jobId,
+          id: createdAttemptId,
           company: job?.company ?? '',
           role: job?.title ?? '',
           kind: inferApplicationKind(job?.title ?? ''),
@@ -627,6 +786,8 @@ export function App() {
           appliedOn: today,
           status: 'applied',
           statusChangedOn: today,
+          confirmation: 'confirmed',
+          updatedAt: nowIso,
           legacyStatus: 'pitched',
           legacyChannel: 'cold_pitch',
           savedAt: nowIso,
@@ -636,41 +797,101 @@ export function App() {
         ...prev,
       ];
     });
+
+    toast.success(
+      isFollowUpOnExisting
+        ? `Logged follow-up for ${job?.company ?? 'role'} — next reminder +${SUGGESTED_FOLLOW_UP_DAYS}d`
+        : `Marked cold pitch sent to ${job?.company ?? 'startup'}`,
+      {
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            if (targetBefore) {
+              updateStoreItems((prev) =>
+                prev.map((e) => (e.id === targetBefore.id ? targetBefore : e)),
+              );
+            } else {
+              updateStoreItems((prev) => prev.filter((e) => e.id !== createdAttemptId));
+            }
+          },
+        },
+      },
+    );
   };
 
+  /**
+   * Explicitly confirms a submitted portal application.
+   * Keeps its own attempt ID separate from any cold-pitch attempt for the same role.
+   */
   const handleMarkPortalApplied = (jobId: string) => {
     const job = matchById.get(jobId)?.job;
-    const existingBefore = applicationStore.items.find(
-      (e) => e.id === jobId || e.sourceJobId === jobId,
+    const existingPortalBefore = applicationStore.items.find(
+      (e) => (e.sourceJobId === jobId || e.id === jobId) && e.channel === 'portal',
     );
+    const existingSavedBefore = !existingPortalBefore
+      ? applicationStore.items.find(
+          (e) => (e.sourceJobId === jobId || e.id === jobId) && e.status === 'saved',
+        )
+      : undefined;
+    const targetBefore = existingPortalBefore ?? existingSavedBefore;
+    const createdAttemptId = createAttemptId('portal');
     const nowIso = new Date().toISOString();
     const today = getTodayDateString();
+
     updateStoreItems((prev) => {
-      const existing = prev.find((e) => e.id === jobId || e.sourceJobId === jobId);
-      if (existing) {
+      const existingPortal = prev.find(
+        (e) => (e.sourceJobId === jobId || e.id === jobId) && e.channel === 'portal',
+      );
+      if (existingPortal) {
         return prev.map((e) => {
-          if (e.id !== existing.id) return e;
-          const nextLegacyChannel =
-            e.legacyChannel === 'cold_pitch' || e.legacyChannel === 'both' ? 'both' : 'portal';
-          const nextLegacyStatus: SavedStatus =
-            e.legacyStatus === 'saved' || !e.legacyStatus ? 'applied' : e.legacyStatus;
+          if (e.id !== existingPortal.id) return e;
           const nextStatus: ApplicationStatus = e.status === 'saved' ? 'applied' : e.status;
           return {
             ...e,
             company: e.company || job?.company || '',
             role: e.role || job?.title || '',
             link: e.link || job?.link || job?.sourceUrl || undefined,
+            channel: 'portal',
             status: nextStatus,
+            appliedOn: e.status === 'saved' ? today : e.appliedOn,
             statusChangedOn: nextStatus !== e.status ? today : e.statusChangedOn,
-            legacyStatus: nextLegacyStatus,
-            legacyChannel: nextLegacyChannel,
+            confirmation: 'confirmed',
+            updatedAt: nowIso,
+            legacyStatus: e.legacyStatus === 'saved' || !e.legacyStatus ? 'applied' : e.legacyStatus,
+            legacyChannel: 'portal',
             sentAt: e.sentAt ?? nowIso,
           };
         });
       }
+
+      const savedBookmark = prev.find(
+        (e) => (e.sourceJobId === jobId || e.id === jobId) && e.status === 'saved',
+      );
+      if (savedBookmark) {
+        return prev.map((e) =>
+          e.id !== savedBookmark.id
+            ? e
+            : {
+                ...e,
+                company: e.company || job?.company || '',
+                role: e.role || job?.title || '',
+                link: e.link || job?.link || job?.sourceUrl || undefined,
+                channel: 'portal',
+                appliedOn: today,
+                status: 'applied',
+                statusChangedOn: today,
+                confirmation: 'confirmed',
+                updatedAt: nowIso,
+                legacyStatus: 'applied',
+                legacyChannel: 'portal',
+                sentAt: nowIso,
+              },
+        );
+      }
+
       return [
         {
-          id: jobId,
+          id: createdAttemptId,
           company: job?.company ?? '',
           role: job?.title ?? '',
           kind: inferApplicationKind(job?.title ?? ''),
@@ -680,6 +901,8 @@ export function App() {
           appliedOn: today,
           status: 'applied',
           statusChangedOn: today,
+          confirmation: 'confirmed',
+          updatedAt: nowIso,
           legacyStatus: 'applied',
           legacyChannel: 'portal',
           savedAt: nowIso,
@@ -688,25 +911,40 @@ export function App() {
         ...prev,
       ];
     });
-    toast(`Opened ${job?.company ?? 'portal'} — logged as Applied`, {
+
+    toast.success(`Logged portal application for ${job?.company ?? 'role'}`, {
       action: {
         label: 'Undo',
         onClick: () => {
-          if (existingBefore) {
+          if (targetBefore) {
             updateStoreItems((prev) =>
-              prev.map((e) => (e.id === existingBefore.id ? existingBefore : e)),
+              prev.map((e) => (e.id === targetBefore.id ? targetBefore : e)),
             );
           } else {
-            updateStoreItems((prev) =>
-              prev.filter((e) => e.id !== jobId && e.sourceJobId !== jobId),
-            );
+            updateStoreItems((prev) => prev.filter((e) => e.id !== createdAttemptId));
           }
         },
       },
     });
   };
 
+  /**
+   * Clicking "Apply on Portal" opens the external form without assuming submission.
+   * Prompts the user with a 1-click confirmation action once they finish submitting.
+   */
+  const handleOpenPortalLink = (jobId: string) => {
+    if (confirmedPortalJobIds.has(jobId)) return;
+    const job = matchById.get(jobId)?.job;
+    toast(`Opened ${job?.company ?? 'portal'} — log it once you submit`, {
+      action: {
+        label: 'Log portal application',
+        onClick: () => handleMarkPortalApplied(jobId),
+      },
+    });
+  };
+
   const handleClearLocalData = () => {
+    hadCandidateRef.current = false;
     setCandidate(null);
     setSenderNameOverride('');
     setApplicationStore({ version: APPLICATION_STORE_VERSION, items: [] });
@@ -1352,11 +1590,15 @@ export function App() {
                     fetchedAt={feed.fetchedAt}
                     newSinceLastVisit={newSinceLastVisit}
                     savedIds={savedIds}
+                    confirmedPitchJobIds={confirmedPitchJobIds}
+                    confirmedPortalJobIds={confirmedPortalJobIds}
                     initialQuery={feedPresetQuery.q}
+                    initialRegion={candidate ? matchRegionScope : undefined}
                     isPro={effectiveIsPro}
                     onToggleSave={handleToggleSave}
                     onTrackJob={handleTrackFromJobDetail}
                     onMarkPitched={handleMarkPitched}
+                    onOpenPortalLink={handleOpenPortalLink}
                     onMarkPortalApplied={handleMarkPortalApplied}
                     onInspectMatch={(m, initialView = 'post') => {
                       trackEvent('job_opened', { sourceType: m.job.sourceType ?? 'hn', from: 'feed' });
@@ -1406,6 +1648,7 @@ export function App() {
                   <ApplicationTrackerView
                     key={trackerPrefill?.nonce ?? 0}
                     items={applicationStore.items}
+                    store={applicationStore}
                     matchById={matchById}
                     candidate={candidate}
                     senderName={effectiveSenderName}
@@ -1413,6 +1656,7 @@ export function App() {
                     prefill={trackerPrefill}
                     onClearPrefill={() => setTrackerPrefill(null)}
                     onChangeItems={updateStoreItems}
+                    onReplaceStore={setApplicationStore}
                     onInspectMatch={(m, initialView = 'post') =>
                       setInspected({ jobId: m.job.id, initialView })
                     }
@@ -1601,9 +1845,12 @@ export function App() {
                 isPro={effectiveIsPro}
                 onOpenPricing={() => setIsPricingOpen(true)}
                 isSaved={savedIds.has(inspectedMatch.job.id)}
+                hasConfirmedPitch={confirmedPitchJobIds.has(inspectedMatch.job.id)}
+                hasConfirmedPortal={confirmedPortalJobIds.has(inspectedMatch.job.id)}
                 onToggleSave={handleToggleSave}
                 onTrackJob={handleTrackFromJobDetail}
                 onMarkPitched={handleMarkPitched}
+                onOpenPortalLink={handleOpenPortalLink}
                 onMarkPortalApplied={handleMarkPortalApplied}
                 onOpenTailorForJob={handleOpenTailorForJob}
                 onClose={() => setInspected(null)}

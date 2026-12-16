@@ -286,7 +286,7 @@ export const FounderPortalView: React.FC<FounderPortalViewProps> = ({
         </p>
 
         {!apiLive && (
-          <div className="rounded-2xl bg-[var(--warn-bg)] border border-[var(--warn-border)] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs text-[var(--warn-fg)]">
+          <div className="rounded-lg bg-[var(--warn-bg)] border border-[var(--warn-border)] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs text-[var(--warn-fg)]">
             <div className="space-y-1">
               <div className="font-semibold text-[var(--warn-fg)]">
                 Coming soon — Founder verification backend is not live on GitHub Pages
@@ -315,7 +315,7 @@ export const FounderPortalView: React.FC<FounderPortalViewProps> = ({
         {/* LEFT COLUMN (7 cols): Claim & Verification Form */}
         <form
           onSubmit={handleSubmit}
-          className="lg:col-span-7 p-6 sm:p-8 rounded-3xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] shadow-sm space-y-7"
+          className="lg:col-span-7 p-6 sm:p-8 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] space-y-7"
           noValidate
         >
           {/* Step 1: Identify your startup */}
@@ -369,7 +369,7 @@ export const FounderPortalView: React.FC<FounderPortalViewProps> = ({
                   id="founder-existing-select"
                   value={selectedExisting}
                   onChange={(e) => handlePickExistingCompany(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border-subtle)] focus:border-[var(--accent-text)] focus:ring-2 focus:ring-blue-500/15 bg-[var(--bg-surface)] text-sm text-[var(--text-primary)] outline-none transition-all"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border-subtle)] focus:border-[var(--accent-text)] focus:ring-2 focus:ring-[var(--accent-border)] bg-[var(--bg-surface)] text-sm text-[var(--text-primary)] outline-none transition-all"
                 >
                   <option value="">Select an existing startup…</option>
                   {existingBoards.slice(0, 60).map((board) => (
@@ -392,7 +392,7 @@ export const FounderPortalView: React.FC<FounderPortalViewProps> = ({
                   value={companyName}
                   onChange={(e) => setCompanyName(e.target.value)}
                   placeholder="e.g. Linear, PostHog, Sarvam AI"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border-subtle)] focus:border-[var(--accent-text)] focus:ring-2 focus:ring-blue-500/15 bg-[var(--bg-surface)] text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none transition-all"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border-subtle)] focus:border-[var(--accent-text)] focus:ring-2 focus:ring-[var(--accent-border)] bg-[var(--bg-surface)] text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none transition-all"
                   required
                 />
               </div>
@@ -407,7 +407,7 @@ export const FounderPortalView: React.FC<FounderPortalViewProps> = ({
                   value={website}
                   onChange={(e) => setWebsite(e.target.value)}
                   placeholder="https://company.com"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border-subtle)] focus:border-[var(--accent-text)] focus:ring-2 focus:ring-blue-500/15 bg-[var(--bg-surface)] text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none transition-all"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border-subtle)] focus:border-[var(--accent-text)] focus:ring-2 focus:ring-[var(--accent-border)] bg-[var(--bg-surface)] text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none transition-all"
                 />
               </div>
             </div>
@@ -426,8 +426,8 @@ export const FounderPortalView: React.FC<FounderPortalViewProps> = ({
                 placeholder="founder@yourstartup.com"
                 className={`w-full px-3.5 py-2.5 rounded-xl border bg-[var(--bg-surface)] text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none transition-all ${
                   emailTouched && !emailCheck.valid
-                    ? 'border-[var(--warn-fg)] focus:border-[var(--warn-fg)] focus:ring-2 focus:ring-amber-500/15'
-                    : 'border-[var(--border-subtle)] focus:border-[var(--accent-text)] focus:ring-2 focus:ring-blue-500/15'
+                    ? 'border-[var(--warn-fg)] focus:border-[var(--warn-fg)] focus:ring-2 focus:ring-[var(--warn-border)]'
+                    : 'border-[var(--border-subtle)] focus:border-[var(--accent-text)] focus:ring-2 focus:ring-[var(--accent-border)]'
                 }`}
                 required
               />
@@ -469,7 +469,7 @@ export const FounderPortalView: React.FC<FounderPortalViewProps> = ({
                   onClick={() => setAtsProvider(opt.value)}
                   className={`px-3 py-2.5 rounded-xl border text-xs font-medium transition-all ${
                     atsProvider === opt.value
-                      ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-sm'
+                      ? 'bg-[var(--accent)] text-[var(--accent-ink)] border-[var(--accent)] shadow-sm'
                       : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:bg-[var(--bg-hover)] hover:border-[var(--border-strong)]'
                   }`}
                 >
@@ -483,7 +483,7 @@ export const FounderPortalView: React.FC<FounderPortalViewProps> = ({
                 <label htmlFor="founder-ats-slug" className="text-xs font-medium text-[var(--text-secondary)]">
                   {selectedAtsMeta?.label} board slug
                 </label>
-                <div className="flex items-center rounded-xl border border-[var(--border-subtle)] focus-within:border-[var(--accent-text)] focus-within:ring-2 focus-within:ring-blue-500/15 bg-[var(--bg-surface)] overflow-hidden transition-all">
+                <div className="flex items-center rounded-xl border border-[var(--border-subtle)] focus-within:border-[var(--accent-text)] focus-within:ring-2 focus-within:ring-[var(--accent-border)] bg-[var(--bg-surface)] overflow-hidden transition-all">
                   <span className="px-3.5 py-2.5 bg-[var(--bg-recessed)] text-xs font-mono-data text-[var(--text-muted)] border-r border-[var(--border-subtle)] shrink-0">
                     {selectedAtsMeta?.urlPrefix}
                   </span>
@@ -520,13 +520,13 @@ export const FounderPortalView: React.FC<FounderPortalViewProps> = ({
               {mustHaveSkills.map((skill) => (
                 <span
                   key={skill}
-                  className="inline-flex items-center gap-1.5 pl-3 pr-2 py-1 rounded-full bg-[var(--accent)] text-white text-xs font-medium"
+                  className="inline-flex items-center gap-1.5 pl-3 pr-2 py-1 rounded-full bg-[var(--accent)] text-[var(--accent-ink)] text-xs font-medium"
                 >
                   <span>{skill}</span>
                   <button
                     type="button"
                     onClick={() => removeSkill(skill)}
-                    className="p-0.5 text-white/75 hover:text-white transition-colors"
+                    className="p-0.5 text-[var(--accent-ink)] opacity-75 hover:opacity-100 transition-colors"
                     aria-label={`Remove ${skill}`}
                   >
                     <X className="w-3 h-3" />
@@ -545,7 +545,7 @@ export const FounderPortalView: React.FC<FounderPortalViewProps> = ({
                   value={skillQuery}
                   onChange={(e) => setSkillQuery(e.target.value)}
                   placeholder="Filter canonical skills (e.g. Go, React, PostgreSQL, PyTorch)…"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border-subtle)] focus:border-[var(--accent-text)] focus:ring-2 focus:ring-blue-500/15 bg-[var(--bg-surface)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none transition-all"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border-subtle)] focus:border-[var(--accent-text)] focus:ring-2 focus:ring-[var(--accent-border)] bg-[var(--bg-surface)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none transition-all"
                 />
                 <div className="flex flex-wrap gap-1.5">
                   {filteredSkillSuggestions.map((skill) => (
@@ -589,7 +589,7 @@ export const FounderPortalView: React.FC<FounderPortalViewProps> = ({
                 value={salaryBand}
                 onChange={(e) => setSalaryBand(e.target.value)}
                 placeholder="e.g. ₹32L–₹48L + 0.25% equity  or  $160k–$210k + equity"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border-subtle)] focus:border-[var(--accent-text)] focus:ring-2 focus:ring-blue-500/15 bg-[var(--bg-surface)] text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none transition-all"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border-subtle)] focus:border-[var(--accent-text)] focus:ring-2 focus:ring-[var(--accent-border)] bg-[var(--bg-surface)] text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none transition-all"
                 required
               />
             </div>
@@ -604,21 +604,21 @@ export const FounderPortalView: React.FC<FounderPortalViewProps> = ({
                 value={pitchNote}
                 onChange={(e) => setPitchNote(e.target.value)}
                 placeholder="e.g. Tell us the trickiest PostgreSQL query or latency bottleneck you fixed in production."
-                className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border-subtle)] focus:border-[var(--accent-text)] focus:ring-2 focus:ring-blue-500/15 bg-[var(--bg-surface)] text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none resize-none leading-relaxed transition-all"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--border-subtle)] focus:border-[var(--accent-text)] focus:ring-2 focus:ring-[var(--accent-border)] bg-[var(--bg-surface)] text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none resize-none leading-relaxed transition-all"
               />
             </div>
           </div>
 
           {/* Feedback & Submit */}
           {submitError && (
-            <div className="p-3.5 rounded-2xl bg-[var(--warn-bg)] border border-[var(--warn-border)] text-xs text-[var(--warn-fg)] flex items-start gap-2">
+            <div className="p-3.5 rounded-lg bg-[var(--warn-bg)] border border-[var(--warn-border)] text-xs text-[var(--warn-fg)] flex items-start gap-2">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[var(--warn-fg)]" />
               <span>{submitError}</span>
             </div>
           )}
 
           {submitSuccess && (
-            <div className="p-4 rounded-2xl bg-[var(--ok-bg)] border border-[var(--ok-border)] text-xs text-[var(--ok-fg)] flex items-start gap-2.5">
+            <div className="p-4 rounded-lg bg-[var(--ok-bg)] border border-[var(--ok-border)] text-xs text-[var(--ok-fg)] flex items-start gap-2.5">
               <Check className="w-4 h-4 shrink-0 mt-0.5 text-[var(--ok-fg)]" />
               <div className="space-y-0.5">
                 <div className="font-semibold">
@@ -644,7 +644,7 @@ export const FounderPortalView: React.FC<FounderPortalViewProps> = ({
             <button
               type="submit"
               disabled={submitting}
-              className="px-5 py-2.5 rounded-xl bg-[var(--accent)] text-white hover:bg-[var(--accent-hover)] disabled:opacity-50 text-sm font-semibold shadow-sm inline-flex items-center gap-2 transition-colors"
+              className="px-5 py-2.5 rounded-xl bg-[var(--accent)] text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-sm font-semibold shadow-sm inline-flex items-center gap-2 transition-colors"
             >
               <Send className="w-3.5 h-3.5" />
               <span>
@@ -667,7 +667,7 @@ export const FounderPortalView: React.FC<FounderPortalViewProps> = ({
             <span className="text-xs font-medium text-[var(--accent-text)]">How engineers see you</span>
           </div>
 
-          <div className="rounded-3xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-6 shadow-xl shadow-slate-200/50 space-y-5">
+          <div className="rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-6 space-y-5">
             {/* Verified Badge Row */}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--bg-recessed)] text-[var(--text-secondary)] border border-[var(--border-subtle)] text-xs font-medium">
@@ -725,7 +725,7 @@ export const FounderPortalView: React.FC<FounderPortalViewProps> = ({
             </div>
 
             {/* Founder Direct Prompt */}
-            <div className="p-4 rounded-2xl bg-[var(--accent-soft)] border border-[var(--accent-border)] space-y-1.5">
+            <div className="p-4 rounded-lg bg-[var(--accent-soft)] border border-[var(--accent-border)] space-y-1.5">
               <div className="text-xs font-semibold text-[var(--accent-text)]">
                 Founder prompt
               </div>
@@ -733,7 +733,7 @@ export const FounderPortalView: React.FC<FounderPortalViewProps> = ({
             </div>
 
             {/* Direct Anti-Spam Pitch Format Preview */}
-            <div className="p-4 rounded-2xl bg-[var(--bg-recessed)] border border-[var(--border-subtle)] space-y-2.5">
+            <div className="p-4 rounded-lg bg-[var(--bg-recessed)] border border-[var(--border-subtle)] space-y-2.5">
               <div className="flex items-center justify-between gap-2 text-xs text-[var(--text-secondary)]">
                 <span className="inline-flex items-center gap-1.5 font-medium">
                   <Mail className="w-3.5 h-3.5 text-[var(--text-muted)]" />

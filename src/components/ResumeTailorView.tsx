@@ -5,6 +5,7 @@ import { SKILL_DICTIONARY } from '../lib/resumeDetector';
 import { toast } from 'sonner';
 import { isCheckoutConfigured } from '../lib/platformClient';
 import { Button, EmptyState } from './ui';
+import { BulletRewriteModal } from './BulletRewriteModal';
 import {
   buildDefaultHeadline,
   buildTailoredResume,
@@ -21,6 +22,7 @@ import {
   ExternalLink,
   FileText,
   Lock,
+  PenLine,
   Printer,
   RotateCcw,
   Search,
@@ -142,6 +144,7 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
   const [pickerQuery, setPickerQuery] = useState<string>('');
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'error'>('idle');
   const [exportNotice, setExportNotice] = useState<string | null>(null);
+  const [isBulletRewriteOpen, setIsBulletRewriteOpen] = useState<boolean>(false);
 
   const pickerContainerRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -306,7 +309,7 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
   if (!candidate) {
     return (
       <div className="max-w-4xl mx-auto px-4 sm:px-8 py-12 sm:py-16 animate-paper-reveal">
-        <div className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl shadow-sm overflow-hidden">
+        <div className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg overflow-hidden">
           <div className="bg-[var(--bg-recessed)] border-b border-[var(--border-subtle)] px-6 sm:px-8 py-4 flex flex-wrap items-center justify-between gap-3">
             <span className="inline-flex items-center px-3 py-1 rounded-full bg-[var(--accent-soft)] text-[var(--accent-text)] text-xs font-medium">
               ATS Resume Tailor
@@ -340,7 +343,7 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
   if (!activeJob || !analysis) {
     return (
       <div className="max-w-3xl mx-auto px-4 sm:px-8 py-16 animate-paper-reveal">
-        <div className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl shadow-xs p-8 sm:p-10 text-center space-y-3">
+        <div className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-8 sm:p-10 text-center space-y-3">
           <span className="inline-flex items-center px-3 py-1 rounded-full bg-[var(--accent-soft)] text-[var(--accent-text)] text-xs font-medium">
             ATS Resume Tailor
           </span>
@@ -348,7 +351,7 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
             No live roles loaded yet.
           </p>
           <p className="text-sm text-[var(--text-secondary)]">
-            Return to Reality Check or refresh the live startup feed to pick a role.
+            Return to Match CV or refresh the live startup feed to pick a role.
           </p>
         </div>
       </div>
@@ -457,7 +460,7 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[var(--bg-recessed)] print:min-h-0 print:bg-white">
+    <div className="min-h-screen bg-[var(--bg-recessed)] print:min-h-0 print:bg-transparent">
       {/* ================================================================= */}
       {/* CLEAN WHITE TOP HEADER BAR (HIDDEN ON PRINT)                      */}
       {/* ================================================================= */}
@@ -476,8 +479,8 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
 
             {isPro ? (
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-[var(--ok-border)] bg-[var(--ok-bg)] text-[var(--ok-fg)] text-xs font-medium">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
-                <span>{isCheckoutConfigured() ? 'Pro active' : 'Unlocked · Free static build'}</span>
+                <span className="w-1.5 h-1.5 rounded-full bg-[var(--ok-fg)]" aria-hidden="true" />
+                <span>{isCheckoutConfigured() ? 'Pro active' : 'Unlocked · Local & free'}</span>
               </span>
             ) : (
               <button
@@ -526,7 +529,7 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                   }}
                   aria-expanded={isPickerOpen}
                   aria-haspopup="listbox"
-                  className="w-full text-left px-4 py-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[var(--accent-text)] focus:outline-none focus:ring-2 focus:ring-blue-500/20 shadow-2xs transition-all flex items-center justify-between gap-3 cursor-pointer"
+                  className="w-full text-left px-4 py-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[var(--accent-text)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-border)] shadow-2xs transition-all flex items-center justify-between gap-3 cursor-pointer"
                 >
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
@@ -562,7 +565,7 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                   <div
                     role="listbox"
                     aria-label="Select target startup role"
-                    className="absolute left-0 right-0 top-full mt-2 z-50 bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-subtle)] shadow-xl rounded-2xl overflow-hidden"
+                    className="absolute left-0 right-0 top-full mt-2 z-50 bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-subtle)] shadow-xl rounded-lg overflow-hidden"
                   >
                     <div className="p-3 bg-[var(--bg-recessed)] border-b border-[var(--border-subtle)] flex items-center gap-2.5">
                       <Search className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
@@ -631,7 +634,7 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                                 <span
                                   className={`font-mono-data text-xs font-semibold px-2.5 py-0.5 rounded-full border ${
                                     isSelected
-                                      ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                                      ? 'bg-[var(--accent)] text-[var(--accent-ink)] border-[var(--accent)]'
                                       : score >= 70
                                         ? 'bg-[var(--ok-bg)] text-[var(--ok-fg)] border-[var(--ok-border)]'
                                         : 'bg-[var(--bg-recessed)] text-[var(--text-secondary)] border-[var(--border-subtle)]'
@@ -651,7 +654,7 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
             </div>
 
             {/* Live Before → After ATS Score Readout */}
-            <div className="lg:col-span-5 bg-[var(--bg-recessed)] border border-[var(--border-subtle)] rounded-2xl px-5 py-4 flex flex-col justify-between gap-3">
+            <div className="lg:col-span-5 bg-[var(--bg-recessed)] border border-[var(--border-subtle)] rounded-lg px-5 py-4 flex flex-col justify-between gap-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-[var(--text-muted)]">ATS match score</span>
                 <span
@@ -703,7 +706,7 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                   style={{ width: `${matchedPct}%` }}
                 />
                 <div
-                  className="h-full bg-emerald-500 transition-all duration-300"
+                  className="h-full bg-[var(--ok-fg)] transition-all duration-300"
                   style={{ width: `${confirmedPct}%` }}
                 />
               </div>
@@ -722,7 +725,7 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
           {/* --------------------------------------------------------------- */}
           <aside className="no-print lg:col-span-5 space-y-5">
             {/* Step 1: Confirm missing skills */}
-            <section className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl shadow-xs overflow-hidden">
+            <section className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg overflow-hidden">
               <div className="px-5 py-4 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold text-[var(--text-primary)]">Confirm missing skills</h2>
                 <span className="font-mono-data text-xs font-medium px-2.5 py-0.5 rounded-full bg-[var(--bg-recessed)] text-[var(--text-secondary)]">
@@ -858,7 +861,7 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
             </section>
 
             {/* Step 2: Bullet Order & Headline */}
-            <section className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl shadow-xs overflow-hidden">
+            <section className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg overflow-hidden">
               <div className="px-5 py-4 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold text-[var(--text-primary)]">Bullet order &amp; headline</h2>
                 <SlidersHorizontal className="w-4 h-4 text-[var(--text-muted)]" />
@@ -928,18 +931,38 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                     onChange={(e) => handleHeadlineChange(e.target.value)}
                     placeholder={defaultHeadline}
                     maxLength={120}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] focus:border-[var(--accent-text)] focus:ring-2 focus:ring-blue-500/15 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none transition-colors"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] focus:border-[var(--accent-text)] focus:ring-2 focus:ring-[var(--accent-border)] text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none transition-colors"
                   />
                   <p className="text-xs text-[var(--text-muted)] leading-relaxed">
                     Shown directly below your name on the exported PDF. Leave blank to auto-sync
                     with your confirmed skills.
                   </p>
                 </div>
+
+                {/* Direct Fact-Locked X-Y-Z Bullet Rewrite Trigger (aligned with #examples Bullet Diff) */}
+                <div className="pt-3 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2">
+                  <div className="space-y-0.5 min-w-0">
+                    <div className="text-xs font-semibold text-[var(--text-primary)]">
+                      Tighten vague phrasing
+                    </div>
+                    <p className="text-xs text-[var(--text-muted)]">
+                      Open the fact-locked X-Y-Z bullet diff workbench.
+                    </p>
+                  </div>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setIsBulletRewriteOpen(true)}
+                  >
+                    <PenLine className="w-3.5 h-3.5" />
+                    <span>Tighten bullets (X-Y-Z)</span>
+                  </Button>
+                </div>
               </div>
             </section>
 
             {/* Step 3: Export Actions */}
-            <section className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl shadow-xs overflow-hidden">
+            <section className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg overflow-hidden">
               <div className="px-5 py-4 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold text-[var(--text-primary)]">Export resume</h2>
                 <span className="text-xs font-medium px-2.5 py-0.5 rounded-full bg-[var(--bg-recessed)] text-[var(--text-secondary)]">
@@ -963,7 +986,7 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                     <button
                       type="button"
                       onClick={onOpenPricing}
-                      className="w-full px-4 py-2.5 rounded-full bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-medium shadow-xs inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                      className="w-full px-4 py-2.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] text-xs font-medium inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
                     >
                       <span>Unlock Pro export</span>
                       <ArrowRight className="w-3.5 h-3.5" />
@@ -975,9 +998,9 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                 <button
                   type="button"
                   onClick={handlePrintPdf}
-                  className={`w-full px-5 py-3 rounded-full text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                  className={`w-full px-5 py-2.5 rounded-md text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
                     isPro
-                      ? 'bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white shadow-xs'
+                      ? 'bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)]'
                       : 'bg-[var(--bg-recessed)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)]'
                   }`}
                 >
@@ -1083,7 +1106,7 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
             {/* VIEW A: CHANGES PREVIEW (HIDDEN ON PRINT)                     */}
             {/* ============================================================= */}
             {previewMode === 'redline' && (
-              <div className="no-print bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-b-2xl shadow-xs p-6 sm:p-8 space-y-6">
+              <div className="no-print bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-b-lg p-6 sm:p-8 space-y-6">
                 {/* Preview Header */}
                 <div className="pb-5 border-b border-[var(--border-subtle)] flex flex-wrap items-start justify-between gap-4">
                   <div className="space-y-1.5 min-w-0">
@@ -1222,15 +1245,25 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                         {autoRankBullets ? 'Most relevant first' : 'Original resume order'}
                       </span>
                     </span>
-                    <span className="text-xs font-mono-data text-[var(--text-muted)]">
-                      {analysis.rankedBullets.length} lines
-                    </span>
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setIsBulletRewriteOpen(true)}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-text)] hover:underline"
+                      >
+                        <PenLine className="w-3 h-3" />
+                        <span>Tighten (X-Y-Z)</span>
+                      </button>
+                      <span className="text-xs font-mono-data text-[var(--text-muted)]">
+                        {analysis.rankedBullets.length} lines
+                      </span>
+                    </div>
                   </div>
 
                   {analysis.rankedBullets.length === 0 ? (
                     <div className="p-4 bg-[var(--bg-recessed)] border border-[var(--border-subtle)] rounded-xl text-xs text-[var(--text-muted)] leading-relaxed">
                       No bullet lines were extracted from this resume text. Add standard dash (`-`)
-                      or bulleted experience lines in Reality Check to enable per-bullet ranking.
+                      or bulleted experience lines in Match CV to enable per-bullet ranking.
                     </div>
                   ) : (
                     <div className="divide-y divide-[var(--border-subtle)] border border-[var(--border-subtle)] rounded-xl overflow-hidden bg-[var(--bg-surface)]">
@@ -1292,7 +1325,7 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                   <button
                     type="button"
                     onClick={handlePrintPdf}
-                    className="px-5 py-2 rounded-full bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-medium shadow-xs inline-flex items-center gap-2 transition-colors cursor-pointer"
+                    className="px-4 py-2 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] text-xs font-medium inline-flex items-center gap-2 transition-colors cursor-pointer"
                   >
                     {isPro ? <Printer className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
                     <span>{isPro ? 'Print ATS PDF' : 'Unlock Pro PDF'}</span>
@@ -1307,7 +1340,7 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
                 so window.print() ALWAYS outputs ONLY this clean single-column resume. */}
             {/* ============================================================= */}
             <div
-              className={`print-only-sheet bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-subtle)] rounded-b-2xl shadow-xs p-7 sm:p-10 space-y-5 ${
+              className={`print-only-sheet bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-subtle)] rounded-b-lg p-7 sm:p-10 space-y-5 ${
                 previewMode === 'clean' ? 'block' : 'hidden print:block'
               }`}
             >
@@ -1409,6 +1442,15 @@ export const ResumeTailorView: React.FC<ResumeTailorViewProps> = ({
           </div>
         </div>
       </div>
+
+      {isBulletRewriteOpen && (
+        <BulletRewriteModal
+          isOpen={isBulletRewriteOpen}
+          onClose={() => setIsBulletRewriteOpen(false)}
+          candidate={candidate}
+          topMissingSkill={analysis.stillMissingKeywords[0]}
+        />
+      )}
     </div>
   );
 };

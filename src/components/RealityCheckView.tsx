@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { BorderBeam as LibrariesBorderBeam } from 'border-beam';
 import type { CandidateResume, FeedStats, JobMatchResult, RealJob, RealityCheckReport } from '../types';
 import { extractTextFromFile } from '../lib/pdfParser';
-import { SCORING_WEIGHTS_LABEL } from '../lib/realityCheck';
+import { generateRealityCheck, isQuickStackProfile, SCORING_WEIGHTS_LABEL } from '../lib/realityCheck';
 import { ALL_CANONICAL_SKILLS, buildCandidateResume, extractSkillsFromText } from '../lib/resumeDetector';
 import { downloadShareCard, renderShareCardBlob } from '../lib/shareCardCanvas';
 import { trackEvent } from '../lib/analytics';
@@ -118,6 +118,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
   const [isBulletLabOpen, setIsBulletLabOpen] = useState(false);
   const [mobileSkillsOpen, setMobileSkillsOpen] = useState(false);
   const [showFormulaDetail, setShowFormulaDetail] = useState(false);
+  const [simulatedSkills, setSimulatedSkills] = useState<string[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const chatInputRef = useRef<HTMLTextAreaElement>(null);
   const chatWrapRef = useRef<HTMLDivElement>(null);
@@ -167,6 +168,49 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
     () => (pasteText.trim().length > 1 ? extractSkillsFromText(pasteText) : []),
     [pasteText],
   );
+
+  const activeSimulatedSkills = useMemo(() => {
+    if (!candidate || simulatedSkills.length === 0) return [];
+    const owned = new Set(candidate.skills.map((s) => s.toLowerCase()));
+    return simulatedSkills.filter((s) => !owned.has(s.toLowerCase()));
+  }, [candidate, simulatedSkills]);
+
+  const activeReport = useMemo(() => {
+    if (!report || !candidate || activeSimulatedSkills.length === 0) return report;
+    const scopedJobs =
+      matchRegionScope === 'INDIA_GLOBAL' ? jobs.filter((j) => j.indiaFriendly) : jobs;
+    const pool = scopedJobs.length > 0 ? scopedJobs : jobs;
+    return generateRealityCheck(
+      { ...candidate, skills: [...candidate.skills, ...activeSimulatedSkills] },
+      pool,
+    );
+  }, [report, candidate, activeSimulatedSkills, matchRegionScope, jobs]);
+
+  const realMatchById = useMemo(() => {
+    const map = new Map<string, JobMatchResult>();
+    if (report) {
+      for (const m of report.matches) map.set(m.job.id, m);
+    }
+    return map;
+  }, [report]);
+
+  const toggleSimulatedSkill = (skill: string) => {
+    setSimulatedSkills((prev) =>
+      prev.some((s) => s.toLowerCase() === skill.toLowerCase())
+        ? prev.filter((s) => s.toLowerCase() !== skill.toLowerCase())
+        : [...prev, skill],
+    );
+  };
+
+  const commitSimulatedSkillsToCv = () => {
+    if (activeSimulatedSkills.length === 0) return;
+    const added = [...activeSimulatedSkills];
+    for (const sk of added) {
+      onAddSkill(sk);
+    }
+    setSimulatedSkills([]);
+    toast.success(`Added ${added.join(', ')} to your saved CV skills`);
+  };
 
   const handleFile = async (file: File) => {
     clearChatErrorState();
@@ -356,7 +400,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                   strength={0.9}
                 >
                   <div
-                    className="inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 font-mono-data text-[11.5px]"
+                    className="inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 font-mono-data text-xs"
                     style={{
                       backgroundColor: '#0A0E17',
                       border: '1px solid rgba(255, 255, 255, 0.1)',
@@ -567,7 +611,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                           <button
                             type="button"
                             onClick={onOpenPrivacy}
-                            className="hidden sm:inline-flex items-center gap-1 font-mono-data text-[11px] hover:underline underline-offset-4 py-1 shrink-0"
+                            className="hidden sm:inline-flex items-center gap-1 font-mono-data text-xs hover:underline underline-offset-4 py-1 shrink-0"
                             style={{ color: 'var(--text-secondary)' }}
                           >
                             <Lock className="w-3 h-3 shrink-0" style={{ color: 'var(--ok-fg)' }} />
@@ -580,7 +624,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                         {!(isParsing || chatStatus === 'loading') && liveDetectedSkills.length > 0 && (
                           <TextSwapLabel
                             text={`${liveDetectedSkills.length} skill${liveDetectedSkills.length === 1 ? '' : 's'} detected`}
-                            className="font-mono-data text-[11px] hidden sm:inline-block"
+                            className="font-mono-data text-xs hidden sm:inline-block"
                             style={{ color: 'var(--ok-fg)' }}
                           />
                         )}
@@ -602,13 +646,13 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
 
                     {!(isParsing || chatStatus === 'loading') && (
                       <div
-                        className="sm:hidden pt-1.5 border-t flex items-center justify-between gap-2"
+                        className="sm:hidden pt-1 border-t flex items-center justify-between gap-2"
                         style={{ borderColor: 'var(--border-subtle)' }}
                       >
                         <button
                           type="button"
                           onClick={onOpenPrivacy}
-                          className="inline-flex items-center gap-1 font-mono-data text-[11px] hover:underline underline-offset-4 py-0.5"
+                          className="inline-flex items-center gap-1.5 font-mono-data text-xs min-h-11 hover:underline underline-offset-4 py-1"
                           style={{ color: 'var(--text-secondary)' }}
                         >
                           <Lock className="w-3 h-3 shrink-0" style={{ color: 'var(--ok-fg)' }} />
@@ -617,7 +661,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                         {liveDetectedSkills.length > 0 && (
                           <TextSwapLabel
                             text={`${liveDetectedSkills.length} skill${liveDetectedSkills.length === 1 ? '' : 's'}`}
-                            className="font-mono-data text-[11px]"
+                            className="font-mono-data text-xs"
                             style={{ color: 'var(--ok-fg)' }}
                           />
                         )}
@@ -852,30 +896,50 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
   }
 
   // =========================================================================
-  // STATE B: EDITORIAL SPEC-SHEET MATCH REPORT
+  // STATE B: EDITORIAL SPEC-SHEET MATCH REPORT / STACK EXPLORER
   // =========================================================================
-  const topPreviewMatches = report.matches.slice(0, 5);
+  const effectiveReport = activeReport ?? report;
+  const isQuickStack = isQuickStackProfile(candidate);
+  const isSimulating = activeSimulatedSkills.length > 0;
+  const topPreviewMatches = effectiveReport.matches.slice(0, 5);
   const topMatchId = topPreviewMatches[0]?.job.id ?? '';
-  const passedSignals = report.signalAudit.filter((s) => s.passed).length;
+  const passedSignals = effectiveReport.signalAudit.filter((s) => s.passed).length;
+  const exploreMatchCount = effectiveReport.strongFitCount + effectiveReport.goodFitCount;
 
-  const relevantPool = Math.max(1, report.relevantPoolCount);
-  const directEmailPool = Math.max(1, report.matches.filter((m) => Boolean(m.job.contactEmail)).length);
+  const relevantPool = Math.max(1, effectiveReport.relevantPoolCount);
+  const directEmailPool = Math.max(1, effectiveReport.matches.filter((m) => Boolean(m.job.contactEmail)).length);
   const reachScore = Math.min(
     100,
-    Math.round(((report.strongFitCount + report.goodFitCount * 0.5) / Math.max(1, relevantPool * 0.25)) * 100),
+    Math.round(((effectiveReport.strongFitCount + effectiveReport.goodFitCount * 0.5) / Math.max(1, relevantPool * 0.25)) * 100),
   );
-  const proofScore = Math.round((passedSignals / report.signalAudit.length) * 100);
-  const stackScore = Math.min(100, Math.round((candidate.skills.length / 7) * 100));
+  const proofScore = Math.round((passedSignals / effectiveReport.signalAudit.length) * 100);
+  const effectiveSkillCount = candidate.skills.length + activeSimulatedSkills.length;
+  const stackScore = Math.min(100, Math.round((effectiveSkillCount / 7) * 100));
   const accessScore = Math.min(
     100,
-    Math.round((report.directEmailFitCount / Math.max(1, directEmailPool * 0.35)) * 100),
+    Math.round((effectiveReport.directEmailFitCount / Math.max(1, directEmailPool * 0.35)) * 100),
   );
   const compositeReadiness = Math.round(reachScore * 0.4 + proofScore * 0.3 + stackScore * 0.2 + accessScore * 0.1);
   const dialLabel =
     compositeReadiness >= 75 ? 'Strong standing' : compositeReadiness >= 50 ? 'Competitive' : 'Room to grow';
 
+  const handleInspectRealMatch = (m: JobMatchResult, initialView: 'post' | 'pitch' | 'bullets' = 'post') => {
+    // Always open Cold Pitch / Detail against the user's real (non-simulated) CV match
+    const realMatch = realMatchById.get(m.job.id) ?? m;
+    onInspectMatch(realMatch, initialView);
+  };
+
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-8 py-8 space-y-6 animate-paper-reveal">
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".pdf,.txt,.md,application/pdf,text/plain"
+        onChange={handleFileInputChange}
+        className="sr-only"
+        aria-label="Upload full PDF or TXT resume"
+      />
+
       {/* Top Action Bar */}
       <div
         className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b"
@@ -883,33 +947,52 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
       >
         <div className="inline-flex items-center gap-2 font-mono-data text-xs" style={{ color: 'var(--text-secondary)' }}>
           <Lock className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--ok-fg)' }} />
-          <span>
-            Local parse · <strong style={{ color: 'var(--text-primary)' }}>{candidate.sourceLabel}</strong>
-          </span>
+          {isQuickStack ? (
+            <span>
+              Stack Explorer · <strong style={{ color: 'var(--text-primary)' }}>{candidate.skills.length} typed {candidate.skills.length === 1 ? 'skill' : 'skills'}</strong>
+            </span>
+          ) : (
+            <span>
+              Local parse · <strong style={{ color: 'var(--text-primary)' }}>{candidate.sourceLabel}</strong>
+            </span>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => {
-              const previous = candidate;
-              setParseWarning(null);
-              onSetCandidate(null);
-              toast('Cleared loaded CV', {
-                action: {
-                  label: 'Undo',
-                  onClick: () => onSetCandidate(previous),
-                },
-              });
-            }}
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>Upload new CV</span>
-          </Button>
+          {isQuickStack ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <Upload className="w-3.5 h-3.5" />
+              <span>Upload full CV</span>
+            </Button>
+          ) : (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                const previous = candidate;
+                setParseWarning(null);
+                onSetCandidate(null);
+                toast('Cleared loaded CV', {
+                  action: {
+                    label: 'Undo',
+                    onClick: () => onSetCandidate(previous),
+                  },
+                });
+              }}
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Upload new CV</span>
+            </Button>
+          )}
 
           <Button variant="primary" size="sm" onClick={onGoToFeed}>
-            <span>Explore {report.strongFitCount + report.goodFitCount} matches</span>
+            <span>
+              Explore {exploreMatchCount} {exploreMatchCount === 1 ? 'match' : 'matches'}
+            </span>
             <ArrowRight className="w-3.5 h-3.5" />
           </Button>
         </div>
@@ -1059,6 +1142,30 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
         </div>
       </Card>
 
+      {/* Ephemeral Skill Simulation Banner — never mutates saved CV or Cold Pitches */}
+      {isSimulating && (
+        <div
+          role="status"
+          className="px-4 py-3 rounded-md border flex flex-wrap items-center justify-between gap-3"
+          style={{
+            backgroundColor: 'var(--warn-bg)',
+            borderColor: 'var(--warn-border)',
+          }}
+        >
+          <p className="text-xs sm:text-sm font-medium" style={{ color: 'var(--warn-fg)' }}>
+            Simulating <strong>{activeSimulatedSkills.map((s) => `+${s}`).join(', ')}</strong> — preview only (not saved to your CV or cold pitches).
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" size="sm" onClick={() => setSimulatedSkills([])}>
+              Exit simulation
+            </Button>
+            <Button variant="ghost" size="sm" onClick={commitSimulatedSkillsToCv}>
+              I have {activeSimulatedSkills.length === 1 ? 'this' : 'these'} — add to CV
+            </Button>
+          </div>
+        </div>
+      )}
+
       {/* LEAD WITH REAL BEST-FIT MATCHES + SIGNATURE MATCH BREAKDOWN */}
       <Card className="overflow-hidden">
         <div
@@ -1094,13 +1201,13 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                     color: 'var(--text-secondary)',
                   }}
                 >
-                  64 pts skill overlap · 18 pts role title/scope fit · 12 pts matched stack depth · 6 pts direct email &amp; salary transparency.
+                  64 pts skill overlap · 18 pts role title/scope fit · 12 pts matched stack depth · 6 pts listed email &amp; salary transparency.
                 </p>
               )}
             </div>
           </div>
           <span className="font-mono-data text-xs" style={{ color: 'var(--text-muted)' }}>
-            Showing top {topPreviewMatches.length} of {report.totalJobsScanned.toLocaleString()} scanned
+            Showing top {topPreviewMatches.length} of {effectiveReport.totalJobsScanned.toLocaleString()} scanned
           </span>
         </div>
 
@@ -1113,7 +1220,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
             return (
               <div
                 key={m.job.id}
-                onClick={() => onInspectMatch(m, 'post')}
+                onClick={() => handleInspectRealMatch(m, 'post')}
                 className="p-5 hover:bg-[var(--bg-hover)] transition-colors space-y-3 cursor-pointer"
               >
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
@@ -1128,7 +1235,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            onInspectMatch(m, 'post');
+                            handleInspectRealMatch(m, 'post');
                           }}
                           className="text-sm font-semibold text-left hover:underline"
                           style={{ color: 'var(--text-primary)' }}
@@ -1147,7 +1254,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                     <Button
                       variant={preferColdPitch ? 'primary' : 'secondary'}
                       size="sm"
-                      onClick={() => onInspectMatch(m, 'pitch')}
+                      onClick={() => handleInspectRealMatch(m, 'pitch')}
                     >
                       Cold Pitch
                     </Button>
@@ -1210,28 +1317,29 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
         <Card className="lg:col-span-8 p-5 sm:p-6 space-y-5">
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-1.5">
-              <Chip>{report.totalJobsScanned.toLocaleString()} roles scanned</Chip>
+              <Chip>{effectiveReport.totalJobsScanned.toLocaleString()} roles scanned</Chip>
+              {isSimulating && <Chip variant="warn">Simulated preview</Chip>}
             </div>
 
-            <h2 className="font-editorial text-lg sm:text-xl font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
-              {report.verdictHeadline}
+            <h2 className="font-editorial text-lg sm:text-xl font-bold leading-snug text-balance" style={{ color: 'var(--text-primary)' }}>
+              {effectiveReport.verdictHeadline}
             </h2>
 
-            <p className="text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              {report.verdictSubline}
+            <p className="text-sm leading-relaxed max-w-[54ch] text-pretty" style={{ color: 'var(--text-secondary)' }}>
+              {effectiveReport.verdictSubline}
             </p>
           </div>
 
           {/* Highest-leverage next step */}
           <div className="pt-4 border-t space-y-1.5" style={{ borderColor: 'var(--border-subtle)' }}>
-            <div className="font-mono-data text-[11px] uppercase tracking-wider font-semibold" style={{ color: 'var(--accent-text)' }}>
-              Highest-leverage next step
+            <div className="font-mono-data text-xs font-semibold" style={{ color: 'var(--accent-text)' }}>
+              Recommended next step
             </div>
-            <h3 className="font-editorial text-base sm:text-lg font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
-              {report.nextStepTitle}
+            <h3 className="font-editorial text-base sm:text-lg font-bold leading-snug text-balance" style={{ color: 'var(--text-primary)' }}>
+              {effectiveReport.nextStepTitle}
             </h3>
-            <p className="text-xs sm:text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              {report.nextStepBody}
+            <p className="text-xs sm:text-sm leading-relaxed max-w-[54ch] text-pretty" style={{ color: 'var(--text-secondary)' }}>
+              {effectiveReport.nextStepBody}
             </p>
           </div>
 
@@ -1253,18 +1361,48 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
         </Card>
 
         <div className="lg:col-span-4">
-          <SignalGauge
-            score={compositeReadiness}
-            label={dialLabel}
-            editionNumber={report.editionNumber}
-            formulaNote={`Formula: 40% feed reach (${reachScore}) + 30% CV checks (${proofScore}) + 20% stack depth (${stackScore}) + 10% direct-email fits (${accessScore}), across ${relevantPool.toLocaleString()} matching roles.`}
-            axes={[
-              { code: '', label: 'Reach (40%)', value: reachScore, readout: `${report.strongFitCount} strong · ${report.goodFitCount} good` },
-              { code: '', label: 'Checks (30%)', value: proofScore, readout: `${passedSignals}/4` },
-              { code: '', label: 'Stack (20%)', value: stackScore, readout: `${candidate.skills.length} skills` },
-              { code: '', label: 'Emails (10%)', value: accessScore, readout: `${report.directEmailFitCount}/${directEmailPool}` },
-            ]}
-          />
+          {isQuickStack ? (
+            <Card className="p-5 sm:p-6 space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-editorial text-lg font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
+                  Upload full CV for readiness audit
+                </h2>
+                <Chip>0 KB uploaded</Chip>
+              </div>
+              <p className="text-xs leading-relaxed text-pretty" style={{ color: 'var(--text-secondary)' }}>
+                We skip the 0–100 readiness score and 4-point resume checks on a 1-line stack prompt. Drop your PDF or TXT resume locally to unlock full stack depth, bullet checks, and proof-backed cold pitches.
+              </p>
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <Button variant="primary" size="sm" onClick={() => fileInputRef.current?.click()}>
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Upload PDF / TXT</span>
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setSimulatedSkills([]);
+                    onSetCandidate(null);
+                  }}
+                >
+                  <span>Change prompt</span>
+                </Button>
+              </div>
+            </Card>
+          ) : (
+            <SignalGauge
+              score={compositeReadiness}
+              label={isSimulating ? `${dialLabel} (sim)` : dialLabel}
+              editionNumber={effectiveReport.editionNumber}
+              formulaNote={`Formula: 40% feed reach (${reachScore}) + 30% CV checks (${proofScore}) + 20% stack depth (${stackScore}) + 10% listed-email fits (${accessScore}), across ${relevantPool.toLocaleString()} matching roles.`}
+              axes={[
+                { code: '', label: 'Reach (40%)', value: reachScore, readout: `${effectiveReport.strongFitCount} strong · ${effectiveReport.goodFitCount} good` },
+                { code: '', label: 'Checks (30%)', value: proofScore, readout: `${passedSignals}/4` },
+                { code: '', label: 'Stack (20%)', value: stackScore, readout: `${effectiveSkillCount} skills` },
+                { code: '', label: 'Emails (10%)', value: accessScore, readout: `${effectiveReport.directEmailFitCount}/${directEmailPool}` },
+              ]}
+            />
+          )}
         </div>
       </section>
 
@@ -1277,15 +1415,17 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
               Roles matching your profile
             </h2>
             <div className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
-              {report.topRoles.map((item) => (
+              {effectiveReport.topRoles.map((item) => (
                 <div key={item.role} className="py-3 first:pt-0 last:pb-0 space-y-1" style={{ borderColor: 'var(--border-subtle)' }}>
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
                       {item.role}
                     </span>
-                    <Chip variant="ok">{item.matchingJobsCount} matches</Chip>
+                    <Chip variant="ok">
+                      {item.matchingJobsCount} {item.matchingJobsCount === 1 ? 'match' : 'matches'}
+                    </Chip>
                   </div>
-                  <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                  <p className="text-xs leading-relaxed max-w-[54ch] text-pretty" style={{ color: 'var(--text-secondary)' }}>
                     {item.note}
                   </p>
                 </div>
@@ -1299,31 +1439,44 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
               <h2 className="font-editorial text-base sm:text-lg font-bold" style={{ color: 'var(--text-primary)' }}>
                 Resume signal check
               </h2>
-              <Button variant="secondary" size="sm" onClick={() => setIsBulletLabOpen(true)}>
-                <PenLine className="w-3.5 h-3.5" />
-                <span>Improve bullets</span>
-              </Button>
+              {isQuickStack ? (
+                <Button variant="secondary" size="sm" onClick={() => fileInputRef.current?.click()}>
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Upload PDF / TXT</span>
+                </Button>
+              ) : (
+                <Button variant="secondary" size="sm" onClick={() => setIsBulletLabOpen(true)}>
+                  <PenLine className="w-3.5 h-3.5" />
+                  <span>Improve bullets</span>
+                </Button>
+              )}
             </div>
 
-            <div className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
-              {report.signalAudit.map((check) => (
-                <div key={check.label} className="py-3 first:pt-0 last:pb-0 flex items-start gap-2.5" style={{ borderColor: 'var(--border-subtle)' }}>
-                  {check.passed ? (
-                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--ok-fg)' }} />
-                  ) : (
-                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--warn-fg)' }} />
-                  )}
-                  <div className="space-y-0.5">
-                    <div className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
-                      {check.label}
+            {isQuickStack ? (
+              <p className="text-xs sm:text-sm leading-relaxed max-w-[62ch] text-pretty" style={{ color: 'var(--text-secondary)' }}>
+                Upload your full PDF or TXT resume to run the 4-point founder audit: quantified impact, public code links, stack depth, and 15-second scan length. All parsing stays local in your tab.
+              </p>
+            ) : (
+              <div className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
+                {report.signalAudit.map((check) => (
+                  <div key={check.label} className="py-3 first:pt-0 last:pb-0 flex items-start gap-2.5" style={{ borderColor: 'var(--border-subtle)' }}>
+                    {check.passed ? (
+                      <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--ok-fg)' }} />
+                    ) : (
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--warn-fg)' }} />
+                    )}
+                    <div className="space-y-0.5">
+                      <div className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                        {check.label}
+                      </div>
+                      <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                        {check.detail}
+                      </p>
                     </div>
-                    <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                      {check.detail}
-                    </p>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </Card>
         </div>
 
@@ -1334,7 +1487,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
               <h2 className="font-editorial text-base sm:text-lg font-bold" style={{ color: 'var(--text-primary)' }}>
                 Top skills to add next
               </h2>
-              <span className="font-mono-data text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              <span className="font-mono-data text-xs" style={{ color: 'var(--text-muted)' }}>
                 of {report.relevantPoolCount.toLocaleString()} relevant roles
               </span>
             </div>
@@ -1374,11 +1527,24 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                       </span>
                       <button
                         type="button"
-                        onClick={() => onAddSkill(gap.skill)}
-                        className="font-mono-data text-[11px] font-semibold hover:underline"
-                        style={{ color: 'var(--accent-text)' }}
+                        aria-pressed={activeSimulatedSkills.some(
+                          (s) => s.toLowerCase() === gap.skill.toLowerCase(),
+                        )}
+                        onClick={() => toggleSimulatedSkill(gap.skill)}
+                        className="font-mono-data text-xs font-semibold min-h-11 sm:min-h-0 px-1.5 sm:px-0 hover:underline"
+                        style={{
+                          color: activeSimulatedSkills.some(
+                            (s) => s.toLowerCase() === gap.skill.toLowerCase(),
+                          )
+                            ? 'var(--warn-fg)'
+                            : 'var(--accent-text)',
+                        }}
                       >
-                        + Simulate
+                        {activeSimulatedSkills.some(
+                          (s) => s.toLowerCase() === gap.skill.toLowerCase(),
+                        )
+                          ? 'Simulating ✓'
+                          : '+ Simulate'}
                       </button>
                     </div>
                   </div>
@@ -1387,22 +1553,30 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
             )}
           </Card>
 
-          <Card className="p-5 space-y-4">
-            <div className="flex items-center justify-between gap-2">
+          {isQuickStack ? (
+            <Card className="p-5 space-y-3">
               <h2 className="font-editorial text-base sm:text-lg font-bold" style={{ color: 'var(--text-primary)' }}>
-                Shareable card
+                Shareable readiness card
               </h2>
-              <Chip>No personal info</Chip>
-            </div>
+              <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                Upload your full PDF or TXT resume to generate an anonymized match &amp; gap summary card (zero personal details included).
+              </p>
+              <Button variant="secondary" size="sm" onClick={() => fileInputRef.current?.click()}>
+                <Upload className="w-3.5 h-3.5" />
+                <span>Upload full CV</span>
+              </Button>
+            </Card>
+          ) : (
+            <Card className="p-5 space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-editorial text-base sm:text-lg font-bold" style={{ color: 'var(--text-primary)' }}>
+                  Shareable card
+                </h2>
+                <Chip>No personal info</Chip>
+              </div>
 
-            <div
-              className="rounded-md border p-4 space-y-3"
-              style={{
-                backgroundColor: 'var(--bg-recessed)',
-                borderColor: 'var(--border-subtle)',
-              }}
-            >
-              <div className="flex items-center justify-between font-mono-data text-[11px]">
+            <div className="space-y-3 pt-3 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+              <div className="flex items-center justify-between font-mono-data text-xs">
                 <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
                   {candidate.roles[0]}
                 </span>
@@ -1410,31 +1584,31 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                   {report.totalJobsScanned.toLocaleString()} roles
                 </span>
               </div>
-              <p className="font-editorial text-base font-bold leading-snug" style={{ color: 'var(--text-primary)' }}>
+              <p className="font-editorial text-base font-bold leading-snug text-balance" style={{ color: 'var(--text-primary)' }}>
                 {report.verdictHeadline}
               </p>
-              <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+              <p className="text-xs leading-relaxed text-pretty" style={{ color: 'var(--text-secondary)' }}>
                 {report.shareOneLiner}
               </p>
 
-              <div className="grid grid-cols-3 gap-2 pt-2.5 border-t text-center" style={{ borderColor: 'var(--border-subtle)' }}>
-                <div className="p-2 rounded-sm border" style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}>
+              <div className="grid grid-cols-3 divide-x border-y text-center" style={{ borderColor: 'var(--border-subtle)' }}>
+                <div className="py-2.5 px-2" style={{ borderColor: 'var(--border-subtle)' }}>
                   <div className="font-mono-data text-base font-bold" style={{ color: 'var(--ok-fg)' }}>
                     {report.strongFitCount}
                   </div>
-                  <div className="font-mono-data text-[10px]" style={{ color: 'var(--text-muted)' }}>Strong</div>
+                  <div className="font-mono-data text-xs" style={{ color: 'var(--text-muted)' }}>Strong</div>
                 </div>
-                <div className="p-2 rounded-sm border" style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}>
+                <div className="py-2.5 px-2" style={{ borderColor: 'var(--border-subtle)' }}>
                   <div className="font-mono-data text-base font-bold" style={{ color: 'var(--text-primary)' }}>
                     {report.goodFitCount}
                   </div>
-                  <div className="font-mono-data text-[10px]" style={{ color: 'var(--text-muted)' }}>Good</div>
+                  <div className="font-mono-data text-xs" style={{ color: 'var(--text-muted)' }}>Good</div>
                 </div>
-                <div className="p-2 rounded-sm border" style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}>
+                <div className="py-2.5 px-2" style={{ borderColor: 'var(--border-subtle)' }}>
                   <div className="font-mono-data text-xs font-bold truncate pt-1" style={{ color: 'var(--text-primary)' }}>
                     {report.topMissingSkills[0]?.skill ?? 'None'}
                   </div>
-                  <div className="font-mono-data text-[10px]" style={{ color: 'var(--text-muted)' }}>Top gap</div>
+                  <div className="font-mono-data text-xs" style={{ color: 'var(--text-muted)' }}>Top gap</div>
                 </div>
               </div>
             </div>
@@ -1466,6 +1640,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
               </p>
             )}
           </Card>
+          )}
         </div>
       </section>
 

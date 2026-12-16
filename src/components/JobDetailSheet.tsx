@@ -39,9 +39,12 @@ interface JobDetailSheetProps {
   isPro?: boolean;
   onOpenPricing?: () => void;
   isSaved: boolean;
+  hasConfirmedPitch?: boolean;
+  hasConfirmedPortal?: boolean;
   onToggleSave: (jobId: string) => void;
   onTrackJob?: (job: JobMatchResult['job']) => void;
-  onMarkPitched?: (jobId: string) => void;
+  onMarkPitched?: (jobId: string, opts?: { isFollowUp?: boolean }) => void;
+  onOpenPortalLink?: (jobId: string) => void;
   onMarkPortalApplied?: (jobId: string) => void;
   onOpenTailorForJob?: (jobId: string) => void;
   onClose: () => void;
@@ -100,9 +103,12 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
   isPro = true,
   onOpenPricing,
   isSaved,
+  hasConfirmedPitch = false,
+  hasConfirmedPortal = false,
   onToggleSave,
   onTrackJob,
   onMarkPitched,
+  onOpenPortalLink,
   onMarkPortalApplied,
   onOpenTailorForJob,
   onClose,
@@ -268,11 +274,26 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
                     href={job.link}
                     target="_blank"
                     rel="noopener noreferrer"
-                    onClick={() => onMarkPortalApplied?.(job.id)}
+                    onClick={() => onOpenPortalLink?.(job.id)}
                   >
                     <span>Apply on Portal</span>
                     <ExternalLink className="w-3.5 h-3.5" />
                   </a>
+                </Button>
+              )}
+
+              {job.link && onMarkPortalApplied && (
+                <Button
+                  variant={hasConfirmedPortal ? 'ghost' : 'secondary'}
+                  size="sm"
+                  onClick={() => onMarkPortalApplied(job.id)}
+                >
+                  {hasConfirmedPortal ? (
+                    <Check className="w-3.5 h-3.5" style={{ color: 'var(--ok-fg)' }} />
+                  ) : (
+                    <ClipboardList className="w-3.5 h-3.5" />
+                  )}
+                  <span>{hasConfirmedPortal ? 'Portal applied' : 'Log portal applied'}</span>
                 </Button>
               )}
 
@@ -328,7 +349,7 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
                   >
                     <div className="flex items-center gap-2 text-xs min-w-0">
                       <Mail className="w-4 h-4 shrink-0" style={{ color: 'var(--ok-fg)' }} />
-                      <span style={{ color: 'var(--text-secondary)' }}>Verified email in post:</span>
+                      <span style={{ color: 'var(--text-secondary)' }}>Listed hiring email in post:</span>
                       <span className="font-mono-data font-medium truncate" style={{ color: 'var(--text-primary)' }}>
                         {job.contactEmail}
                       </span>
@@ -384,6 +405,7 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
                 isPro={isPro}
                 onOpenPricing={onOpenPricing}
                 onMarkPitched={onMarkPitched}
+                hasConfirmedPitch={hasConfirmedPitch}
                 stickyActions
                 rows={10}
                 focusGuardNonce={pitchFocusNonce}

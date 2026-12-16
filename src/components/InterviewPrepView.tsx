@@ -394,19 +394,19 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
           ? 'System design'
           : 'Core stack';
 
-    const statusLeftStripe =
+    const statusBorder =
       confidence === 'sharp'
-        ? 'border-l-emerald-500'
+        ? 'border-[var(--ok-border)]'
         : confidence === 'reviewing'
-          ? 'border-l-amber-400'
+          ? 'border-[var(--warn-border)]'
           : isGapAccent
-            ? 'border-l-blue-500'
-            : 'border-l-slate-300';
+            ? 'border-[var(--accent-border)]'
+            : 'border-[var(--border-subtle)]';
 
     return (
       <article
         key={question.id}
-        className={`bg-[var(--bg-surface)] border border-[var(--border-subtle)] border-l-4 ${statusLeftStripe} rounded-2xl shadow-xs overflow-hidden transition-all break-inside-avoid`}
+        className={`bg-[var(--bg-surface)] border ${statusBorder} rounded-lg overflow-hidden transition-colors break-inside-avoid`}
       >
         {/* Question Header + Prompt */}
         <div className="p-5 sm:p-6 space-y-4">
@@ -436,9 +436,9 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
                 const active = confidence === opt.value;
                 const activeStyle =
                   opt.value === 'sharp'
-                    ? 'bg-emerald-600 text-white shadow-xs'
+                    ? 'bg-[var(--ok-fg)] text-[var(--bg-canvas)] shadow-xs'
                     : opt.value === 'reviewing'
-                      ? 'bg-amber-500 text-white shadow-xs'
+                      ? 'bg-[var(--warn-fg)] text-[var(--bg-canvas)] shadow-xs'
                       : 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs';
 
                 return (
@@ -566,7 +566,7 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
       {/* =====================================================================
           CLEAN WHITE HEADER · ROLE SELECTOR · LIVE READINESS METER
          ===================================================================== */}
-      <section className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl shadow-sm overflow-visible">
+      <section className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg overflow-visible">
         {/* Top Strip */}
         <div className="px-5 sm:px-6 py-4 border-b border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
@@ -583,7 +583,7 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
               {isPro
                 ? isCheckoutConfigured()
                   ? 'Pro active'
-                  : 'All 62 rubrics unlocked · Free static build'
+                  : 'All 62 rubrics · Local & free'
                 : 'Free preview · 2 gap rubrics unlocked'}
             </span>
           </div>
@@ -634,7 +634,7 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
                 </button>
 
                 {dropdownOpen && (
-                  <div className="absolute left-0 right-0 top-full mt-2 z-40 bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-subtle)] shadow-xl rounded-2xl overflow-hidden">
+                  <div className="absolute left-0 right-0 top-full mt-2 z-40 bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-subtle)] shadow-xl rounded-lg overflow-hidden">
                     <div className="p-3 border-b border-[var(--border-subtle)] bg-[var(--bg-recessed)] flex items-center gap-2.5">
                       <Search className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
                       <input
@@ -693,7 +693,7 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
                                         <span
                                           className={`font-mono-data text-[11px] font-medium px-2.5 py-0.5 rounded-full border shrink-0 ${
                                             isSelected
-                                              ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                                              ? 'bg-[var(--accent)] text-[var(--accent-ink)] border-[var(--accent)]'
                                               : matchedCount >= 2
                                                 ? 'bg-[var(--ok-bg)] text-[var(--ok-fg)] border-[var(--ok-border)]'
                                                 : 'bg-[var(--warn-bg)] text-[var(--warn-fg)] border-[var(--warn-border)]'
@@ -758,7 +758,7 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
           </div>
 
           {/* Right 5 Cols: Live Readiness Progress */}
-          <div className="lg:col-span-5 p-5 sm:p-6 flex flex-col justify-between gap-4 bg-[var(--bg-recessed)] rounded-b-2xl lg:rounded-bl-none lg:rounded-br-2xl">
+          <div className="lg:col-span-5 p-5 sm:p-6 flex flex-col justify-between gap-4 bg-[var(--bg-recessed)] rounded-b-lg lg:rounded-bl-none lg:rounded-br-2xl">
             <div className="flex items-end justify-between gap-3">
               <div>
                 <div className="text-xs font-medium text-[var(--text-muted)]">Interview readiness</div>
@@ -780,13 +780,13 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
               <div className="w-full h-2.5 bg-[var(--border-subtle)] flex overflow-hidden rounded-full">
                 {sharpPct > 0 && (
                   <div
-                    className="h-full bg-emerald-500 transition-all duration-300"
+                    className="h-full bg-[var(--ok-fg)] transition-all duration-300"
                     style={{ width: `${sharpPct}%` }}
                   />
                 )}
                 {reviewingPct > 0 && (
                   <div
-                    className="h-full bg-amber-400 transition-all duration-300"
+                    className="h-full bg-[var(--warn-fg)] transition-all duration-300"
                     style={{ width: `${reviewingPct}%` }}
                   />
                 )}
@@ -794,12 +794,12 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
 
               <div className="grid grid-cols-3 gap-2 text-xs">
                 <div className="flex items-center gap-1.5 text-[var(--ok-fg)] font-medium">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block shrink-0" />
+                  <span className="w-2 h-2 rounded-full bg-[var(--ok-fg)] inline-block shrink-0" />
                   <span className="font-mono-data">{sharpCount}</span>
                   <span>Sharp</span>
                 </div>
                 <div className="flex items-center gap-1.5 text-[var(--warn-fg)] font-medium">
-                  <span className="w-2 h-2 rounded-full bg-amber-400 inline-block shrink-0" />
+                  <span className="w-2 h-2 rounded-full bg-[var(--warn-fg)] inline-block shrink-0" />
                   <span className="font-mono-data">{reviewingCount}</span>
                   <span>Review</span>
                 </div>
@@ -817,7 +817,7 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
       {/* =====================================================================
           SKILL ALIGNMENT BREAKDOWN & PRACTICE FILTERS
          ===================================================================== */}
-      <section className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl shadow-xs divide-y divide-[var(--border-subtle)] overflow-hidden">
+      <section className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg divide-y divide-[var(--border-subtle)] overflow-hidden">
         <div className="p-5 sm:p-6 grid grid-cols-1 md:grid-cols-2 gap-5">
           {/* Missing / Focus Areas */}
           <div className="space-y-2.5">
@@ -871,7 +871,7 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
               </div>
             ) : (
               <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-                Drop your resume in <strong className="text-[var(--text-primary)]">Reality Check</strong> to
+                Drop your resume in <strong className="text-[var(--text-primary)]">Match CV</strong> to
                 split this role&apos;s stack into your exact blind spots vs. core strengths.
               </p>
             )}
@@ -947,7 +947,7 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
         </div>
 
         {visibleGapQuestions.length === 0 ? (
-          <div className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl p-6 text-sm text-[var(--text-muted)]">
+          <div className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-6 text-sm text-[var(--text-muted)]">
             No gap questions match the current readiness filter.
           </div>
         ) : (
@@ -987,7 +987,7 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
               <button
                 type="button"
                 onClick={onOpenPricing}
-                className="px-6 py-3 bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-sm font-medium rounded-full shadow-xs transition-colors cursor-pointer"
+                className="px-5 py-2.5 bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] text-sm font-medium rounded-md transition-colors cursor-pointer"
               >
                 Unlock full Interview Prep
               </button>
@@ -1020,7 +1020,7 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
         </div>
 
         {visibleCoreQuestions.length === 0 ? (
-          <div className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl p-6 text-sm text-[var(--text-muted)]">
+          <div className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-6 text-sm text-[var(--text-muted)]">
             No core stack questions match the current readiness filter.
           </div>
         ) : (
@@ -1068,7 +1068,7 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
           {dossier.founderQuestions.map((fq, idx) => (
             <div
               key={fq.topic}
-              className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl shadow-xs p-5 flex flex-col justify-between gap-4 break-inside-avoid"
+              className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg p-5 flex flex-col justify-between gap-4 break-inside-avoid"
             >
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">

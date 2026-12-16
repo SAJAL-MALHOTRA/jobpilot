@@ -32,12 +32,19 @@ const INDIA_EXPLICIT_RE =
 const GLOBAL_REMOTE_RE = /\b(worldwide|global|anywhere|apac|apj|asia)\b/i;
 
 /**
+ * Generic recruiting, HR, EEO, and support mailboxes scraped from public ATS footers.
+ * Stripped from `sourceType === 'ats'` roles so they do not get promoted as direct founder cold-pitch targets.
+ */
+const GENERIC_ATS_MAILBOX_RE =
+  /^(?:hr|careers|jobs|recruiting|talent|ta-ops|wwrecruitingteam|resume|nextbit|accommodations|accessibility|privacy|legal|support|info|no-?reply|donotreply|people|peopleops|hiring|hello|contact|team)@/i;
+
+/**
  * Non-engineering roles that must be excluded BEFORE checking the engineering keyword guard
- * (e.g. "Developer Relations" contains "developer", and "Product Designer, Design AI / Mobile"
- * contains engineering domain terms despite being a design role).
+ * (e.g. "Developer Relations" contains "developer", "Technical Support Engineer" contains "engineer",
+ * and "Product Designer, Design AI / Mobile" contains engineering domain terms despite being a design role).
  */
 const STRICT_NON_ENGINEERING_ROLE_RE =
-  /\b(?:developer\s+relations|devrel|brand\s+rep(?:resentative)?|twitter\s+brand|product\s+designer|(?:ux|ui)(?:\s*\/\s*(?:ux|ui))?\s+designer|brand\s+designer|founding\s+sales|founding\s+ae|sales\s+lead|regional\s+sales|head\s+of\s+(?:global\s+)?gtm|technical\s+sales\s+manager)\b/i;
+  /\b(?:developer\s+relations|developer\s+advocate|devrel|brand\s+rep(?:resentative)?|twitter\s+brand|product\s+designer|(?:ux|ui)(?:\s*\/\s*(?:ux|ui))?\s+designer|brand\s+designer|founding\s+sales|founding\s+ae|sales\s+lead|regional\s+sales|head\s+of\s+(?:global\s+)?gtm|technical\s+sales\s+manager|(?:technical|cloud|customer|product|application|it)\s+support(?:\s+engineer)?|support\s+engineer|technical\s+services\s+engineer|qa\s+engineer|quality\s+assurance(?:\s+engineer)?|business\s+consulting|commission[\s-]+only|solutions?\s+(?:engineer|consultant)|sales\s+engineer|customer\s+engineer|field\s+engineer)\b/i;
 
 /** Clearly non-engineering job titles to exclude when no explicit engineering keyword is present */
 const NON_ENGINEERING_ROLE_RE =
@@ -66,6 +73,7 @@ export function isNonRolePost(job: RealJob): boolean {
     NON_ROLE_RE.test(job.title) ||
     CLOSED_POST_RE.test(job.company) ||
     CLOSED_POST_RE.test(job.title) ||
+    /\bcommission[\s-]+only\b/i.test(job.text.slice(0, 240)) ||
     (job.sourceType === 'hn' && MISPARSED_HN_COMPANY_RE.test(job.company))
   );
 }
@@ -183,6 +191,12 @@ export function sanitizeFeedJobs(jobs: RealJob[]): RealJob[] {
     const cleanedCompany = cleanHnCompany(job);
     const cleanedTitle = cleanHnJobTitle(job);
     const cleanedLocation = cleanHnLocation(job);
+    const cleanedContactEmail =
+      job.sourceType === 'ats' &&
+      job.contactEmail &&
+      GENERIC_ATS_MAILBOX_RE.test(job.contactEmail.trim())
+        ? ''
+        : job.contactEmail;
     // Evaluate region restriction against original text & location BEFORE truncating location
     const indiaFriendly = Boolean(
       job.indiaOnSite || (job.indiaFriendly && !isRegionRestrictedJob(job)),
@@ -192,6 +206,7 @@ export function sanitizeFeedJobs(jobs: RealJob[]): RealJob[] {
       cleanedCompany !== job.company ||
       cleanedTitle !== job.title ||
       cleanedLocation !== job.location ||
+      cleanedContactEmail !== job.contactEmail ||
       indiaFriendly !== job.indiaFriendly
     ) {
       out.push({
@@ -199,6 +214,7 @@ export function sanitizeFeedJobs(jobs: RealJob[]): RealJob[] {
         company: cleanedCompany,
         title: cleanedTitle,
         location: cleanedLocation,
+        contactEmail: cleanedContactEmail,
         indiaFriendly,
       });
     } else {

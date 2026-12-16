@@ -41,7 +41,7 @@ export const SignalGauge: React.FC<SignalGaugeProps> = ({
       className="jp-card p-5 flex flex-col justify-between gap-5 h-full"
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="font-mono-data text-[11px] uppercase tracking-wider font-medium" style={{ color: 'var(--text-muted)' }}>
+        <span className="font-mono-data text-xs uppercase tracking-wider font-medium" style={{ color: 'var(--text-muted)' }}>
           Market Readiness
         </span>
         <Chip variant={chipVariant}>{label}</Chip>
@@ -79,12 +79,12 @@ export const SignalGauge: React.FC<SignalGaugeProps> = ({
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center">
             <span
-              className="font-mono-data text-3xl font-bold leading-none"
+              className="font-mono-data text-3xl font-bold leading-none tabular-nums"
               style={{ color: 'var(--text-primary)' }}
             >
               {clamped}
             </span>
-            <span className="font-mono-data text-[10px] mt-1" style={{ color: 'var(--text-muted)' }}>
+            <span className="font-mono-data text-xs mt-1 tabular-nums" style={{ color: 'var(--text-muted)' }}>
               / 100
             </span>
           </div>
@@ -98,10 +98,10 @@ export const SignalGauge: React.FC<SignalGaugeProps> = ({
         {axes.map((ax, idx) => (
           <div key={ax.label} className="flex flex-col justify-between gap-1.5 min-w-0">
             <div className="space-y-0.5">
-              <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
                 {ax.label}
               </div>
-              <div className="font-mono-data text-xs font-semibold leading-snug" style={{ color: 'var(--text-primary)' }}>
+              <div className="font-mono-data text-xs font-semibold leading-snug tabular-nums" style={{ color: 'var(--text-primary)' }}>
                 {formatAxisReadout(ax.readout)}
               </div>
             </div>
@@ -122,7 +122,7 @@ export const SignalGauge: React.FC<SignalGaugeProps> = ({
 
       {formulaNote && (
         <p
-          className="font-mono-data text-[10.5px] leading-relaxed pt-2.5 border-t"
+          className="font-mono-data text-xs leading-relaxed text-pretty pt-2.5 border-t"
           style={{ color: 'var(--text-muted)', borderColor: 'var(--border-subtle)' }}
         >
           {formulaNote}

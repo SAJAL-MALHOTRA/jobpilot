@@ -50,11 +50,15 @@ interface LiveFeedViewProps {
   fetchedAt: string;
   newSinceLastVisit: number;
   savedIds: Set<string>;
+  confirmedPitchJobIds?: Set<string>;
+  confirmedPortalJobIds?: Set<string>;
   initialQuery?: string;
+  initialRegion?: RegionFilter;
   isPro: boolean;
   onToggleSave: (jobId: string) => void;
   onTrackJob?: (job: RealJob) => void;
-  onMarkPitched: (jobId: string) => void;
+  onMarkPitched: (jobId: string, opts?: { isFollowUp?: boolean }) => void;
+  onOpenPortalLink?: (jobId: string) => void;
   onMarkPortalApplied?: (jobId: string) => void;
   onInspectMatch: (match: JobMatchResult, initialView?: 'post' | 'pitch') => void;
   onOpenTailorForJob: (jobId: string) => void;
@@ -164,11 +168,15 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
   fetchedAt,
   newSinceLastVisit,
   savedIds,
+  confirmedPitchJobIds,
+  confirmedPortalJobIds,
   initialQuery = '',
+  initialRegion,
   isPro,
   onToggleSave,
   onTrackJob,
   onMarkPitched,
+  onOpenPortalLink,
   onMarkPortalApplied,
   onInspectMatch,
   onOpenTailorForJob,
@@ -178,7 +186,10 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
   onSubscribeDigest,
 }) => {
   const [query, setQuery] = useState(initialQuery);
-  const [region, setRegion] = useState<RegionFilter>(() => detectDefaultRegion(candidate, initialQuery));
+  const [region, setRegion] = useState<RegionFilter>(() => {
+    if (initialQuery.trim()) return 'ALL';
+    return initialRegion ?? detectDefaultRegion(candidate, initialQuery);
+  });
   const hasRemoteApi = Boolean((import.meta.env.VITE_API_BASE_URL ?? '').trim());
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>('ALL');
   const [expFilter, setExpFilter] = useState<ExperienceFilter>('ALL');
@@ -880,7 +891,7 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                               href={activeMatch.job.link}
                               target="_blank"
                               rel="noopener noreferrer"
-                              onClick={() => onMarkPortalApplied?.(activeMatch.job.id)}
+                              onClick={() => onOpenPortalLink?.(activeMatch.job.id)}
                             >
                               <span>Apply on Portal</span>
                               <ExternalLink className="w-3.5 h-3.5" />
@@ -922,7 +933,20 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                         <span>More</span>
                       </Button>
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-48">
+                    <DropdownMenuContent align="end" className="w-52">
+                      {activeMatch.job.link && onMarkPortalApplied && (
+                        <DropdownMenuItem
+                          onSelect={() => onMarkPortalApplied(activeMatch.job.id)}
+                          className="items-center"
+                        >
+                          <Check className="w-3.5 h-3.5 shrink-0" />
+                          <span>
+                            {confirmedPortalJobIds?.has(activeMatch.job.id)
+                              ? 'Portal application logged'
+                              : 'Log portal application'}
+                          </span>
+                        </DropdownMenuItem>
+                      )}
                       <DropdownMenuItem
                         onSelect={() => onOpenTailorForJob(activeMatch.job.id)}
                         className="items-center"
@@ -1048,6 +1072,7 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                     isPro={isPro}
                     onOpenPricing={onOpenPricing}
                     onMarkPitched={onMarkPitched}
+                    hasConfirmedPitch={confirmedPitchJobIds?.has(activeMatch.job.id) ?? false}
                     rows={10}
                     focusGuardNonce={pitchFocusNonce}
                   />
