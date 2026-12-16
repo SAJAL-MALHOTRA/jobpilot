@@ -303,7 +303,7 @@ export const LiveProductStage: React.FC<LiveProductStageProps> = ({
                       tabRefs.current[nextId]?.focus();
                     }
                   }}
-                  className="relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors"
+                  className="relative inline-flex items-center gap-1.5 px-3 py-1.5 min-h-11 sm:min-h-8 rounded-lg text-xs font-medium transition-colors"
                   style={{
                     color: isSelected ? 'var(--text-primary)' : 'var(--text-secondary)',
                   }}
@@ -341,7 +341,7 @@ export const LiveProductStage: React.FC<LiveProductStageProps> = ({
                   <FileText className="w-3.5 h-3.5" style={{ color: 'var(--text-muted)' }} />
                   <span>Source CV excerpt</span>
                 </span>
-                <span className="font-mono-data text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                <span className="font-mono-data text-xs" style={{ color: 'var(--text-muted)' }}>
                   Parsed locally
                 </span>
               </div>
@@ -358,17 +358,17 @@ export const LiveProductStage: React.FC<LiveProductStageProps> = ({
               {/* Highlighted resume bullet responding contextually to the active right-hand tab */}
               <div className="space-y-2.5 text-xs sm:text-[13px] leading-relaxed">
                 <div
-                  className="rounded-lg border px-3.5 py-2.5 transition-colors"
+                  className="border-l-2 px-3.5 py-2.5 transition-colors"
                   style={
                     activeTab === 'diff'
                       ? {
                           backgroundColor: 'var(--warn-bg)',
-                          borderColor: 'var(--warn-border)',
+                          borderColor: 'var(--warn-fg)',
                           color: 'var(--text-primary)',
                         }
                       : {
                           backgroundColor: 'var(--bg-recessed)',
-                          borderColor: 'var(--border-subtle)',
+                          borderColor: 'var(--border-default)',
                           color: 'var(--text-secondary)',
                         }
                   }
@@ -376,17 +376,17 @@ export const LiveProductStage: React.FC<LiveProductStageProps> = ({
                   &ldquo;{RESUME_EXCERPT.originalBullet}&rdquo;
                 </div>
                 <div
-                  className="rounded-lg border px-3.5 py-2.5 transition-colors"
+                  className="border-l-2 px-3.5 py-2.5 transition-colors"
                   style={
                     activeTab === 'pitch'
                       ? {
                           backgroundColor: 'var(--accent-soft)',
-                          borderColor: 'var(--accent-border)',
+                          borderColor: 'var(--accent)',
                           color: 'var(--text-primary)',
                         }
                       : {
                           backgroundColor: 'var(--bg-recessed)',
-                          borderColor: 'var(--border-subtle)',
+                          borderColor: 'var(--border-default)',
                           color: 'var(--text-secondary)',
                         }
                   }
@@ -397,7 +397,7 @@ export const LiveProductStage: React.FC<LiveProductStageProps> = ({
 
               {/* Extracted stack tags — matched tags illuminate cleanly on Skill Fit */}
               <div className="space-y-2">
-                <div className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
+                <div className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
                   Extracted stack
                 </div>
                 <div className="flex flex-wrap gap-1.5">
@@ -406,7 +406,7 @@ export const LiveProductStage: React.FC<LiveProductStageProps> = ({
                     return (
                       <span
                         key={skill}
-                        className="font-mono-data text-[11px] px-2 py-0.5 rounded-[5px] border transition-colors"
+                        className="font-mono-data text-xs px-2 py-0.5 rounded-[5px] border transition-colors"
                         style={
                           isMatched
                             ? {
@@ -436,7 +436,7 @@ export const LiveProductStage: React.FC<LiveProductStageProps> = ({
               <button
                 type="button"
                 onClick={() => onLoadFullSample(sampleCandidate)}
-                className="inline-flex items-center gap-1 text-xs font-semibold hover:underline underline-offset-4"
+                className="inline-flex items-center gap-1 min-h-11 sm:min-h-0 text-xs font-semibold hover:underline underline-offset-4"
                 style={{ color: 'var(--accent-text)' }}
               >
                 <span>Run sample CV</span>
@@ -537,7 +537,7 @@ export const LiveProductStage: React.FC<LiveProductStageProps> = ({
                     <button
                       type="button"
                       onClick={() => onFilterCompany?.(job.company)}
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold hover:underline underline-offset-4"
+                      className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-0 text-xs font-semibold hover:underline underline-offset-4"
                       style={{ color: 'var(--text-secondary)' }}
                     >
                       <span>See all open roles at {job.company}</span>
@@ -572,7 +572,7 @@ export const LiveProductStage: React.FC<LiveProductStageProps> = ({
 
                     {/* Code-review style red/green diff */}
                     <div
-                      className="rounded-xl border overflow-hidden divide-y divide-[var(--border-subtle)] text-xs sm:text-[13.5px] leading-relaxed"
+                      className="border-y overflow-hidden divide-y divide-[var(--border-subtle)] text-xs sm:text-[13.5px] leading-relaxed"
                       style={{ borderColor: 'var(--border-default)' }}
                     >
                       <div
@@ -609,7 +609,7 @@ export const LiveProductStage: React.FC<LiveProductStageProps> = ({
                     <button
                       type="button"
                       onClick={() => onOpenTailorForJob?.(job.id)}
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold hover:underline underline-offset-4"
+                      className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-0 text-xs font-semibold hover:underline underline-offset-4"
                       style={{ color: 'var(--text-secondary)' }}
                     >
                       <span>Open ATS Resume Tailor</span>
@@ -643,14 +643,14 @@ export const LiveProductStage: React.FC<LiveProductStageProps> = ({
                     </div>
 
                     <div
-                      className="rounded-xl border overflow-hidden"
+                      className="border-y overflow-hidden"
                       style={{
                         backgroundColor: 'var(--bg-recessed)',
                         borderColor: 'var(--border-default)',
                       }}
                     >
                       <div
-                        className="px-4 py-2.5 border-b font-mono-data text-[11px] space-y-1"
+                        className="px-4 py-2.5 border-b font-mono-data text-xs space-y-1"
                         style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
                       >
                         <div>
@@ -673,7 +673,7 @@ export const LiveProductStage: React.FC<LiveProductStageProps> = ({
                     <button
                       type="button"
                       onClick={() => setActiveTab('diff')}
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold hover:underline underline-offset-4"
+                      className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-0 text-xs font-semibold hover:underline underline-offset-4"
                       style={{ color: 'var(--text-secondary)' }}
                     >
                       <span>Inspect bullet diff</span>

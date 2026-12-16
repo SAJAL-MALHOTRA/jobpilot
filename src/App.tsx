@@ -849,7 +849,7 @@ export function App() {
                     navigateTo('CHECK');
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                   }}
-                  className="flex items-center gap-2 shrink-0 py-1 rounded-md transition-opacity hover:opacity-90"
+                  className="flex items-center gap-2 shrink-0 min-h-11 sm:min-h-8 py-1 rounded-md transition-opacity hover:opacity-90"
                 >
                   <span style={{ color: isHeroOverlayHeader ? '#60A5FA' : 'var(--accent-text)' }}>
                     <BrandMark size={22} />
@@ -1031,7 +1031,7 @@ export function App() {
                   type="button"
                   onClick={() => navigateTo('TRACKER')}
                   aria-current={screen === 'TRACKER' || screen === 'SAVED' ? 'page' : undefined}
-                  className={`inline-flex items-center gap-1.5 h-8 px-3 sm:px-3.5 rounded-full text-[13px] font-medium border transition-colors ${
+                  className={`inline-flex items-center gap-1.5 h-11 sm:h-8 px-3.5 rounded-full text-[13px] font-medium border transition-colors ${
                     isHeroOverlayHeader
                       ? 'bg-white/[0.08] hover:bg-white/[0.15] border-white/[0.14] text-white'
                       : screen === 'TRACKER'
@@ -1041,7 +1041,7 @@ export function App() {
                 >
                   <span>Tracker</span>
                   {applicationStore.items.length > 0 && (
-                    <span className="font-mono-data text-[11px] opacity-85">
+                    <span className="font-mono-data text-xs opacity-85">
                       {applicationStore.items.length}
                     </span>
                   )}
@@ -1053,7 +1053,7 @@ export function App() {
                       type="button"
                       onClick={handleToggleTheme}
                       aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-                      className={`inline-flex items-center justify-center h-10 w-10 sm:h-8 sm:w-8 rounded-full transition-colors ${
+                      className={`inline-flex items-center justify-center h-11 w-11 sm:h-8 sm:w-8 rounded-full transition-colors ${
                         isHeroOverlayHeader
                           ? 'text-white/75 hover:text-white hover:bg-white/[0.1]'
                           : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
@@ -1076,7 +1076,7 @@ export function App() {
                   onClick={() => setIsMobileMenuOpen((v) => !v)}
                   aria-label={isMobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
                   aria-expanded={isMobileMenuOpen}
-                  className={`md:hidden inline-flex items-center justify-center h-10 w-10 sm:h-8 sm:w-8 rounded-full border transition-colors ${
+                  className={`md:hidden inline-flex items-center justify-center h-11 w-11 sm:h-8 sm:w-8 rounded-full border transition-colors ${
                     isHeroOverlayHeader
                       ? 'bg-white/[0.08] border-white/[0.14] text-white'
                       : 'bg-[var(--bg-surface)] border-[var(--border-default)] text-[var(--text-primary)]'
@@ -1468,7 +1468,7 @@ export function App() {
                   >
                     Product
                   </div>
-                  <ul className="space-y-2">
+                  <ul className="space-y-0.5 sm:space-y-2">
                     <li>
                       <button
                         type="button"
@@ -1476,55 +1476,55 @@ export function App() {
                           navigateTo('CHECK');
                           window.scrollTo({ top: 0, behavior: 'smooth' });
                         }}
-                        className="hover:underline"
+                        className="inline-flex items-center min-h-11 sm:min-h-0 hover:underline"
                       >
                         Match CV
                       </button>
                     </li>
                     <li>
-                      <button type="button" onClick={() => navigateTo('FEED')} className="hover:underline">
-                        Live Roles
+                      <button type="button" onClick={() => navigateTo('FEED')} className="inline-flex items-center min-h-11 sm:min-h-0 hover:underline">
+                        Jobs
                       </button>
                     </li>
                     <li>
-                      <button type="button" onClick={() => navigateTo('TRACKER')} className="hover:underline">
-                        Application Tracker
+                      <button type="button" onClick={() => navigateTo('TRACKER')} className="inline-flex items-center min-h-11 sm:min-h-0 hover:underline">
+                        Tracker
                       </button>
                     </li>
                     <li>
-                      <button type="button" onClick={() => navigateTo('INDEX')} className="hover:underline">
+                      <button type="button" onClick={() => navigateTo('INDEX')} className="inline-flex items-center min-h-11 sm:min-h-0 hover:underline">
                         Hiring Trends
                       </button>
                     </li>
                     <li>
-                      <button type="button" onClick={() => setIsPricingOpen(true)} className="hover:underline">
+                      <button type="button" onClick={() => setIsPricingOpen(true)} className="inline-flex items-center min-h-11 sm:min-h-0 hover:underline">
                         {hasCheckout ? 'Pricing' : 'Free Build'}
                       </button>
                     </li>
                   </ul>
                 </div>
 
-                {/* Studios Links */}
+                {/* Tools Links */}
                 <div className="md:col-span-2 space-y-2.5 text-xs">
                   <div
                     className="font-semibold"
                     style={{ color: isHeroLanding ? '#FFFFFF' : 'var(--text-primary)' }}
                   >
-                    Studios
+                    Tools
                   </div>
-                  <ul className="space-y-2">
+                  <ul className="space-y-0.5 sm:space-y-2">
                     <li>
-                      <button type="button" onClick={() => navigateTo('TAILOR')} className="hover:underline">
+                      <button type="button" onClick={() => navigateTo('TAILOR')} className="inline-flex items-center min-h-11 sm:min-h-0 hover:underline">
                         ATS Resume Tailor
                       </button>
                     </li>
                     <li>
-                      <button type="button" onClick={() => navigateTo('PREP')} className="hover:underline">
+                      <button type="button" onClick={() => navigateTo('PREP')} className="inline-flex items-center min-h-11 sm:min-h-0 hover:underline">
                         Interview Prep
                       </button>
                     </li>
                     <li>
-                      <button type="button" onClick={() => navigateTo('OFFERS')} className="hover:underline">
+                      <button type="button" onClick={() => navigateTo('OFFERS')} className="inline-flex items-center min-h-11 sm:min-h-0 hover:underline">
                         Offer &amp; ESOP Math
                       </button>
                     </li>
@@ -1539,13 +1539,13 @@ export function App() {
                   >
                     Resources
                   </div>
-                  <ul className="space-y-2">
+                  <ul className="space-y-0.5 sm:space-y-2">
                     <li>
                       <a
                         href="https://github.com/SAJAL-MALHOTRA/jobpilot/issues/new?title=Add+startup+ATS+board"
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="hover:underline"
+                        className="inline-flex items-center min-h-11 sm:min-h-0 hover:underline"
                       >
                         Submit a startup board
                       </a>
@@ -1555,13 +1555,13 @@ export function App() {
                         href="https://github.com/SAJAL-MALHOTRA/jobpilot/tree/master/extension"
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="hover:underline"
+                        className="inline-flex items-center min-h-11 sm:min-h-0 hover:underline"
                       >
                         Chrome Extension
                       </a>
                     </li>
                     <li>
-                      <button type="button" onClick={() => setIsPrivacyOpen(true)} className="hover:underline">
+                      <button type="button" onClick={() => setIsPrivacyOpen(true)} className="inline-flex items-center min-h-11 sm:min-h-0 hover:underline">
                         Privacy &amp; Sources
                       </button>
                     </li>
@@ -1569,7 +1569,7 @@ export function App() {
                 </div>
               </div>
 
-              <div className="pt-6 flex flex-wrap items-center justify-between gap-3 text-[11px] font-mono-data">
+              <div className="pt-6 flex flex-wrap items-center justify-between gap-3 text-xs font-mono-data">
                 <span>Client-side PDF parsing · 0 KB uploaded</span>
                 <span>Direct Greenhouse · Lever · Ashby · HN feeds</span>
               </div>

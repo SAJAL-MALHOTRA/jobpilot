@@ -73,7 +73,7 @@ export function Tabs<T extends string>({
               data-active={isSelected ? 'true' : undefined}
               onClick={() => onChange(opt.id)}
               className={cn(
-                'jp-tab inline-flex items-center gap-1.5 border',
+                'jp-tab inline-flex items-center gap-1.5 border min-h-11 sm:min-h-8',
                 isSelected
                   ? 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] font-semibold'
                   : 'border-transparent',
@@ -131,7 +131,7 @@ export function Tabs<T extends string>({
             onClick={() => onChange(opt.id)}
             onKeyDown={(e) => handleKeyDown(e, idx)}
             className={cn(
-              'jp-tab inline-flex items-center gap-1.5 border',
+              'jp-tab inline-flex items-center gap-1.5 border min-h-11 sm:min-h-8',
               isSelected
                 ? 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] font-semibold'
                 : 'border-transparent',

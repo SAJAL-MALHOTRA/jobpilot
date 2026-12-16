@@ -39,6 +39,7 @@ import {
   BookOpen,
   Scale,
   Bookmark,
+  HelpCircle,
 } from 'lucide-react';
 
 interface RealityCheckViewProps {
@@ -694,11 +695,11 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                 {[
                   {
                     term: 'Zero server uploads',
-                    detail: 'PDF and text parsing run inside a local browser worker. Inspect the Network tab to verify.',
+                    detail: 'PDF and text parsing run locally in a browser worker — check the Network tab anytime.',
                   },
                   {
                     term: 'Direct ATS boards',
-                    detail: `Openings pulled straight from ${atsBoards} public Greenhouse, Lever, Ashby, and Hacker News boards.`,
+                    detail: `Openings pulled straight from ${atsBoards} public Greenhouse, Lever, Ashby, and HN boards.`,
                   },
                   {
                     term: 'Inspectable scoring',
@@ -758,10 +759,10 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                 onClick: () => onOpenTailorForJob(firstJobId ?? ''),
               },
               {
-                name: 'Reply-Rate & Follow-Up Pipeline',
+                name: 'Application Tracker & Follow-Ups',
                 summary:
-                  'Tracks your Cold Pitch reply rate side-by-side against your own portal applications and surfaces Day 4 and Day 9 follow-ups due today.',
-                action: 'Open Pipeline',
+                  'Logs cold pitches alongside portal, campus, and referral applications, tracks responses by channel, and surfaces suggested +7d follow-ups due today.',
+                action: 'Open Tracker',
                 onClick: () => (onOpenSaved ? onOpenSaved() : onGoToFeed()),
               },
             ].map((studio) => (
@@ -819,7 +820,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
               <button
                 type="button"
                 onClick={onGoToFeed}
-                className="inline-flex items-center gap-1.5 text-sm font-medium text-white/80 hover:text-white transition-colors px-2 py-2"
+                className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-9 text-sm font-medium text-white/80 hover:text-white transition-colors px-2 py-2"
               >
                 <span>
                   Browse all {totalJobs > 0 ? `${formattedJobs} ` : ''}roles
@@ -942,7 +943,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                   onClick={() => onChangeMatchRegionScope('INDIA_GLOBAL')}
                   aria-pressed={matchRegionScope === 'INDIA_GLOBAL'}
                   data-active={matchRegionScope === 'INDIA_GLOBAL' ? 'true' : undefined}
-                  className="jp-tab"
+                  className="jp-tab min-h-11 sm:min-h-8"
                 >
                   India &amp; Global
                 </button>
@@ -951,7 +952,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                   onClick={() => onChangeMatchRegionScope('ALL')}
                   aria-pressed={matchRegionScope === 'ALL'}
                   data-active={matchRegionScope === 'ALL' ? 'true' : undefined}
-                  className="jp-tab"
+                  className="jp-tab min-h-11 sm:min-h-8"
                 >
                   All global
                 </button>
@@ -975,7 +976,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                     },
                   });
                 }}
-                className="inline-flex items-center justify-center p-1.5 -mr-1 min-h-7 min-w-7 rounded-xs hover:opacity-100 opacity-70 transition-opacity"
+                className="inline-flex items-center justify-center p-1.5 -mr-1 min-h-10 min-w-10 sm:min-h-7 sm:min-w-7 rounded-xs hover:opacity-100 opacity-70 transition-opacity"
                 aria-label={`Remove ${skill}`}
               >
                 <X className="w-3 h-3" />
@@ -1038,14 +1039,28 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
             <h1 className="font-editorial text-2xl sm:text-[28px] font-bold leading-tight" style={{ color: 'var(--text-primary)' }}>
               Your top startup matches today
             </h1>
-            <p className="font-mono-data text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
-              Deterministic score: {SCORING_WEIGHTS_LABEL}
-            </p>
+            <div className="flex flex-wrap items-center gap-1.5 font-mono-data text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+              <span>Deterministic score: {SCORING_WEIGHTS_LABEL}</span>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label="Explain scoring formula"
+                    className="inline-flex items-center justify-center p-0.5 rounded-full transition-colors hover:text-[var(--text-primary)]"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    <HelpCircle className="w-3.5 h-3.5" />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent className="max-w-xs text-xs leading-relaxed">
+                  64 pts skill overlap · 18 pts role fit · 12 pts matched stack depth · 6 pts direct email &amp; salary transparency.
+                </TooltipContent>
+              </Tooltip>
+            </div>
           </div>
-          <Button variant="secondary" size="sm" onClick={onGoToFeed}>
-            <span>All {report.totalJobsScanned.toLocaleString()} roles</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Button>
+          <span className="font-mono-data text-xs" style={{ color: 'var(--text-muted)' }}>
+            Showing top {topPreviewMatches.length} of {report.totalJobsScanned.toLocaleString()} scanned
+          </span>
         </div>
 
         <div className="divide-y divide-[var(--border-subtle)]">

@@ -10,7 +10,16 @@ import { compareJobMatches } from '../lib/realityCheck';
 import { DigestCard, type DigestSubscription } from './DigestCard';
 import { MatchBreakdown } from './MatchBreakdown';
 import { PitchComposer } from './PitchComposer';
-import { Button, Chip, EmptyState, Tabs } from './ui';
+import {
+  Button,
+  Chip,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  EmptyState,
+  Tabs,
+} from './ui';
 import {
   Search,
   Bookmark,
@@ -25,6 +34,7 @@ import {
   Calendar,
   Users,
   ClipboardList,
+  MoreHorizontal,
 } from 'lucide-react';
 
 interface LiveFeedViewProps {
@@ -186,17 +196,25 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
     ? new Date(fetchedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
     : '';
 
-  const { hnSourceCount, atsSourceCount, indiaOnSiteCount } = useMemo(() => {
+  const { regionScopedTotal, hnSourceCount, atsSourceCount, indiaOnSiteCount } = useMemo(() => {
     let hn = 0;
     let ats = 0;
     let india = 0;
     for (const m of matches) {
+      if (m.job.indiaOnSite) india += 1;
+      if (region === 'INDIA' && !m.job.indiaOnSite) continue;
+      if (region === 'INDIA_GLOBAL' && !m.job.indiaFriendly) continue;
+      if (region === 'REMOTE' && !m.job.remote) continue;
       if (m.job.sourceType === 'ats') ats += 1;
       else hn += 1;
-      if (m.job.indiaOnSite) india += 1;
     }
-    return { hnSourceCount: hn, atsSourceCount: ats, indiaOnSiteCount: india };
-  }, [matches]);
+    return {
+      regionScopedTotal: hn + ats,
+      hnSourceCount: hn,
+      atsSourceCount: ats,
+      indiaOnSiteCount: india,
+    };
+  }, [matches, region]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -337,7 +355,7 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
         style={{ borderColor: 'var(--border-subtle)' }}
       >
         <div className="space-y-1">
-          <div className="font-mono-data text-[11px] flex flex-wrap items-center gap-2" style={{ color: 'var(--text-muted)' }}>
+          <div className="font-mono-data text-xs flex flex-wrap items-center gap-2" style={{ color: 'var(--text-muted)' }}>
             <span>{matches.length.toLocaleString()} roles</span>
             <span>·</span>
             <span>{feedStats?.atsBoardsActive ?? 160} public ATS boards + HN</span>
@@ -390,7 +408,7 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
               }}
               placeholder="Filter by company, role, skill, or city…"
               aria-label="Filter jobs"
-              className="jp-input !pl-9 !pr-9"
+              className="jp-input min-h-11 sm:min-h-9 !pl-9 !pr-9"
             />
             {query ? (
               <button
@@ -441,7 +459,7 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
             type="button"
             aria-expanded={mobileFiltersOpen}
             onClick={() => setMobileFiltersOpen((v) => !v)}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[38px] rounded-md border text-xs font-medium transition-colors hover:bg-[var(--bg-hover)]"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-11 rounded-md border text-xs font-medium transition-colors hover:bg-[var(--bg-hover)]"
             style={{
               borderColor:
                 mobileFiltersOpen || activeSecondaryFilterCount > 0
@@ -491,7 +509,7 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
               aria-label="Filter by source"
               className="jp-input !w-auto !py-1.5 !px-2.5 !text-xs font-mono-data"
             >
-              <option value="ALL">All sources ({matches.length})</option>
+              <option value="ALL">All sources ({regionScopedTotal})</option>
               <option value="HN">HN Direct ({hnSourceCount})</option>
               <option value="ATS">Public ATS boards ({atsSourceCount})</option>
             </select>
@@ -731,7 +749,7 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                         e.stopPropagation();
                         onToggleSave(job.id);
                       }}
-                      className="min-h-10 min-w-10 md:min-h-8 md:min-w-8 flex items-center justify-center rounded-sm shrink-0 transition-colors hover:bg-[var(--bg-hover)]"
+                      className="min-h-11 min-w-11 md:min-h-8 md:min-w-8 flex items-center justify-center rounded-sm shrink-0 transition-colors hover:bg-[var(--bg-hover)]"
                       style={{ color: isSaved ? 'var(--accent-text)' : 'var(--text-muted)' }}
                       aria-label={isSaved ? 'Remove from Tracker' : 'Track job'}
                     >
@@ -862,34 +880,40 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                     </Button>
                   )}
 
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => onOpenTailorForJob(activeMatch.job.id)}
-                  >
-                    <SlidersHorizontal className="w-3.5 h-3.5" />
-                    <span>Tailor CV</span>
-                  </Button>
-
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => onOpenPrepForJob(activeMatch.job.id)}
-                  >
-                    <BookOpen className="w-3.5 h-3.5" />
-                    <span>Prep</span>
-                  </Button>
-
-                  <a
-                    href={activeMatch.job.sourceUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="ml-auto font-mono-data text-[11px] hover:underline inline-flex items-center gap-1"
-                    style={{ color: 'var(--text-muted)' }}
-                  >
-                    <span>Source</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="ghost" size="sm" aria-label="More role tools">
+                        <MoreHorizontal className="w-4 h-4" />
+                        <span>Tools</span>
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-48">
+                      <DropdownMenuItem
+                        onSelect={() => onOpenTailorForJob(activeMatch.job.id)}
+                        className="items-center"
+                      >
+                        <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+                        <span>Tailor CV</span>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onSelect={() => onOpenPrepForJob(activeMatch.job.id)}
+                        className="items-center"
+                      >
+                        <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                        <span>Interview Prep</span>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem asChild className="items-center">
+                        <a
+                          href={activeMatch.job.sourceUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                          <span>Original post</span>
+                        </a>
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </div>
 
                 {/* Shared Match Breakdown when resume is loaded */}
@@ -897,10 +921,10 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
 
                 {activeMatch.job.contactEmail ? (
                   <div
-                    className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-md border text-xs"
+                    className="flex items-center justify-between gap-2 px-3.5 py-2 border-l-2 text-xs"
                     style={{
                       backgroundColor: 'var(--bg-recessed)',
-                      borderColor: 'var(--border-subtle)',
+                      borderColor: 'var(--ok-fg)',
                     }}
                   >
                     <div className="flex items-center gap-2 min-w-0">
@@ -922,10 +946,10 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                     const links = buildHiringContactLinks(activeMatch.job);
                     return (
                       <div
-                        className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-md border text-xs"
+                        className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 border-l-2 text-xs"
                         style={{
                           backgroundColor: 'var(--bg-recessed)',
-                          borderColor: 'var(--border-subtle)',
+                          borderColor: 'var(--accent)',
                         }}
                       >
                         <div className="flex items-center gap-2 min-w-0" style={{ color: 'var(--text-secondary)' }}>

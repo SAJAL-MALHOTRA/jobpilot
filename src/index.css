@@ -433,6 +433,13 @@ html.dark .jp-tactile-btn:hover:not(:disabled) {
     0 32px 70px -16px rgba(15, 36, 84, 0.44) !important;
 }
 
+@media (forced-colors: active) {
+  .jp-chatbox-surface:focus-within {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+}
+
 .jp-chatbox-textarea {
   min-height: 92px;
 }

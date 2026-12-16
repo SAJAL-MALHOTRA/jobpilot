@@ -576,6 +576,25 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
     [resolvedItems],
   );
 
+  const statusGroupCounts = useMemo(() => {
+    const counts: Record<StatusGroup, number> = {
+      all: resolvedItems.length,
+      active: 0,
+      applied: 0,
+      progress: 0,
+      offer: 0,
+      closed: 0,
+    };
+    for (const row of resolvedItems) {
+      for (const tab of STATUS_GROUP_TABS) {
+        if (tab.id !== 'all' && matchesStatusGroup(row.item.status, tab.id)) {
+          counts[tab.id] += 1;
+        }
+      }
+    }
+    return counts;
+  }, [resolvedItems]);
+
   const channelBreakdownText = useMemo(() => {
     if (resolvedItems.length === 0) return '';
     const channels: ApplicationChannel[] = ['cold pitch', 'portal', 'referral', 'campus'];
@@ -621,7 +640,7 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
             Application Tracker
           </h1>
           <p className="text-xs sm:text-sm" style={{ color: 'var(--text-secondary)' }}>
-            Log internships and roles locally to track every stage, follow-up, and channel response.
+            Log internships and roles locally to track every stage (including Online Assessments / OA), suggested +{SUGGESTED_FOLLOW_UP_DAYS}d follow-ups, and {SUGGESTED_GHOSTED_DAYS}d ghosted reminders.
           </p>
           {channelBreakdownText && (
             <p className="font-mono-data text-xs pt-0.5" style={{ color: 'var(--text-muted)' }}>
@@ -636,7 +655,7 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
               <button
                 type="button"
                 onClick={handleExportCsv}
-                className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-2 rounded-md border transition-colors hover:bg-[var(--bg-hover)]"
+                className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-8 text-xs font-medium px-2.5 py-2 rounded-md border transition-colors hover:bg-[var(--bg-hover)]"
                 style={{
                   borderColor: 'var(--border-default)',
                   color: 'var(--text-secondary)',
@@ -646,20 +665,28 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
                 <span>Export CSV</span>
               </button>
             )}
-            <TactileButton
-              size="sm"
-              onClick={() => {
-                if (isAddOpen) {
+            {isAddOpen ? (
+              <button
+                type="button"
+                onClick={() => {
                   setIsAddOpen(false);
                   onClearPrefill();
-                } else {
-                  openBlankAddForm();
-                }
-              }}
-            >
-              {isAddOpen ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
-              <span>{isAddOpen ? 'Close' : 'Add application'}</span>
-            </TactileButton>
+                }}
+                className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-8 text-xs font-medium px-3 py-2 rounded-md border transition-colors hover:bg-[var(--bg-hover)]"
+                style={{
+                  borderColor: 'var(--border-default)',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>Close</span>
+              </button>
+            ) : (
+              <TactileButton size="sm" onClick={openBlankAddForm}>
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add application</span>
+              </TactileButton>
+            )}
           </div>
         )}
       </div>
@@ -941,20 +968,27 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
               <div role="group" aria-label="Filter by status group" className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
                 {STATUS_GROUP_TABS.map((tab) => {
                   const active = statusGroup === tab.id;
+                  const count = statusGroupCounts[tab.id];
                   return (
                     <button
                       key={tab.id}
                       type="button"
                       aria-pressed={active}
                       onClick={() => setStatusGroup(tab.id)}
-                      className="inline-flex items-center text-xs py-2 min-h-[38px] sm:min-h-[32px] border-b-2 transition-colors"
+                      className="inline-flex items-center gap-1.5 text-xs py-2 min-h-11 sm:min-h-8 border-b-2 transition-colors"
                       style={{
                         color: active ? 'var(--text-primary)' : 'var(--text-muted)',
                         fontWeight: active ? 600 : 500,
                         borderColor: active ? 'var(--text-primary)' : 'transparent',
                       }}
                     >
-                      {tab.label}
+                      <span>{tab.label}</span>
+                      <span
+                        className="font-mono-data text-[11px] tabular-nums"
+                        style={{ color: active ? 'var(--text-secondary)' : 'var(--text-muted)' }}
+                      >
+                        {count}
+                      </span>
                     </button>
                   );
                 })}
@@ -970,7 +1004,7 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
                 type="button"
                 aria-pressed={onlyNeedsFollowUp}
                 onClick={() => setOnlyNeedsFollowUp((v) => !v)}
-                className="inline-flex items-center text-xs py-2 min-h-[38px] sm:min-h-[32px] border-b-2 transition-colors font-medium"
+                className="inline-flex items-center text-xs py-2 min-h-11 sm:min-h-8 border-b-2 transition-colors font-medium"
                 style={{
                   color: onlyNeedsFollowUp
                     ? 'var(--warn-fg)'
@@ -1164,25 +1198,27 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
 
                               <span style={{ color: 'var(--border-strong)' }}>/</span>
 
-                              <span
-                                className="text-sm truncate max-w-full"
-                                style={{ color: 'var(--text-secondary)' }}
-                              >
-                                {displayRole}
-                              </span>
-
-                              {displayLink && (
-                                <a
-                                  href={displayLink}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  aria-label={`Open link for ${displayCompany}`}
-                                  className="inline-flex items-center shrink-0 hover:opacity-80"
-                                  style={{ color: 'var(--text-muted)' }}
+                              <span className="inline-flex items-center gap-1.5 min-w-0 max-w-full">
+                                <span
+                                  className="text-sm truncate"
+                                  style={{ color: 'var(--text-secondary)' }}
                                 >
-                                  <ExternalLink className="w-3 h-3" />
-                                </a>
-                              )}
+                                  {displayRole}
+                                </span>
+
+                                {displayLink && (
+                                  <a
+                                    href={displayLink}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    aria-label={`Open link for ${displayCompany}`}
+                                    className="inline-flex items-center shrink-0 hover:opacity-80"
+                                    style={{ color: 'var(--text-muted)' }}
+                                  >
+                                    <ExternalLink className="w-3 h-3" />
+                                  </a>
+                                )}
+                              </span>
                             </div>
 
                             <div
@@ -1313,7 +1349,7 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
                               onClick={() => setExpandedId(isExpanded ? null : item.id)}
                               aria-expanded={isExpanded}
                               aria-label={isExpanded ? `Collapse details for ${displayCompany}` : `Edit details for ${displayCompany}`}
-                              className="md:hidden p-1.5 rounded-md transition-colors"
+                              className="md:hidden min-h-11 min-w-11 inline-flex items-center justify-center rounded-md transition-colors hover:bg-[var(--bg-hover)]"
                               style={{ color: 'var(--text-muted)' }}
                             >
                               {isExpanded ? (
