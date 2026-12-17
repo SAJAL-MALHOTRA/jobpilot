@@ -47,6 +47,8 @@ import {
   StartupLeadsImportPanel,
   StartupLeadsList,
 } from './StartupLeadsSection';
+import { InterviewCalendarSection } from './InterviewCalendarSection';
+import type { ScheduledInterview } from '../lib/interviewScheduleStore';
 import type { ContactImportPreview } from '../lib/startupLeadContacts';
 import { TactileButton, Tooltip, TooltipContent, TooltipTrigger } from './ui';
 import { ArrowLeftRight, Check, ChevronDown, ChevronUp, Download, ExternalLink, HelpCircle, Plus, Search, Upload, X } from 'lucide-react';
@@ -82,6 +84,8 @@ interface ApplicationTrackerViewProps {
   onInspectMatch: (match: JobMatchResult, initialView?: 'post' | 'pitch' | 'bullets') => void;
   onOpenTailorForJob?: (jobId: string) => void;
   onOpenPrepForJob?: (jobId: string) => void;
+  scheduleEvents?: ScheduledInterview[];
+  onChangeScheduleEvents?: (updater: (prev: ScheduledInterview[]) => ScheduledInterview[]) => void;
 }
 
 type StatusGroup = 'all' | 'active' | 'applied' | 'progress' | 'offer' | 'closed';
@@ -243,6 +247,8 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
   onInspectMatch,
   onOpenTailorForJob,
   onOpenPrepForJob,
+  scheduleEvents = [],
+  onChangeScheduleEvents,
 }) => {
   const [isAddOpen, setIsAddOpen] = useState(Boolean(prefill));
   const [showMoreFields, setShowMoreFields] = useState(Boolean(prefill));
@@ -282,7 +288,7 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
   const [lastSavedRowId, setLastSavedRowId] = useState<string | null>(null);
   const [isJsonPanelOpen, setIsJsonPanelOpen] = useState(false);
   const [isLeadImportOpen, setIsLeadImportOpen] = useState(false);
-  const [activeSection, setActiveSection] = useState<'applications' | 'leads'>('applications');
+  const [activeSection, setActiveSection] = useState<'applications' | 'leads' | 'schedule'>('applications');
   const [jsonImportErrors, setJsonImportErrors] = useState<string[]>([]);
   const [jsonImportFileName, setJsonImportFileName] = useState<string>('');
   const [jsonMergePreview, setJsonMergePreview] = useState<PortableMergePreview | null>(null);
@@ -1572,7 +1578,45 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
               </span>
             )}
           </button>
+
+          {onChangeScheduleEvents && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeSection === 'schedule'}
+              onClick={() => setActiveSection('schedule')}
+              className="inline-flex items-center gap-1.5 text-xs py-2.5 min-h-11 sm:min-h-8 border-b-2 transition-colors"
+              style={{
+                color: activeSection === 'schedule' ? 'var(--text-primary)' : 'var(--text-muted)',
+                fontWeight: activeSection === 'schedule' ? 600 : 500,
+                borderColor: activeSection === 'schedule' ? 'var(--text-primary)' : 'transparent',
+              }}
+            >
+              <span>Schedule</span>
+              <span className="font-mono-data text-xs tabular-nums">
+                {scheduleEvents.filter((e) => e.outcome === 'scheduled').length}
+              </span>
+            </button>
+          )}
         </div>
+      )}
+
+      {activeSection === 'schedule' && onChangeScheduleEvents && (
+        <InterviewCalendarSection
+          events={scheduleEvents}
+          applications={items}
+          onChangeEvents={onChangeScheduleEvents}
+          onOpenPrepForCompany={
+            onOpenPrepForJob
+              ? (companyName) => {
+                  const found = jobs.find(
+                    (j) => j.company.toLowerCase() === companyName.trim().toLowerCase(),
+                  );
+                  onOpenPrepForJob(found?.id ?? '');
+                }
+              : undefined
+          }
+        />
       )}
 
       {activeSection === 'leads' && onUpdateStartupLead && onDeleteStartupLead && onMarkLeadPitched && (

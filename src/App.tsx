@@ -49,6 +49,13 @@ import {
   readAiConfig,
   type AiConfig,
 } from './lib/aiProvider';
+import {
+  clearInterviewSchedule,
+  INTERVIEW_SCHEDULE_STORAGE_KEY,
+  readInterviewSchedule,
+  writeInterviewSchedule,
+  type ScheduledInterview,
+} from './lib/interviewScheduleStore';
 import { addDaysToDateString, SUGGESTED_FOLLOW_UP_DAYS } from './lib/trackerRules';
 import { sanitizeFeedJobs } from './lib/feedHygiene';
 import {
@@ -286,6 +293,20 @@ export function App() {
   );
   const [startupLeadStore, setStartupLeadStore] = useState<StartupLeadStore>(() =>
     readStartupLeadStore(),
+  );
+  const [scheduleEvents, setScheduleEvents] = useState<ScheduledInterview[]>(() =>
+    readInterviewSchedule(),
+  );
+
+  const handleChangeScheduleEvents = useCallback(
+    (updater: (prev: ScheduledInterview[]) => ScheduledInterview[]) => {
+      setScheduleEvents((prev) => {
+        const next = updater(prev);
+        writeInterviewSchedule(next);
+        return next;
+      });
+    },
+    [],
   );
   const [trackerPrefill, setTrackerPrefill] = useState<TrackerPrefill | null>(() => {
     if (typeof window === 'undefined') return null;
@@ -1277,11 +1298,14 @@ export function App() {
     setSenderNameOverride('');
     setApplicationStore({ version: APPLICATION_STORE_VERSION, items: [] });
     setStartupLeadStore({ version: STARTUP_LEAD_STORE_VERSION, items: [] });
+    setScheduleEvents([]);
     setIsPro(false);
     try {
       localStorage.removeItem(LS_RESUME);
       localStorage.removeItem(LS_SAVED);
       localStorage.removeItem(STARTUP_LEAD_STORE_KEY);
+      localStorage.removeItem(INTERVIEW_SCHEDULE_STORAGE_KEY);
+      clearInterviewSchedule();
       localStorage.removeItem(GITHUB_PROFILE_STORAGE_KEY);
       localStorage.removeItem(AI_CONFIG_STORAGE_KEY);
       clearAiConfig();
@@ -2035,6 +2059,8 @@ export function App() {
                     }
                     onOpenTailorForJob={handleOpenTailorForJob}
                     onOpenPrepForJob={handleOpenPrepForJob}
+                    scheduleEvents={scheduleEvents}
+                    onChangeScheduleEvents={handleChangeScheduleEvents}
                   />
                 )}
 
