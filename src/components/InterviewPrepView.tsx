@@ -9,6 +9,15 @@ import {
   type PrepQuestion,
 } from '../lib/interviewEngine';
 import {
+  AI_CONFIG_CHANGED_EVENT,
+  critiqueInterviewAnswerWithAi,
+  isAiReady,
+  readAiConfig,
+  requestOpenAiSettings,
+  type AiConfig,
+  type InterviewCritiqueResult,
+} from '../lib/aiProvider';
+import {
   AlertTriangle,
   Check,
   CheckCircle2,
@@ -22,6 +31,7 @@ import {
   Printer,
   Search,
   ShieldCheck,
+  Sparkles,
   Target,
 } from 'lucide-react';
 
@@ -98,6 +108,17 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
   const [jobQuery, setJobQuery] = useState('');
   const [copiedFounderAll, setCopiedFounderAll] = useState(false);
   const [copiedFounderIndex, setCopiedFounderIndex] = useState<number | null>(null);
+  const [aiConfig, setAiConfig] = useState<AiConfig>(() => readAiConfig());
+  const [practiceOpenById, setPracticeOpenById] = useState<Record<string, boolean>>({});
+  const [practiceDraftById, setPracticeDraftById] = useState<Record<string, string>>({});
+  const [critiqueLoadingById, setCritiqueLoadingById] = useState<Record<string, boolean>>({});
+  const [critiqueResultById, setCritiqueResultById] = useState<Record<string, InterviewCritiqueResult>>({});
+
+  useEffect(() => {
+    const onConfigChanged = () => setAiConfig(readAiConfig());
+    window.addEventListener(AI_CONFIG_CHANGED_EVENT, onConfigChanged);
+    return () => window.removeEventListener(AI_CONFIG_CHANGED_EVENT, onConfigChanged);
+  }, []);
 
   const dropdownRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -470,24 +491,42 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
           {/* Accordion Toggle / Locked Trigger */}
           <div className="pt-1 flex flex-wrap items-center justify-between gap-2 no-print">
             {unlocked ? (
-              <button
-                type="button"
-                onClick={() => toggleRubric(question.id)}
-                aria-expanded={expanded}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent-text)] hover:text-[var(--accent-text)] transition-colors cursor-pointer"
-              >
-                {expanded ? (
-                  <>
-                    <ChevronUp className="w-4 h-4" />
-                    <span>Hide grading rubric</span>
-                  </>
-                ) : (
-                  <>
-                    <ChevronDown className="w-4 h-4" />
-                    <span>Test yourself first · Reveal rubric</span>
-                  </>
-                )}
-              </button>
+              <div className="flex flex-wrap items-center gap-4">
+                <button
+                  type="button"
+                  onClick={() => toggleRubric(question.id)}
+                  aria-expanded={expanded}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent-text)] hover:text-[var(--accent-text)] transition-colors cursor-pointer"
+                >
+                  {expanded ? (
+                    <>
+                      <ChevronUp className="w-4 h-4" />
+                      <span>Hide grading rubric</span>
+                    </>
+                  ) : (
+                    <>
+                      <ChevronDown className="w-4 h-4" />
+                      <span>Test yourself first · Reveal rubric</span>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  aria-expanded={Boolean(practiceOpenById[question.id])}
+                  onClick={() =>
+                    setPracticeOpenById((prev) => ({
+                      ...prev,
+                      [question.id]: !prev[question.id],
+                    }))
+                  }
+                  className="inline-flex items-center gap-1 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--accent-text)] transition-colors cursor-pointer"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>
+                    {practiceOpenById[question.id] ? 'Hide practice box' : 'Practice & AI critique'}
+                  </span>
+                </button>
+              </div>
             ) : (
               <button
                 type="button"
@@ -509,6 +548,121 @@ export const InterviewPrepView: React.FC<InterviewPrepViewProps> = ({
                 : 'Pro rubric'}
             </span>
           </div>
+
+          {unlocked && practiceOpenById[question.id] && (
+            <div className="pt-3 mt-2 border-t border-[var(--border-subtle)] space-y-3 no-print">
+              <label
+                htmlFor={`prep-practice-${question.id}`}
+                className="block text-xs font-medium text-[var(--text-secondary)]"
+              >
+                Type your 3–5 sentence answer before revealing the rubric:
+              </label>
+              <textarea
+                id={`prep-practice-${question.id}`}
+                rows={3}
+                value={practiceDraftById[question.id] ?? ''}
+                onChange={(e) =>
+                  setPracticeDraftById((prev) => ({
+                    ...prev,
+                    [question.id]: e.target.value,
+                  }))
+                }
+                placeholder="Explain the root cause, tradeoffs, and exact mechanism you would use…"
+                className="jp-input text-xs sm:text-sm resize-y"
+              />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <button
+                  type="button"
+                  disabled={Boolean(critiqueLoadingById[question.id])}
+                  onClick={async () => {
+                    const currentConfig = readAiConfig();
+                    if (!isAiReady(currentConfig)) {
+                      requestOpenAiSettings();
+                      return;
+                    }
+                    const draftAnswer = (practiceDraftById[question.id] ?? '').trim();
+                    if (draftAnswer.length < 15) {
+                      toast.warning('Write at least a couple of sentences before running AI critique.');
+                      return;
+                    }
+                    setCritiqueLoadingById((prev) => ({ ...prev, [question.id]: true }));
+                    try {
+                      const critique = await critiqueInterviewAnswerWithAi(currentConfig, {
+                        question,
+                        userAnswer: draftAnswer,
+                        companyName: activeJob?.company ?? 'the startup',
+                      });
+                      setCritiqueResultById((prev) => ({ ...prev, [question.id]: critique }));
+                    } catch (err) {
+                      toast.error(err instanceof Error ? err.message : 'Could not critique answer');
+                    } finally {
+                      setCritiqueLoadingById((prev) => ({ ...prev, [question.id]: false }));
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] text-xs font-medium text-[var(--text-primary)] disabled:opacity-50 cursor-pointer"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-[var(--accent-text)]" />
+                  <span>
+                    {critiqueLoadingById[question.id]
+                      ? 'Grading against rubric…'
+                      : isAiReady(aiConfig)
+                        ? 'Critique against rubric'
+                        : 'Set up AI Assist to grade'}
+                  </span>
+                </button>
+                <span className="text-xs text-[var(--text-muted)]">
+                  Graded strictly against this question&apos;s 3-point rubric
+                </span>
+              </div>
+
+              {critiqueResultById[question.id] && (
+                <div className="p-4 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-recessed)] space-y-2.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-[var(--text-primary)]">
+                      AI Rubric Critique
+                    </span>
+                    <span
+                      className="font-semibold"
+                      style={{
+                        color:
+                          critiqueResultById[question.id].verdict === 'Strong'
+                            ? 'var(--ok-fg)'
+                            : 'var(--warn-fg)',
+                      }}
+                    >
+                      {critiqueResultById[question.id].verdict}
+                    </span>
+                  </div>
+                  {critiqueResultById[question.id].hitSignals.length > 0 && (
+                    <div className="space-y-1">
+                      <div className="font-medium text-[var(--ok-fg)]">What you nailed</div>
+                      <ul className="list-disc pl-4 space-y-0.5 text-[var(--text-secondary)]">
+                        {critiqueResultById[question.id].hitSignals.map((item) => (
+                          <li key={item}>{item}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {critiqueResultById[question.id].missedSignals.length > 0 && (
+                    <div className="space-y-1">
+                      <div className="font-medium text-[var(--warn-fg)]">Missing from rubric</div>
+                      <ul className="list-disc pl-4 space-y-0.5 text-[var(--text-secondary)]">
+                        {critiqueResultById[question.id].missedSignals.map((item) => (
+                          <li key={item}>{item}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {critiqueResultById[question.id].strongerOpening && (
+                    <div className="pt-2 border-t border-[var(--border-subtle)] text-[var(--text-secondary)]">
+                      <span className="font-medium text-[var(--text-primary)]">Stronger opening: </span>
+                      {critiqueResultById[question.id].strongerOpening}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Expandable Grading Rubric (always visible on print for unlocked questions) */}

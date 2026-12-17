@@ -1,6 +1,15 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import type { CandidateResume } from '../types';
+import {
+  AI_CONFIG_CHANGED_EVENT,
+  isAiReady,
+  polishBulletWithAi,
+  readAiConfig,
+  requestOpenAiSettings,
+  type AiConfig,
+  type FactLockVerification,
+} from '../lib/aiProvider';
 import {
   Badge,
   Button,
@@ -18,7 +27,9 @@ import {
   Copy,
   FileEdit,
   Plus,
+  RotateCcw,
   ShieldCheck,
+  Sparkles,
   X,
 } from 'lucide-react';
 
@@ -208,10 +219,23 @@ const BulletRewriteWorkbench: React.FC<WorkbenchInnerProps> = ({
   const [techDecision, setTechDecision] = useState<string>('');
   const [selectedTechs, setSelectedTechs] = useState<string[]>([]);
   const [copied, setCopied] = useState<boolean>(false);
+  const [aiConfig, setAiConfig] = useState<AiConfig>(() => readAiConfig());
+  const [isPolishing, setIsPolishing] = useState<boolean>(false);
+  const [aiOverride, setAiOverride] = useState<{
+    text: string;
+    verification: FactLockVerification;
+  } | null>(null);
+
+  useEffect(() => {
+    const onConfigChanged = () => setAiConfig(readAiConfig());
+    window.addEventListener(AI_CONFIG_CHANGED_EVENT, onConfigChanged);
+    return () => window.removeEventListener(AI_CONFIG_CHANGED_EVENT, onConfigChanged);
+  }, []);
 
   const handleSelectExtracted = (index: number) => {
     setSelectedIndex(index);
     setActionText(extractedBullets[index] ?? '');
+    setAiOverride(null);
     setCopied(false);
   };
 
@@ -219,6 +243,7 @@ const BulletRewriteWorkbench: React.FC<WorkbenchInnerProps> = ({
     setSelectedTechs((prev) =>
       prev.includes(skill) ? prev.filter((item) => item !== skill) : [...prev, skill].slice(0, 4),
     );
+    setAiOverride(null);
     setCopied(false);
   };
 
@@ -227,19 +252,48 @@ const BulletRewriteWorkbench: React.FC<WorkbenchInnerProps> = ({
     [actionText, outcomeMetric, techDecision, selectedTechs],
   );
 
-  const fluffHits = useMemo(() => detectFluffWords(assembledBullet), [assembledBullet]);
-  const wordCount = assembledBullet ? assembledBullet.split(/\s+/).filter(Boolean).length : 0;
+  const displayedBullet = aiOverride?.text ?? assembledBullet;
+  const fluffHits = useMemo(() => detectFluffWords(displayedBullet), [displayedBullet]);
+  const wordCount = displayedBullet ? displayedBullet.split(/\s+/).filter(Boolean).length : 0;
 
   const hasX = actionText.trim().length > 0;
   const hasY = outcomeMetric.trim().length > 0;
   const hasZ = techDecision.trim().length > 0 || selectedTechs.length > 0;
 
-  const handleCopy = async () => {
+  const handlePolishWithAi = async () => {
     if (!assembledBullet) return;
+    const current = readAiConfig();
+    if (!isAiReady(current)) {
+      requestOpenAiSettings();
+      return;
+    }
+    setIsPolishing(true);
     try {
-      await navigator.clipboard.writeText(assembledBullet);
+      const res = await polishBulletWithAi(current, {
+        draftBullet: assembledBullet,
+        originalBullet: extractedBullets[selectedIndex] ?? actionText,
+        candidate,
+        targetSkill: topMissingSkill,
+      });
+      setAiOverride({ text: res.rewritten, verification: res.verification });
+      toast.success(
+        res.verification.verified
+          ? 'Polished bullet · fact-locked with zero invented metrics'
+          : 'Polished bullet — review unverified metrics below',
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not polish bullet with AI');
+    } finally {
+      setIsPolishing(false);
+    }
+  };
+
+  const handleCopy = async () => {
+    if (!displayedBullet) return;
+    try {
+      await navigator.clipboard.writeText(displayedBullet);
       setCopied(true);
-      toast.success('Rewritten X-Y-Z bullet copied');
+      toast.success('Rewritten bullet copied');
       window.setTimeout(() => setCopied(false), 2200);
     } catch {
       toast.error('Clipboard unavailable in this browser');
@@ -487,10 +541,39 @@ const BulletRewriteWorkbench: React.FC<WorkbenchInnerProps> = ({
               </div>
             </div>
 
-            <span className="font-mono-data text-xs" style={{ color: 'var(--text-muted)' }}>
-              {wordCount} {wordCount === 1 ? 'word' : 'words'}
-              {wordCount > 32 ? ' · aim for under 30' : ''}
-            </span>
+            <div className="flex flex-wrap items-center gap-3">
+              {aiOverride && (
+                <button
+                  type="button"
+                  onClick={() => setAiOverride(null)}
+                  className="inline-flex items-center gap-1 text-xs font-medium hover:underline"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>Revert X-Y-Z</span>
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={!assembledBullet || isPolishing}
+                onClick={() => void handlePolishWithAi()}
+                className="inline-flex items-center gap-1 text-xs font-medium hover:underline disabled:opacity-45"
+                style={{ color: 'var(--accent-text)' }}
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>
+                  {isPolishing
+                    ? 'Polishing…'
+                    : isAiReady(aiConfig)
+                      ? 'Polish with AI'
+                      : 'Polish with AI (Setup)'}
+                </span>
+              </button>
+              <span className="font-mono-data text-xs" style={{ color: 'var(--text-muted)' }}>
+                {wordCount} {wordCount === 1 ? 'word' : 'words'}
+                {wordCount > 32 ? ' · aim for under 30' : ''}
+              </span>
+            </div>
           </div>
 
           <div
@@ -500,9 +583,9 @@ const BulletRewriteWorkbench: React.FC<WorkbenchInnerProps> = ({
               borderColor: 'var(--border-subtle)',
             }}
           >
-            {assembledBullet ? (
+            {displayedBullet ? (
               <p className="text-sm sm:text-[15px] leading-relaxed font-medium" style={{ color: 'var(--text-primary)' }}>
-                {assembledBullet}
+                {displayedBullet}
               </p>
             ) : (
               <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
@@ -511,8 +594,25 @@ const BulletRewriteWorkbench: React.FC<WorkbenchInnerProps> = ({
             )}
           </div>
 
+          {aiOverride && !aiOverride.verification.verified && aiOverride.verification.ungroundedNumbers.length > 0 && (
+            <div
+              role="alert"
+              className="p-3 rounded-md border text-xs flex items-start gap-2"
+              style={{
+                backgroundColor: 'var(--warn-bg)',
+                borderColor: 'var(--warn-border)',
+                color: 'var(--warn-fg)',
+              }}
+            >
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>
+                Fact-Lock check flagged unverified numbers in AI rewrite ({aiOverride.verification.ungroundedNumbers.join(', ')}). Revert or confirm before copying.
+              </span>
+            </div>
+          )}
+
           {/* AI Fluff Audit Strip */}
-          {assembledBullet && (
+          {displayedBullet && (
             <div
               className="p-3.5 rounded-md border text-xs flex items-start gap-2.5"
               style={
@@ -568,7 +668,7 @@ const BulletRewriteWorkbench: React.FC<WorkbenchInnerProps> = ({
               <Button variant="secondary" size="sm" onClick={onClose}>
                 Done
               </Button>
-              <Button variant="primary" size="sm" onClick={handleCopy} disabled={!assembledBullet}>
+              <Button variant="primary" size="sm" onClick={handleCopy} disabled={!displayedBullet}>
                 {copied ? (
                   <>
                     <Check className="w-3.5 h-3.5" />

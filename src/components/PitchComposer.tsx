@@ -8,8 +8,17 @@ import {
   type OutreachTouch,
 } from '../lib/pitchBuilder';
 import { trackEvent } from '../lib/analytics';
+import {
+  AI_CONFIG_CHANGED_EVENT,
+  isAiReady,
+  polishOutreachDraftWithAi,
+  readAiConfig,
+  requestOpenAiSettings,
+  type AiConfig,
+  type FactLockVerification,
+} from '../lib/aiProvider';
 import { Button, Chip, Tabs } from './ui';
-import { Check, Copy, ExternalLink, Mail, RotateCcw, Send } from 'lucide-react';
+import { Check, Copy, ExternalLink, Mail, RotateCcw, Send, ShieldCheck, Sparkles } from 'lucide-react';
 
 interface TouchDraft {
   subject: string;
@@ -86,7 +95,16 @@ export const OutreachDraftComposer: React.FC<OutreachDraftComposerProps> = ({
   const [showNameInput, setShowNameInput] = useState(() => !effectiveInitialName);
   const [nameError, setNameError] = useState<string | null>(null);
   const [copiedTouchIdx, setCopiedTouchIdx] = useState<number | null>(null);
+  const [aiConfig, setAiConfig] = useState<AiConfig>(() => readAiConfig());
+  const [isPolishingAi, setIsPolishingAi] = useState(false);
+  const [aiVerification, setAiVerification] = useState<FactLockVerification | null>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const onConfigChanged = () => setAiConfig(readAiConfig());
+    window.addEventListener(AI_CONFIG_CHANGED_EVENT, onConfigChanged);
+    return () => window.removeEventListener(AI_CONFIG_CHANGED_EVENT, onConfigChanged);
+  }, []);
 
   // Sync upstream template changes (e.g. target role or highlight edited) into untouched tabs only
   if (touchesSignature !== syncedSignature) {
@@ -174,6 +192,46 @@ export const OutreachDraftComposer: React.FC<OutreachDraftComposerProps> = ({
     setDirtyTouches((prev) =>
       prev.map((flag, idx) => (idx === activeTouchIdx ? false : flag)),
     );
+    setAiVerification(null);
+  };
+
+  const handlePolishWithAi = async () => {
+    const currentConfig = readAiConfig();
+    if (!isAiReady(currentConfig)) {
+      requestOpenAiSettings();
+      return;
+    }
+    const previousDraft = { ...activeDraft };
+    setIsPolishingAi(true);
+    setAiVerification(null);
+    try {
+      const result = await polishOutreachDraftWithAi(currentConfig, {
+        subject: activeDraft.subject,
+        body: activeDraft.body,
+        candidate,
+        isInternshipInquiry: analyticsSourceType === 'startup_lead',
+      });
+      updateActiveDraft({ subject: result.subject, body: result.body });
+      setAiVerification(result.verification);
+      toast.success(
+        result.verification.verified
+          ? 'Polished draft · fact-locked with zero AI clichés'
+          : 'Polished draft — review highlighted fact-lock check below',
+        {
+          action: {
+            label: 'Undo',
+            onClick: () => {
+              updateActiveDraft(previousDraft);
+              setAiVerification(null);
+            },
+          },
+        },
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not polish draft with AI');
+    } finally {
+      setIsPolishingAi(false);
+    }
   };
 
   const guardMissingName = (): boolean => {
@@ -373,20 +431,77 @@ export const OutreachDraftComposer: React.FC<OutreachDraftComposerProps> = ({
             </div>
 
             <div className="space-y-1.5">
-              <label
-                htmlFor={bodyId}
-                className="block text-xs font-medium"
-                style={{ color: 'var(--text-primary)' }}
-              >
-                Message
-              </label>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label
+                  htmlFor={bodyId}
+                  className="block text-xs font-medium"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  Message
+                </label>
+                <button
+                  type="button"
+                  disabled={isPolishingAi}
+                  onClick={() => void handlePolishWithAi()}
+                  className="inline-flex items-center gap-1 text-xs font-medium hover:underline disabled:opacity-50"
+                  style={{ color: 'var(--accent-text)' }}
+                >
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {isPolishingAi
+                      ? 'Polishing…'
+                      : isAiReady(aiConfig)
+                        ? 'Polish with AI'
+                        : 'Polish with AI (Setup)'}
+                  </span>
+                </button>
+              </div>
               <textarea
                 id={bodyId}
                 rows={rows}
                 value={activeDraft.body}
-                onChange={(e) => updateActiveDraft({ body: e.target.value })}
+                onChange={(e) => {
+                  updateActiveDraft({ body: e.target.value });
+                  if (aiVerification) setAiVerification(null);
+                }}
                 className="jp-input resize-y text-sm leading-relaxed"
               />
+              {aiVerification && (
+                <div
+                  role="status"
+                  className="px-3 py-2 rounded-md border text-xs flex flex-wrap items-center gap-2"
+                  style={
+                    aiVerification.verified
+                      ? {
+                          backgroundColor: 'var(--ok-bg)',
+                          borderColor: 'var(--ok-border)',
+                          color: 'var(--ok-fg)',
+                        }
+                      : {
+                          backgroundColor: 'var(--warn-bg)',
+                          borderColor: 'var(--warn-border)',
+                          color: 'var(--warn-fg)',
+                        }
+                  }
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                  {aiVerification.verified ? (
+                    <span>
+                      Fact-locked · 0 ungrounded metrics · 0 AI clichés · {aiVerification.wordCount} words
+                    </span>
+                  ) : (
+                    <span>
+                      Review before sending:
+                      {aiVerification.ungroundedNumbers.length > 0
+                        ? ` unverified numbers (${aiVerification.ungroundedNumbers.join(', ')})`
+                        : ''}
+                      {aiVerification.slopHits.length > 0
+                        ? ` clichés (${aiVerification.slopHits.join(', ')})`
+                        : ''}
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
 
             <div

@@ -40,6 +40,15 @@ import {
   type ContactImportPreview,
 } from './lib/startupLeadContacts';
 import { GITHUB_PROFILE_STORAGE_KEY } from './lib/githubProof';
+import {
+  AI_CONFIG_CHANGED_EVENT,
+  AI_CONFIG_STORAGE_KEY,
+  clearAiConfig,
+  describeAiMode,
+  OPEN_AI_SETTINGS_EVENT,
+  readAiConfig,
+  type AiConfig,
+} from './lib/aiProvider';
 import { addDaysToDateString, SUGGESTED_FOLLOW_UP_DAYS } from './lib/trackerRules';
 import { sanitizeFeedJobs } from './lib/feedHygiene';
 import {
@@ -95,6 +104,7 @@ import {
   Sun,
   X,
   ExternalLink,
+  Sparkles,
 } from 'lucide-react';
 
 // Code-split secondary studios & screens for snappy initial paint
@@ -129,6 +139,9 @@ const JobDetailSheet = lazy(() =>
 );
 const PrivacyModal = lazy(() =>
   import('./components/PrivacyModal').then((m) => ({ default: m.PrivacyModal })),
+);
+const AiSettingsModal = lazy(() =>
+  import('./components/AiSettingsModal').then((m) => ({ default: m.AiSettingsModal })),
 );
 
 const LS_RESUME = 'jobpilot_v3_resume';
@@ -296,7 +309,20 @@ export function App() {
   const [studioJobId, setStudioJobId] = useState<string | null>(null);
   const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
   const [isPricingOpen, setIsPricingOpen] = useState(false);
+  const [isAiSettingsOpen, setIsAiSettingsOpen] = useState(false);
+  const [aiConfig, setAiConfig] = useState<AiConfig>(() => readAiConfig());
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    const onOpenAi = () => setIsAiSettingsOpen(true);
+    const onAiChanged = () => setAiConfig(readAiConfig());
+    window.addEventListener(OPEN_AI_SETTINGS_EVENT, onOpenAi);
+    window.addEventListener(AI_CONFIG_CHANGED_EVENT, onAiChanged);
+    return () => {
+      window.removeEventListener(OPEN_AI_SETTINGS_EVENT, onOpenAi);
+      window.removeEventListener(AI_CONFIG_CHANGED_EVENT, onAiChanged);
+    };
+  }, []);
   const [isScrolled, setIsScrolled] = useState(false);
   const [feedPresetQuery, setFeedPresetQuery] = useState<{ q: string; nonce: number }>({ q: '', nonce: 0 });
 
@@ -1257,6 +1283,8 @@ export function App() {
       localStorage.removeItem(LS_SAVED);
       localStorage.removeItem(STARTUP_LEAD_STORE_KEY);
       localStorage.removeItem(GITHUB_PROFILE_STORAGE_KEY);
+      localStorage.removeItem(AI_CONFIG_STORAGE_KEY);
+      clearAiConfig();
       localStorage.removeItem(LS_LAST_VISIT);
       localStorage.removeItem(LS_PRO_PREVIEW);
       localStorage.removeItem(LS_SENDER_NAME);
@@ -1578,6 +1606,27 @@ export function App() {
                     >
                       <Building2 className="w-3.5 h-3.5 shrink-0" />
                       <span>Submit a startup board</span>
+                    </DropdownMenuItem>
+
+                    <DropdownMenuSeparator />
+
+                    <DropdownMenuItem
+                      onSelect={() => setIsAiSettingsOpen(true)}
+                      className="items-center justify-between font-medium"
+                      style={{ color: 'var(--text-primary)' }}
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <Sparkles className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent-text)' }} />
+                        <span>AI Assist (Optional)</span>
+                      </span>
+                      <span
+                        className="font-mono-data text-xs"
+                        style={{
+                          color: aiConfig.mode === 'off' ? 'var(--text-muted)' : 'var(--ok-fg)',
+                        }}
+                      >
+                        {describeAiMode(aiConfig).shortLabel}
+                      </span>
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
@@ -2192,6 +2241,16 @@ export function App() {
                 sources={feed?.sources ?? []}
                 fetchedAt={feed?.fetchedAt ?? ''}
                 onClearLocalData={handleClearLocalData}
+              />
+            </Suspense>
+          )}
+
+          {/* Optional AI Assist Settings Dialog (Radix Dialog) */}
+          {isAiSettingsOpen && (
+            <Suspense fallback={null}>
+              <AiSettingsModal
+                isOpen={isAiSettingsOpen}
+                onClose={() => setIsAiSettingsOpen(false)}
               />
             </Suspense>
           )}
