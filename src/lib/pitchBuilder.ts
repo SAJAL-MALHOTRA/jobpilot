@@ -490,6 +490,7 @@ ${signoff}`,
 export interface InternshipInquiryInput {
   targetRole: string;
   highlight: string;
+  recipientName?: string;
 }
 
 /**
@@ -507,6 +508,11 @@ export function buildInternshipInquirySequence(
   const roleShort = cleanRoleTitle(input.targetRole.trim() || 'Software Engineering Intern');
   const effectiveName = resolveEffectiveSenderName(candidate, senderNameOverride);
   const signoff = effectiveName || '[Your name]';
+  const rawRecipientFirst = (input.recipientName ?? '').trim().split(/\s+/)[0] ?? '';
+  const safeRecipientFirst = /^[A-Z][a-zA-Z'-]{1,20}$/.test(rawRecipientFirst)
+    ? rawRecipientFirst
+    : '';
+  const greeting = safeRecipientFirst ? `Hi ${safeRecipientFirst},` : `Hi ${companyName} team,`;
   const rawHighlight = input.highlight.replace(/\s+/g, ' ').trim();
   const cleanHighlight = rawHighlight ? truncateCleanClause(rawHighlight, 155) : '';
   const cleanNiche = (lead.niche ?? '').replace(/\s+/g, ' ').trim();
@@ -527,7 +533,7 @@ export function buildInternshipInquirySequence(
       ? `Relevant background: ${highlightText}`
       : `I'd be glad to share a short project link and resume tailored to what your team is building.`;
 
-    return `Hi ${companyName} team,
+    return `${greeting}
 
 ${opener}
 
@@ -550,14 +556,14 @@ ${signoff}`;
   const day4Highlight = cleanHighlight
     ? ` My background (${cleanHighlight.replace(/\.$/, '')}) maps closely to hands-on ${roleShort} work.`
     : '';
-  const day4Body = `Hi ${companyName} team,
+  const day4Body = `${greeting}
 
 Following up briefly on my note asking whether ${companyName} takes interns for ${roleShort} work.${day4Highlight} Happy to send a short repo link or resume if useful — otherwise no worries if you aren't taking interns right now.
 
 Best,
 ${signoff}`;
 
-  const day9Body = `Hi ${companyName} team,
+  const day9Body = `${greeting}
 
 Closing the loop so I don't crowd your inbox — assuming timing for an internship isn't aligned right now. Wishing the ${companyName} team a strong quarter, and if an ${roleShort} spot opens up later, feel free to reply anytime.
 

@@ -195,6 +195,27 @@ export type StartupLeadAtsProvider = 'greenhouse' | 'lever' | 'ashby';
 
 export type StartupLeadCheckStatus = 'ok' | 'not_found' | 'error';
 
+export type ContactEmailSource = 'verified' | 'guessed' | 'manual' | 'unknown';
+
+export type ContactConfidence = 'high' | 'low' | 'n/a' | 'unknown';
+
+/**
+ * Enriched contact imported from an Apollo / Excel workbook (`team_emails` or company sheet) or entered manually.
+ * Preserves provenance (`verified` vs. `guessed`) so unverified pattern guesses are clearly labeled.
+ */
+export interface StartupLeadContact {
+  id: string;
+  fullName: string;
+  title: string;
+  email: string;
+  /** 0=Founder, 1=CEO, 2=CTO, 3=Recruiting/People, 4=Team */
+  tier: number;
+  source: ContactEmailSource;
+  confidence?: ContactConfidence;
+  validation?: string;
+  importedAt: string;
+}
+
 /**
  * Live opening fetched directly from a followed startup's public ATS board.
  * Stored strictly on the StartupLead so followed company boards never pollute public jobs.json or resume match scores.
@@ -231,6 +252,9 @@ export interface StartupLead {
   contactEmail?: string;
   highlight?: string;
   note?: string;
+  /** Ranked contacts imported from Excel/CSV workbooks (Founder -> CEO -> CTO -> Recruiting) */
+  contacts?: StartupLeadContact[];
+  selectedContactId?: string;
   /** Tracker ApplicationRecord ID once the user explicitly confirms sending an inquiry */
   linkedAttemptId?: string;
   /** Follow this startup: confirmed careers page or public ATS board metadata */

@@ -6,6 +6,7 @@ import type {
   RealJob,
   StartupLead,
   StartupLeadAtsProvider,
+  StartupLeadContact,
   StartupLeadOpening,
 } from '../types';
 import {
@@ -15,6 +16,15 @@ import {
   type StartupLeadImportPreview,
   type TeamSizeBucket,
 } from '../lib/startupLeadStore';
+import {
+  exportLeadsToCsvBlob,
+  exportLeadsToXlsxBlob,
+  formatContactProvenance,
+  formatContactTierLabel,
+  previewContactImport,
+  sortRankedContacts,
+  type ContactImportPreview,
+} from '../lib/startupLeadContacts';
 import {
   buildCanonicalAtsUrl,
   diffOpeningsWithSeen,
@@ -34,12 +44,14 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Download,
   ExternalLink,
   Mail,
   RefreshCw,
   Search,
   Trash2,
   Upload,
+  Users,
   X,
 } from 'lucide-react';
 
@@ -807,6 +819,240 @@ const LeadFollowBoardPanel: React.FC<LeadFollowBoardPanelProps> = ({
   );
 };
 
+interface StartupContactsImportPanelProps {
+  existingLeads: StartupLead[];
+  onApplyContacts: (preview: ContactImportPreview) => void;
+  onClose: () => void;
+}
+
+const StartupContactsImportPanel: React.FC<StartupContactsImportPanelProps> = ({
+  existingLeads,
+  onApplyContacts,
+  onClose,
+}) => {
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [preview, setPreview] = useState<ContactImportPreview | null>(null);
+  const [isReading, setIsReading] = useState(false);
+
+  const handleFilePicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setIsReading(true);
+    try {
+      const next = await previewContactImport(file, existingLeads);
+      setPreview(next);
+    } finally {
+      setIsReading(false);
+    }
+  };
+
+  return (
+    <section
+      aria-label="Import contacts from Excel or CSV"
+      className="px-4 py-3.5 rounded-md border space-y-3"
+      style={{
+        backgroundColor: 'var(--bg-recessed)',
+        borderColor: 'var(--border-subtle)',
+      }}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-0.5 max-w-xl">
+          <h3 className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+            Import contacts from Excel (.xlsx) or CSV
+          </h3>
+          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+            Reads Apollo <code className="font-mono-data">team_emails</code> and company sheets, matches saved leads by normalized domain, ranks Founder → CEO → CTO → Recruiting, and preserves verified vs. guessed-pattern provenance.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={isReading}
+            onClick={() => fileInputRef.current?.click()}
+            className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-8 px-3 py-1.5 rounded-md border text-xs font-medium transition-colors hover:bg-[var(--bg-hover)]"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-default)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            <Upload className="w-3.5 h-3.5" />
+            <span>{isReading ? 'Reading workbook…' : 'Choose .xlsx / .csv…'}</span>
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
+            onChange={(e) => void handleFilePicked(e)}
+            className="sr-only"
+            aria-label="Choose contacts Excel or CSV file"
+          />
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-xs font-medium px-2 py-1.5 min-h-11 sm:min-h-8 hover:underline"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            Close
+          </button>
+        </div>
+      </div>
+
+      {preview?.fatalError && (
+        <div
+          role="alert"
+          className="px-3.5 py-2.5 rounded-md border text-xs"
+          style={{
+            backgroundColor: 'var(--danger-bg)',
+            borderColor: 'var(--danger-border)',
+            color: 'var(--danger-fg)',
+          }}
+        >
+          Import blocked ({preview.fileName}): {preview.fatalError}
+        </div>
+      )}
+
+      {preview && !preview.fatalError && (
+        <div
+          className="pt-3 border-t space-y-3"
+          style={{ borderColor: 'var(--border-subtle)' }}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+              Contact preview · {preview.fileName} ({preview.sheetSummary})
+            </span>
+            <span className="font-mono-data" style={{ color: 'var(--text-secondary)' }}>
+              <strong style={{ color: 'var(--ok-fg)' }}>+{preview.totalNewContacts} new</strong>
+              {preview.totalUpdatedContacts > 0 ? ` · ~${preview.totalUpdatedContacts} updated` : ''}
+              {' · '}
+              {preview.matchedLeads.length} {preview.matchedLeads.length === 1 ? 'lead' : 'leads'} matched
+              {preview.unmatchedDomains.length > 0 ? ` · ${preview.unmatchedDomains.length} unmatched` : ''}
+              {preview.skippedBlankEmails > 0 ? ` · ${preview.skippedBlankEmails} blank skipped` : ''}
+            </span>
+          </div>
+
+          {preview.matchedLeads.length > 0 ? (
+            <ul
+              className="divide-y border-y max-h-52 overflow-y-auto"
+              style={{ borderColor: 'var(--border-subtle)' }}
+            >
+              {preview.matchedLeads.map((match) => (
+                <li
+                  key={match.leadId}
+                  className="py-2 space-y-1 text-xs"
+                  style={{ borderColor: 'var(--border-subtle)' }}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+                      {match.companyName}{' '}
+                      <span className="font-mono-data font-normal" style={{ color: 'var(--text-muted)' }}>
+                        ({match.domain})
+                      </span>
+                    </span>
+                    <span className="font-mono-data" style={{ color: 'var(--text-secondary)' }}>
+                      +{match.newCount} new{match.updatedCount > 0 ? ` · ~${match.updatedCount} updated` : ''}
+                    </span>
+                  </div>
+                  <div className="space-y-0.5 pl-2">
+                    {match.incomingContacts.slice(0, 4).map((c) => {
+                      const prov = formatContactProvenance(c);
+                      return (
+                        <div key={c.email} className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                          <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
+                            {c.fullName || c.email}
+                          </span>
+                          {c.title && (
+                            <span style={{ color: 'var(--text-secondary)' }}>
+                              {c.title} ({formatContactTierLabel(c.tier)})
+                            </span>
+                          )}
+                          <span className="font-mono-data" style={{ color: 'var(--text-muted)' }}>
+                            {c.email}
+                          </span>
+                          <span
+                            className="font-mono-data"
+                            style={{
+                              color:
+                                prov.tone === 'ok'
+                                  ? 'var(--ok-fg)'
+                                  : prov.tone === 'warn'
+                                    ? 'var(--warn-fg)'
+                                    : 'var(--text-muted)',
+                            }}
+                          >
+                            · {prov.label}
+                          </span>
+                        </div>
+                      );
+                    })}
+                    {match.incomingContacts.length > 4 && (
+                      <div style={{ color: 'var(--text-muted)' }}>
+                        +{match.incomingContacts.length - 4} more contacts for {match.companyName}
+                      </div>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-xs" style={{ color: 'var(--warn-fg)' }}>
+              No rows matched your saved startup lead domains. Import the startup list first, then import contacts.
+            </p>
+          )}
+
+          {preview.unmatchedDomains.length > 0 && (
+            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+              Unmatched domains skipped: {preview.unmatchedDomains.slice(0, 5).join(', ')}
+              {preview.unmatchedDomains.length > 5 ? ` (+${preview.unmatchedDomains.length - 5} more)` : ''}
+            </p>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2.5 pt-0.5">
+            {preview.totalNewContacts + preview.totalUpdatedContacts > 0 ? (
+              <TactileButton
+                size="sm"
+                onClick={() => {
+                  onApplyContacts(preview);
+                  setPreview(null);
+                  onClose();
+                }}
+              >
+                <Check className="w-3.5 h-3.5" />
+                <span>
+                  Apply {preview.totalNewContacts + preview.totalUpdatedContacts}{' '}
+                  {preview.totalNewContacts + preview.totalUpdatedContacts === 1 ? 'contact' : 'contacts'}
+                </span>
+              </TactileButton>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setPreview(null)}
+                className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-8 px-3 py-1.5 rounded-md border text-xs font-medium"
+                style={{
+                  borderColor: 'var(--border-default)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                <span>Done (0 changes)</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setPreview(null)}
+              className="text-xs font-medium px-2 py-1.5 min-h-11 sm:min-h-8 hover:underline"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+};
+
 interface LeadInquiryComposerRowProps {
   lead: StartupLead;
   candidate: CandidateResume | null;
@@ -836,19 +1082,51 @@ const LeadInquiryComposerRow: React.FC<LeadInquiryComposerRowProps> = ({
   onMarkLeadPitched,
   onClose,
 }) => {
+  const rankedContacts = useMemo(
+    () => sortRankedContacts(lead.contacts ?? []),
+    [lead.contacts],
+  );
+  const initialSelectedContact = useMemo(() => {
+    if (lead.selectedContactId) {
+      return rankedContacts.find((c) => c.id === lead.selectedContactId) ?? null;
+    }
+    if (lead.contactEmail) {
+      return (
+        rankedContacts.find(
+          (c) => c.email.toLowerCase() === lead.contactEmail?.trim().toLowerCase(),
+        ) ?? null
+      );
+    }
+    return null;
+  }, [lead.contactEmail, lead.selectedContactId, rankedContacts]);
+
   const [targetRole, setTargetRole] = useState(lead.targetRole ?? DEFAULT_TARGET_ROLE);
-  const [contactEmail, setContactEmail] = useState(lead.contactEmail ?? '');
+  const [selectedContactId, setSelectedContactId] = useState<string>(
+    initialSelectedContact?.id ?? '',
+  );
+  const [contactEmail, setContactEmail] = useState(
+    lead.contactEmail ?? initialSelectedContact?.email ?? '',
+  );
   const [highlight, setHighlight] = useState(lead.highlight ?? '');
+
+  const activeContact = useMemo(
+    () => rankedContacts.find((c) => c.id === selectedContactId) ?? null,
+    [rankedContacts, selectedContactId],
+  );
 
   const touches = useMemo(
     () =>
       buildInternshipInquirySequence(
         lead,
-        { targetRole, highlight },
+        {
+          targetRole,
+          highlight,
+          recipientName: activeContact?.fullName,
+        },
         candidate,
         senderName,
       ),
-    [lead, targetRole, highlight, candidate, senderName],
+    [lead, targetRole, highlight, activeContact?.fullName, candidate, senderName],
   );
 
   const handleRoleChange = (val: string) => {
@@ -856,9 +1134,25 @@ const LeadInquiryComposerRow: React.FC<LeadInquiryComposerRowProps> = ({
     onUpdateLead(lead.id, { targetRole: val.trim() || undefined });
   };
 
+  const handleSelectContact = (contact: StartupLeadContact) => {
+    setSelectedContactId(contact.id);
+    setContactEmail(contact.email);
+    onUpdateLead(lead.id, {
+      selectedContactId: contact.id,
+      contactEmail: contact.email,
+    });
+  };
+
   const handleEmailChange = (val: string) => {
     setContactEmail(val);
-    onUpdateLead(lead.id, { contactEmail: val.trim() || undefined });
+    const matching = rankedContacts.find(
+      (c) => c.email.toLowerCase() === val.trim().toLowerCase(),
+    );
+    setSelectedContactId(matching?.id ?? '');
+    onUpdateLead(lead.id, {
+      contactEmail: val.trim() || undefined,
+      selectedContactId: matching?.id,
+    });
   };
 
   const handleHighlightChange = (val: string) => {
@@ -900,6 +1194,80 @@ const LeadInquiryComposerRow: React.FC<LeadInquiryComposerRowProps> = ({
           <span>Close</span>
         </button>
       </div>
+
+      {/* Ranked Contacts Recipient Picker (Founder -> CEO -> CTO -> Recruiting) */}
+      {rankedContacts.length > 0 && (
+        <div
+          className="space-y-2 pb-3 border-b"
+          style={{ borderColor: 'var(--border-subtle)' }}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
+              Choose a recipient ({rankedContacts.length} imported · ranked Founder → CEO → CTO → Recruiting)
+            </span>
+            {selectedContactId && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedContactId('');
+                  onUpdateLead(lead.id, { selectedContactId: undefined });
+                }}
+                className="hover:underline"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                Use general team greeting
+              </button>
+            )}
+          </div>
+          <div className="space-y-1.5" role="radiogroup" aria-label={`Contacts at ${lead.companyName}`}>
+            {rankedContacts.map((contact) => {
+              const selected = selectedContactId === contact.id;
+              const prov = formatContactProvenance(contact);
+              return (
+                <button
+                  key={contact.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => handleSelectContact(contact)}
+                  className="w-full text-left px-3 py-2 rounded-md border flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-xs transition-colors hover:bg-[var(--bg-hover)]"
+                  style={{
+                    backgroundColor: selected ? 'var(--bg-surface)' : 'transparent',
+                    borderColor: selected ? 'var(--accent)' : 'var(--border-subtle)',
+                  }}
+                >
+                  <div className="min-w-0 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+                      {contact.fullName || 'Unnamed contact'}
+                    </span>
+                    <span style={{ color: 'var(--text-secondary)' }}>
+                      {contact.title || formatContactTierLabel(contact.tier)}
+                    </span>
+                    <span className="font-mono-data" style={{ color: 'var(--text-muted)' }}>
+                      · {formatContactTierLabel(contact.tier)}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 shrink-0 font-mono-data">
+                    <span style={{ color: 'var(--text-primary)' }}>{contact.email}</span>
+                    <span
+                      style={{
+                        color:
+                          prov.tone === 'ok'
+                            ? 'var(--ok-fg)'
+                            : prov.tone === 'warn'
+                              ? 'var(--warn-fg)'
+                              : 'var(--text-muted)',
+                      }}
+                    >
+                      · {prov.label}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* User-provided inquiry details (persisted on lead) */}
       <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
@@ -1013,6 +1381,7 @@ export interface StartupLeadsListProps {
   onChangeSenderName?: (nextName: string) => void;
   onUpdateLead: (leadId: string, patch: Partial<StartupLead>) => void;
   onDeleteLead: (lead: StartupLead) => void;
+  onImportContacts?: (preview: ContactImportPreview) => void;
   onMarkLeadPitched: (
     lead: StartupLead,
     details: {
@@ -1039,6 +1408,7 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
   onChangeSenderName,
   onUpdateLead,
   onDeleteLead,
+  onImportContacts,
   onMarkLeadPitched,
   onLogLeadOpeningApplied,
   onFilterCompanyInFeed,
@@ -1055,6 +1425,8 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
   } | null>(null);
   const [batchProgress, setBatchProgress] = useState<{ current: number; total: number } | null>(null);
   const [batchReport, setBatchReport] = useState<BatchCheckReport | null>(null);
+  const [selectedLeadIds, setSelectedLeadIds] = useState<Set<string>>(() => new Set());
+  const [isContactImportOpen, setIsContactImportOpen] = useState(false);
 
   const localFeedMatchByLeadId = useMemo(() => {
     const map = new Map<string, LocalFeedMatchSummary>();
@@ -1168,9 +1540,66 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
 
   const hasActiveFilters = Boolean(query.trim() || sizeFilter !== 'all' || onlyFollowing || onlyUnpitched);
 
+  const selectedVisibleLeads = visibleLeads.filter((l) => selectedLeadIds.has(l.id));
+  const exportTargets = selectedVisibleLeads.length > 0 ? selectedVisibleLeads : visibleLeads;
+  const allVisibleSelected =
+    visibleLeads.length > 0 && selectedVisibleLeads.length === visibleLeads.length;
+
+  const toggleSelectLead = (leadId: string) => {
+    setSelectedLeadIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(leadId)) next.delete(leadId);
+      else next.add(leadId);
+      return next;
+    });
+  };
+
+  const toggleSelectAllVisible = () => {
+    setSelectedLeadIds((prev) => {
+      const next = new Set(prev);
+      if (allVisibleSelected) {
+        for (const lead of visibleLeads) next.delete(lead.id);
+      } else {
+        for (const lead of visibleLeads) next.add(lead.id);
+      }
+      return next;
+    });
+  };
+
+  const triggerDownload = (blob: Blob, filename: string) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleExportLeads = (format: 'xlsx' | 'csv') => {
+    if (exportTargets.length === 0) return;
+    const stamp = new Date().toISOString().slice(0, 10);
+    if (format === 'xlsx') {
+      triggerDownload(
+        exportLeadsToXlsxBlob(exportTargets),
+        `jobpilot-startup-leads-${stamp}.xlsx`,
+      );
+      toast.success(
+        `Exported ${exportTargets.length} startup ${exportTargets.length === 1 ? 'lead' : 'leads'} to Excel (.xlsx)`,
+      );
+    } else {
+      triggerDownload(
+        exportLeadsToCsvBlob(exportTargets),
+        `jobpilot-startup-leads-${stamp}.csv`,
+      );
+      toast.success(
+        `Exported ${exportTargets.length} startup ${exportTargets.length === 1 ? 'lead' : 'leads'} to CSV`,
+      );
+    }
+  };
+
   return (
     <div className="space-y-4">
-      {/* Filters + Batch Check Followed Boards */}
+      {/* Filters + Batch Check + Excel Round-Trip Actions */}
       <div className="space-y-3">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter startup leads">
@@ -1226,43 +1655,115 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
             </button>
           </div>
 
-          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
-            {followedAtsLeads.length > 0 && (
+          <div className="relative w-full md:w-56 shrink-0">
+            <Search
+              className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              style={{ color: 'var(--text-muted)' }}
+            />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Filter company, domain, niche…"
+              aria-label="Filter startup leads"
+              className="jp-input pl-8 py-1.5 min-h-11 sm:min-h-8 text-xs"
+            />
+          </div>
+        </div>
+
+        {/* Excel Round-Trip & Batch Check Utility Strip */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {onImportContacts && (
               <button
                 type="button"
-                disabled={Boolean(batchProgress)}
-                onClick={() => void handleBatchCheckFollowed()}
-                className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-8 px-2.5 py-1.5 rounded-md border text-xs font-medium transition-colors hover:bg-[var(--bg-hover)] whitespace-nowrap"
+                aria-expanded={isContactImportOpen}
+                onClick={() => setIsContactImportOpen((v) => !v)}
+                className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-8 px-2.5 py-1.5 rounded-md border text-xs font-medium transition-colors hover:bg-[var(--bg-hover)]"
                 style={{
-                  borderColor: 'var(--border-default)',
-                  color: 'var(--text-primary)',
+                  borderColor: isContactImportOpen ? 'var(--accent)' : 'var(--border-default)',
+                  color: isContactImportOpen ? 'var(--accent-text)' : 'var(--text-primary)',
                 }}
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${batchProgress ? 'animate-spin' : ''}`} />
-                <span>
-                  {batchProgress
-                    ? `Checking ${batchProgress.current}/${batchProgress.total}…`
-                    : `Check followed (${followedAtsLeads.length})`}
-                </span>
+                <Users className="w-3.5 h-3.5" />
+                <span>Import contacts (.xlsx)</span>
               </button>
             )}
 
-            <div className="relative flex-1 sm:w-56">
-              <Search
-                className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+            <button
+              type="button"
+              onClick={() => handleExportLeads('xlsx')}
+              className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-8 px-2.5 py-1.5 rounded-md border text-xs font-medium transition-colors hover:bg-[var(--bg-hover)]"
+              style={{
+                borderColor: 'var(--border-default)',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>
+                {selectedVisibleLeads.length > 0
+                  ? `Export selected (${selectedVisibleLeads.length}) .xlsx`
+                  : 'Export leads (.xlsx)'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleExportLeads('csv')}
+              className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-8 px-2.5 py-1.5 rounded-md border text-xs font-medium transition-colors hover:bg-[var(--bg-hover)]"
+              style={{
+                borderColor: 'var(--border-default)',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <span>CSV</span>
+            </button>
+
+            {selectedVisibleLeads.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setSelectedLeadIds(new Set())}
+                className="text-xs px-1.5 hover:underline"
                 style={{ color: 'var(--text-muted)' }}
-              />
-              <input
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Filter company, domain, niche…"
-                aria-label="Filter startup leads"
-                className="jp-input pl-8 py-1.5 min-h-11 sm:min-h-8 text-xs"
-              />
-            </div>
+              >
+                Clear selection
+              </button>
+            )}
           </div>
+
+          {followedAtsLeads.length > 0 && (
+            <button
+              type="button"
+              disabled={Boolean(batchProgress)}
+              onClick={() => void handleBatchCheckFollowed()}
+              className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-8 px-2.5 py-1.5 rounded-md border text-xs font-medium transition-colors hover:bg-[var(--bg-hover)] whitespace-nowrap"
+              style={{
+                borderColor: 'var(--border-default)',
+                color: 'var(--text-primary)',
+              }}
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${batchProgress ? 'animate-spin' : ''}`} />
+              <span>
+                {batchProgress
+                  ? `Checking ${batchProgress.current}/${batchProgress.total}…`
+                  : `Check followed (${followedAtsLeads.length})`}
+              </span>
+            </button>
+          )}
         </div>
+
+        {isContactImportOpen && onImportContacts && (
+          <StartupContactsImportPanel
+            existingLeads={leads}
+            onApplyContacts={(preview) => {
+              onImportContacts(preview);
+              toast.success(
+                `Imported ${preview.totalNewContacts + preview.totalUpdatedContacts} ranked contacts across ${preview.matchedLeads.length} ${preview.matchedLeads.length === 1 ? 'lead' : 'leads'}`,
+              );
+            }}
+            onClose={() => setIsContactImportOpen(false)}
+          />
+        )}
 
         {batchReport && (
           <div
@@ -1317,12 +1818,19 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
       ) : (
         <div className="border-t border-b" style={{ borderColor: 'var(--border-subtle)' }}>
           <div
-            className="hidden md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_minmax(0,1.1fr)_auto] gap-4 py-2.5 text-xs font-mono-data uppercase tracking-wider border-b"
+            className="hidden md:grid md:grid-cols-[auto_minmax(0,2fr)_minmax(0,1.4fr)_minmax(0,1.1fr)_auto] gap-3.5 py-2.5 text-xs font-mono-data uppercase tracking-wider border-b items-center"
             style={{
               borderColor: 'var(--border-subtle)',
               color: 'var(--text-muted)',
             }}
           >
+            <input
+              type="checkbox"
+              checked={allVisibleSelected}
+              onChange={toggleSelectAllVisible}
+              aria-label="Select all visible startup leads"
+              className="h-3.5 w-3.5 rounded accent-[var(--accent)]"
+            />
             <div>Startup</div>
             <div>Details &amp; board</div>
             <div>Outreach</div>
@@ -1360,13 +1868,33 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
               const openingCount = lead.openings?.length ?? 0;
               const internshipCount = lead.openings?.filter((o) => o.isInternship).length ?? 0;
               const newCount = lead.newOpeningCount ?? 0;
+              const isSelected = selectedLeadIds.has(lead.id);
+              const sortedLeadContacts = lead.contacts ? sortRankedContacts(lead.contacts) : [];
+              const topContact = sortedLeadContacts[0] ?? null;
 
               return (
                 <li key={lead.id} style={{ borderColor: 'var(--border-subtle)' }}>
-                  <div className="py-3.5 grid grid-cols-1 md:grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_minmax(0,1.1fr)_auto] gap-3 md:gap-4 md:items-center">
+                  <div className="py-3.5 grid grid-cols-1 md:grid-cols-[auto_minmax(0,2fr)_minmax(0,1.4fr)_minmax(0,1.1fr)_auto] gap-3 md:gap-3.5 md:items-center">
+                    <div className="hidden md:flex items-center">
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={() => toggleSelectLead(lead.id)}
+                        aria-label={`Select ${lead.companyName}`}
+                        className="h-3.5 w-3.5 rounded accent-[var(--accent)]"
+                      />
+                    </div>
+
                     {/* Column 1: Company + domain + provenance */}
                     <div className="min-w-0 space-y-0.5">
                       <div className="flex items-center gap-2 min-w-0">
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => toggleSelectLead(lead.id)}
+                          aria-label={`Select ${lead.companyName} for export`}
+                          className="md:hidden h-4 w-4 rounded accent-[var(--accent)] shrink-0"
+                        />
                         <span
                           className="text-sm font-semibold truncate"
                           style={{ color: 'var(--text-primary)' }}
@@ -1405,8 +1933,31 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
                           </a>
                         )}
                         {lead.dateScraped && <span>Scraped {formatShortDate(lead.dateScraped)}</span>}
-                        {lead.contactEmail && (
-                          <span className="font-mono-data truncate">{lead.contactEmail}</span>
+                        {topContact ? (
+                          <span
+                            className="font-mono-data"
+                            style={{
+                              color:
+                                topContact.source === 'verified'
+                                  ? 'var(--ok-fg)'
+                                  : topContact.source === 'guessed'
+                                    ? 'var(--warn-fg)'
+                                    : 'var(--text-secondary)',
+                            }}
+                          >
+                            {sortedLeadContacts.length}{' '}
+                            {sortedLeadContacts.length === 1 ? 'contact' : 'contacts'} ·{' '}
+                            {formatContactTierLabel(topContact.tier)}{' '}
+                            {topContact.source === 'verified'
+                              ? 'verified'
+                              : topContact.source === 'guessed'
+                                ? '(guessed)'
+                                : ''}
+                          </span>
+                        ) : (
+                          lead.contactEmail && (
+                            <span className="font-mono-data truncate">{lead.contactEmail}</span>
+                          )
                         )}
                       </div>
 

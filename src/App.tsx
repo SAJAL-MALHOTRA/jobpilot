@@ -35,6 +35,10 @@ import {
   readStartupLeadStore,
   writeStartupLeadStore,
 } from './lib/startupLeadStore';
+import {
+  mergeImportedContactsIntoLeads,
+  type ContactImportPreview,
+} from './lib/startupLeadContacts';
 import { addDaysToDateString, SUGGESTED_FOLLOW_UP_DAYS } from './lib/trackerRules';
 import { sanitizeFeedJobs } from './lib/feedHygiene';
 import {
@@ -1001,6 +1005,13 @@ export function App() {
     }));
   }, []);
 
+  const handleImportStartupLeadContacts = useCallback((preview: ContactImportPreview) => {
+    setStartupLeadStore((prev) => ({
+      version: STARTUP_LEAD_STORE_VERSION,
+      items: mergeImportedContactsIntoLeads(prev.items, preview),
+    }));
+  }, []);
+
   /**
    * Explicitly confirms an internship inquiry sent to a StartupLead (or follow-up on an existing one).
    * Reuses the Tracker's confirmation and +7d follow-up behavior, recording at most one attempt per lead.
@@ -1889,6 +1900,7 @@ export function App() {
                     jobs={jobs}
                     startupLeads={startupLeadStore.items}
                     onImportStartupLeads={handleImportStartupLeads}
+                    onImportStartupLeadContacts={handleImportStartupLeadContacts}
                     onUpdateStartupLead={handleUpdateStartupLead}
                     onDeleteStartupLead={handleDeleteStartupLead}
                     onMarkLeadPitched={handleMarkLeadPitched}

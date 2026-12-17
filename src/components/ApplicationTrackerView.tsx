@@ -47,6 +47,7 @@ import {
   StartupLeadsImportPanel,
   StartupLeadsList,
 } from './StartupLeadsSection';
+import type { ContactImportPreview } from '../lib/startupLeadContacts';
 import { TactileButton, Tooltip, TooltipContent, TooltipTrigger } from './ui';
 import { ArrowLeftRight, Check, ChevronDown, ChevronUp, Download, ExternalLink, HelpCircle, Plus, Search, Upload, X } from 'lucide-react';
 
@@ -56,6 +57,7 @@ interface ApplicationTrackerViewProps {
   jobs?: RealJob[];
   startupLeads?: StartupLead[];
   onImportStartupLeads?: (validLeads: StartupLead[]) => void;
+  onImportStartupLeadContacts?: (preview: ContactImportPreview) => void;
   onUpdateStartupLead?: (leadId: string, patch: Partial<StartupLead>) => void;
   onDeleteStartupLead?: (lead: StartupLead) => void;
   onMarkLeadPitched?: (
@@ -224,6 +226,7 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
   jobs = [],
   startupLeads = [],
   onImportStartupLeads,
+  onImportStartupLeadContacts,
   onUpdateStartupLead,
   onDeleteStartupLead,
   onMarkLeadPitched,
@@ -1574,6 +1577,7 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
           onChangeSenderName={onChangeSenderName}
           onUpdateLead={onUpdateStartupLead}
           onDeleteLead={onDeleteStartupLead}
+          onImportContacts={onImportStartupLeadContacts}
           onMarkLeadPitched={onMarkLeadPitched}
           onLogLeadOpeningApplied={onLogLeadOpeningApplied}
           onFilterCompanyInFeed={onFilterCompanyInFeed}

@@ -1,7 +1,10 @@
 import type {
+  ContactConfidence,
+  ContactEmailSource,
   StartupLead,
   StartupLeadAtsProvider,
   StartupLeadCheckStatus,
+  StartupLeadContact,
   StartupLeadOpening,
   StartupLeadStore,
 } from '../types';
@@ -13,6 +16,8 @@ export type TeamSizeBucket = '1-10' | '11-50' | '51-200' | '200+' | 'unknown';
 
 const VALID_ATS_PROVIDERS = new Set<StartupLeadAtsProvider>(['greenhouse', 'lever', 'ashby']);
 const VALID_CHECK_STATUSES = new Set<StartupLeadCheckStatus>(['ok', 'not_found', 'error']);
+const VALID_CONTACT_SOURCES = new Set<ContactEmailSource>(['verified', 'guessed', 'manual', 'unknown']);
+const VALID_CONTACT_CONFIDENCES = new Set<ContactConfidence>(['high', 'low', 'n/a', 'unknown']);
 
 /**
  * Classifies free-form team-size strings (`1-10`, `11-50`, `25`, `51-200`, `500+`) into practical filter buckets.
@@ -501,6 +506,37 @@ function normalizeStoredOpening(raw: unknown): StartupLeadOpening | null {
   };
 }
 
+function normalizeStoredContact(raw: unknown): StartupLeadContact | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+  const id = cleanCell(obj.id);
+  const email = cleanCell(obj.email).toLowerCase();
+  if (!id || !email || !email.includes('@')) return null;
+  const source =
+    typeof obj.source === 'string' && VALID_CONTACT_SOURCES.has(obj.source as ContactEmailSource)
+      ? (obj.source as ContactEmailSource)
+      : 'unknown';
+  const confidence =
+    typeof obj.confidence === 'string' &&
+    VALID_CONTACT_CONFIDENCES.has(obj.confidence as ContactConfidence)
+      ? (obj.confidence as ContactConfidence)
+      : undefined;
+  return {
+    id,
+    fullName: cleanCell(obj.fullName),
+    title: cleanCell(obj.title),
+    email,
+    tier: typeof obj.tier === 'number' && Number.isFinite(obj.tier) ? obj.tier : 4,
+    source,
+    confidence,
+    validation: cleanCell(obj.validation) || undefined,
+    importedAt:
+      typeof obj.importedAt === 'string' && !Number.isNaN(Date.parse(obj.importedAt))
+        ? obj.importedAt
+        : new Date().toISOString(),
+  };
+}
+
 function normalizeStoredLead(raw: Record<string, unknown>): StartupLead | null {
   const id = cleanCell(raw.id);
   const companyName = cleanCell(raw.companyName);
@@ -530,6 +566,10 @@ function normalizeStoredLead(raw: Record<string, unknown>): StartupLead | null {
     ? raw.seenOpeningIds.filter((v): v is string => typeof v === 'string' && v.trim().length > 0).slice(-400)
     : undefined;
 
+  const contacts = Array.isArray(raw.contacts)
+    ? raw.contacts.map(normalizeStoredContact).filter((c): c is StartupLeadContact => c !== null)
+    : undefined;
+
   return {
     id,
     companyName,
@@ -546,6 +586,8 @@ function normalizeStoredLead(raw: Record<string, unknown>): StartupLead | null {
     contactEmail: cleanCell(raw.contactEmail) || undefined,
     highlight: typeof raw.highlight === 'string' && raw.highlight.trim() ? raw.highlight.trim() : undefined,
     note: typeof raw.note === 'string' && raw.note.trim() ? raw.note.trim() : undefined,
+    contacts: contacts && contacts.length > 0 ? contacts : undefined,
+    selectedContactId: cleanCell(raw.selectedContactId) || undefined,
     linkedAttemptId: cleanCell(raw.linkedAttemptId) || undefined,
     careersUrl: normalizeSafeHttpUrl(raw.careersUrl),
     atsProvider,
