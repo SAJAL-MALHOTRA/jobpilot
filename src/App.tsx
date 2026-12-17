@@ -11,6 +11,8 @@ import type {
   JobMatchResult,
   JobsFeedPayload,
   RealJob,
+  StartupLead,
+  StartupLeadStore,
   TrackerPrefill,
 } from './types';
 import {
@@ -24,6 +26,14 @@ import {
   readApplicationStore,
   writeApplicationStore,
 } from './lib/applicationStore';
+import {
+  STARTUP_LEAD_STORE_KEY,
+  STARTUP_LEAD_STORE_VERSION,
+  mergeStartupLeads,
+  migrateStartupLeadStore,
+  readStartupLeadStore,
+  writeStartupLeadStore,
+} from './lib/startupLeadStore';
 import { addDaysToDateString, SUGGESTED_FOLLOW_UP_DAYS } from './lib/trackerRules';
 import { sanitizeFeedJobs } from './lib/feedHygiene';
 import {
@@ -212,6 +222,9 @@ export function App() {
   const [applicationStore, setApplicationStore] = useState<ApplicationStore>(() =>
     readApplicationStore(),
   );
+  const [startupLeadStore, setStartupLeadStore] = useState<StartupLeadStore>(() =>
+    readStartupLeadStore(),
+  );
   const [trackerPrefill, setTrackerPrefill] = useState<TrackerPrefill | null>(null);
 
   const hasCheckout = isCheckoutConfigured();
@@ -342,6 +355,10 @@ export function App() {
     writeApplicationStore(applicationStore);
   }, [applicationStore]);
 
+  useEffect(() => {
+    writeStartupLeadStore(startupLeadStore);
+  }, [startupLeadStore]);
+
   // Multi-tab sync (F23): keep localStorage-backed state aligned across open JobPilot tabs
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
@@ -351,6 +368,16 @@ export function App() {
           setApplicationStore(migrateApplicationStore(JSON.parse(e.newValue)));
         } catch {
           // ignore malformed external writes
+        }
+      } else if (e.key === STARTUP_LEAD_STORE_KEY) {
+        if (!e.newValue) {
+          setStartupLeadStore({ version: STARTUP_LEAD_STORE_VERSION, items: [] });
+        } else {
+          try {
+            setStartupLeadStore(migrateStartupLeadStore(JSON.parse(e.newValue)));
+          } catch {
+            // ignore malformed external writes
+          }
         }
       } else if (e.key === LS_RESUME) {
         if (!e.newValue) {
@@ -943,15 +970,175 @@ export function App() {
     });
   };
 
+  const handleImportStartupLeads = useCallback((validLeads: StartupLead[]) => {
+    setStartupLeadStore((prev) => {
+      const merged = mergeStartupLeads(prev.items, validLeads);
+      return {
+        version: STARTUP_LEAD_STORE_VERSION,
+        items: merged.items,
+      };
+    });
+  }, []);
+
+  const handleUpdateStartupLead = useCallback(
+    (leadId: string, patch: Partial<StartupLead>) => {
+      const nowIso = new Date().toISOString();
+      setStartupLeadStore((prev) => ({
+        version: STARTUP_LEAD_STORE_VERSION,
+        items: prev.items.map((item) =>
+          item.id === leadId ? { ...item, ...patch, updatedAt: nowIso } : item,
+        ),
+      }));
+    },
+    [],
+  );
+
+  const handleDeleteStartupLead = useCallback((lead: StartupLead) => {
+    setStartupLeadStore((prev) => ({
+      version: STARTUP_LEAD_STORE_VERSION,
+      items: prev.items.filter((item) => item.id !== lead.id),
+    }));
+  }, []);
+
+  /**
+   * Explicitly confirms an internship inquiry sent to a StartupLead (or follow-up on an existing one).
+   * Reuses the Tracker's confirmation and +7d follow-up behavior, recording at most one attempt per lead.
+   */
+  const handleMarkLeadPitched = (
+    lead: StartupLead,
+    details: {
+      targetRole: string;
+      contactEmail: string;
+      highlight: string;
+      isFollowUp?: boolean;
+    },
+  ) => {
+    const nowIso = new Date().toISOString();
+    const today = getTodayDateString();
+    const nextSuggestedFollowUp = addDaysToDateString(today, SUGGESTED_FOLLOW_UP_DAYS);
+    const cleanRole = details.targetRole.trim() || 'Software Engineering Intern';
+
+    const existingBefore = applicationStore.items.find(
+      (e) =>
+        (lead.linkedAttemptId && e.id === lead.linkedAttemptId) ||
+        e.sourceLeadId === lead.id,
+    );
+    const leadBefore = startupLeadStore.items.find((l) => l.id === lead.id) ?? lead;
+    const createdAttemptId = existingBefore?.id ?? createAttemptId('cold pitch');
+    const isFollowUpOnExisting = Boolean(
+      details.isFollowUp && existingBefore && existingBefore.status !== 'saved',
+    );
+
+    updateStoreItems((prev) => {
+      const existing = prev.find(
+        (e) =>
+          (lead.linkedAttemptId && e.id === lead.linkedAttemptId) ||
+          e.sourceLeadId === lead.id,
+      );
+      if (existing) {
+        return prev.map((e) => {
+          if (e.id !== existing.id) return e;
+          const nextStatus: ApplicationStatus = e.status === 'saved' ? 'applied' : e.status;
+          const isFollowUp = Boolean(details.isFollowUp && e.status !== 'saved');
+          return {
+            ...e,
+            company: lead.companyName || e.company,
+            role: cleanRole || e.role,
+            kind: 'internship',
+            link: lead.website || lead.wellfoundProfileUrl || e.link,
+            sourceLeadId: lead.id,
+            channel: 'cold pitch',
+            status: nextStatus,
+            appliedOn: e.status === 'saved' ? today : e.appliedOn,
+            statusChangedOn: nextStatus !== e.status ? today : e.statusChangedOn,
+            confirmation: 'confirmed',
+            updatedAt: nowIso,
+            nextFollowUpOn: isFollowUp ? nextSuggestedFollowUp : e.nextFollowUpOn,
+            followUpCount: isFollowUp ? (e.followUpCount ?? 0) + 1 : (e.followUpCount ?? 0),
+            legacyStatus: e.legacyStatus === 'saved' || !e.legacyStatus ? 'pitched' : e.legacyStatus,
+            legacyChannel: 'cold_pitch',
+            sentAt: e.sentAt ?? nowIso,
+          };
+        });
+      }
+
+      return [
+        {
+          id: createdAttemptId,
+          company: lead.companyName,
+          role: cleanRole,
+          kind: 'internship',
+          link: lead.website || lead.wellfoundProfileUrl || undefined,
+          sourceLeadId: lead.id,
+          channel: 'cold pitch',
+          appliedOn: today,
+          status: 'applied',
+          statusChangedOn: today,
+          confirmation: 'confirmed',
+          updatedAt: nowIso,
+          note: lead.note,
+          legacyStatus: 'pitched',
+          legacyChannel: 'cold_pitch',
+          savedAt: nowIso,
+          sentAt: nowIso,
+          followUpCount: 0,
+        },
+        ...prev,
+      ];
+    });
+
+    setStartupLeadStore((prev) => ({
+      version: STARTUP_LEAD_STORE_VERSION,
+      items: prev.items.map((item) =>
+        item.id === lead.id
+          ? {
+              ...item,
+              targetRole: cleanRole,
+              contactEmail: details.contactEmail.trim() || item.contactEmail,
+              highlight: details.highlight.trim() || item.highlight,
+              linkedAttemptId: createdAttemptId,
+              updatedAt: nowIso,
+            }
+          : item,
+      ),
+    }));
+
+    toast.success(
+      isFollowUpOnExisting
+        ? `Logged follow-up for ${lead.companyName} — next reminder +${SUGGESTED_FOLLOW_UP_DAYS}d`
+        : `Marked internship pitch sent to ${lead.companyName}`,
+      {
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            if (existingBefore) {
+              updateStoreItems((prev) =>
+                prev.map((e) => (e.id === existingBefore.id ? existingBefore : e)),
+              );
+            } else {
+              updateStoreItems((prev) => prev.filter((e) => e.id !== createdAttemptId));
+            }
+            setStartupLeadStore((prev) => ({
+              version: STARTUP_LEAD_STORE_VERSION,
+              items: prev.items.map((item) => (item.id === leadBefore.id ? leadBefore : item)),
+            }));
+          },
+        },
+      },
+    );
+  };
+
   const handleClearLocalData = () => {
     hadCandidateRef.current = false;
     setCandidate(null);
     setSenderNameOverride('');
     setApplicationStore({ version: APPLICATION_STORE_VERSION, items: [] });
+    setStartupLeadStore({ version: STARTUP_LEAD_STORE_VERSION, items: [] });
     setIsPro(false);
     try {
       localStorage.removeItem(LS_RESUME);
       localStorage.removeItem(LS_SAVED);
+      localStorage.removeItem(STARTUP_LEAD_STORE_KEY);
       localStorage.removeItem(LS_LAST_VISIT);
       localStorage.removeItem(LS_PRO_PREVIEW);
       localStorage.removeItem(LS_SENDER_NAME);
@@ -1649,6 +1836,11 @@ export function App() {
                     key={trackerPrefill?.nonce ?? 0}
                     items={applicationStore.items}
                     store={applicationStore}
+                    startupLeads={startupLeadStore.items}
+                    onImportStartupLeads={handleImportStartupLeads}
+                    onUpdateStartupLead={handleUpdateStartupLead}
+                    onDeleteStartupLead={handleDeleteStartupLead}
+                    onMarkLeadPitched={handleMarkLeadPitched}
                     matchById={matchById}
                     candidate={candidate}
                     senderName={effectiveSenderName}

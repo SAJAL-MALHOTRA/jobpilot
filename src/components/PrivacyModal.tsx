@@ -147,9 +147,9 @@ export const PrivacyModal: React.FC<PrivacyModalProps> = ({
             3. Local browser storage
           </h3>
           <p className="text-xs leading-relaxed">
-            Parsed resume text, saved roles, notes, and theme preference stay strictly in{' '}
+            Parsed resume text, saved roles, imported startup leads, notes, and theme preference stay strictly in{' '}
             <code className="font-mono-data">localStorage</code> on this device. Use{' '}
-            <strong>Clear local data</strong> below to wipe your resume, tracked applications, and saved state immediately (theme preference is kept).
+            <strong>Clear local data</strong> below to wipe your resume, tracked applications, startup leads, and saved state immediately (theme preference is kept).
           </p>
         </div>
       </div>

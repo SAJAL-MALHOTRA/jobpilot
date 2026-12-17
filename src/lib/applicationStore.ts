@@ -210,6 +210,8 @@ function normalizeRecord(
     link: typeof raw.link === 'string' && raw.link.trim() ? raw.link.trim() : undefined,
     sourceJobId:
       typeof raw.sourceJobId === 'string' && raw.sourceJobId.trim() ? raw.sourceJobId : undefined,
+    sourceLeadId:
+      typeof raw.sourceLeadId === 'string' && raw.sourceLeadId.trim() ? raw.sourceLeadId : undefined,
     channel,
     appliedOn,
     status,

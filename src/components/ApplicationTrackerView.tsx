@@ -9,6 +9,7 @@ import type {
   CandidateResume,
   JobMatchResult,
   ReplyAttribution,
+  StartupLead,
   TrackerPrefill,
 } from '../types';
 import {
@@ -40,12 +41,29 @@ import {
   buildOutreachSequence,
   resolveEffectiveSenderName,
 } from '../lib/pitchBuilder';
+import {
+  StartupLeadsImportPanel,
+  StartupLeadsList,
+} from './StartupLeadsSection';
 import { TactileButton, Tooltip, TooltipContent, TooltipTrigger } from './ui';
 import { ArrowLeftRight, Check, ChevronDown, ChevronUp, Download, ExternalLink, HelpCircle, Plus, Search, Upload, X } from 'lucide-react';
 
 interface ApplicationTrackerViewProps {
   items: ApplicationRecord[];
   store?: ApplicationStore;
+  startupLeads?: StartupLead[];
+  onImportStartupLeads?: (validLeads: StartupLead[]) => void;
+  onUpdateStartupLead?: (leadId: string, patch: Partial<StartupLead>) => void;
+  onDeleteStartupLead?: (lead: StartupLead) => void;
+  onMarkLeadPitched?: (
+    lead: StartupLead,
+    details: {
+      targetRole: string;
+      contactEmail: string;
+      highlight: string;
+      isFollowUp?: boolean;
+    },
+  ) => void;
   matchById: Map<string, JobMatchResult>;
   candidate?: CandidateResume | null;
   senderName?: string;
@@ -198,6 +216,11 @@ const NonEmptyRowInput: React.FC<NonEmptyRowInputProps> = ({
 export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
   items,
   store,
+  startupLeads = [],
+  onImportStartupLeads,
+  onUpdateStartupLead,
+  onDeleteStartupLead,
+  onMarkLeadPitched,
   matchById,
   candidate = null,
   senderName = '',
@@ -247,6 +270,8 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
   const [followUpNameInput, setFollowUpNameInput] = useState('');
   const [lastSavedRowId, setLastSavedRowId] = useState<string | null>(null);
   const [isJsonPanelOpen, setIsJsonPanelOpen] = useState(false);
+  const [isLeadImportOpen, setIsLeadImportOpen] = useState(false);
+  const [activeSection, setActiveSection] = useState<'applications' | 'leads'>('applications');
   const [jsonImportErrors, setJsonImportErrors] = useState<string[]>([]);
   const [jsonImportFileName, setJsonImportFileName] = useState<string>('');
   const [jsonMergePreview, setJsonMergePreview] = useState<PortableMergePreview | null>(null);
@@ -405,6 +430,7 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
 
   const openBlankAddForm = () => {
     resetForm();
+    setActiveSection('applications');
     setIsAddOpen(true);
   };
 
@@ -980,6 +1006,22 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
     });
   }, [onlyNeedsFollowUp, query, resolvedItems, statusGroup]);
 
+  const attemptsById = useMemo(() => {
+    const map = new Map<string, ApplicationRecord>();
+    for (const item of items) map.set(item.id, item);
+    return map;
+  }, [items]);
+
+  const attemptsByLeadId = useMemo(() => {
+    const map = new Map<string, ApplicationRecord>();
+    for (const item of items) {
+      if (item.sourceLeadId && !map.has(item.sourceLeadId)) {
+        map.set(item.sourceLeadId, item);
+      }
+    }
+    return map;
+  }, [items]);
+
   const isEmpty = resolvedItems.length === 0;
 
   return (
@@ -1014,11 +1056,31 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          {onImportStartupLeads && (
+            <button
+              type="button"
+              aria-expanded={isLeadImportOpen}
+              onClick={() => {
+                setIsLeadImportOpen((v) => !v);
+                setIsJsonPanelOpen(false);
+              }}
+              className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-8 text-xs font-medium px-2.5 py-2 rounded-md border transition-colors hover:bg-[var(--bg-hover)]"
+              style={{
+                borderColor: isLeadImportOpen ? 'var(--accent)' : 'var(--border-default)',
+                color: isLeadImportOpen ? 'var(--accent-text)' : 'var(--text-secondary)',
+              }}
+            >
+              <Upload className="w-3.5 h-3.5" />
+              <span>Import startup leads</span>
+            </button>
+          )}
+
           <button
             type="button"
             aria-expanded={isJsonPanelOpen}
             onClick={() => {
               setIsJsonPanelOpen((v) => !v);
+              setIsLeadImportOpen(false);
               setJsonImportErrors([]);
               setJsonMergePreview(null);
             }}
@@ -1056,6 +1118,24 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
           )}
         </div>
       </div>
+
+      {/* Startup Leads CSV / JSON Import Drawer (with valid/duplicate/invalid preview before save) */}
+      {isLeadImportOpen && onImportStartupLeads && (
+        <StartupLeadsImportPanel
+          existingLeads={startupLeads}
+          onCommitImport={(validLeads, preview) => {
+            onImportStartupLeads(validLeads);
+            setIsLeadImportOpen(false);
+            setActiveSection('leads');
+            toast.success(
+              `Saved ${validLeads.length} startup ${validLeads.length === 1 ? 'lead' : 'leads'}${
+                preview.duplicates.length > 0 ? ` (${preview.duplicates.length} duplicate skipped)` : ''
+              }`,
+            );
+          }}
+          onClose={() => setIsLeadImportOpen(false)}
+        />
+      )}
 
       {/* Validated, Previewed, Idempotent JSON Snapshot Exchange */}
       {isJsonPanelOpen && (
@@ -1429,8 +1509,74 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
         </form>
       )}
 
+      {/* Section Switcher: Applications vs. Imported Startup Leads */}
+      {(startupLeads.length > 0 || activeSection === 'leads') && (
+        <div
+          role="tablist"
+          aria-label="Tracker sections"
+          className="flex items-center gap-5 border-b"
+          style={{ borderColor: 'var(--border-subtle)' }}
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSection === 'applications'}
+            onClick={() => setActiveSection('applications')}
+            className="inline-flex items-center gap-1.5 text-xs py-2.5 min-h-11 sm:min-h-8 border-b-2 transition-colors"
+            style={{
+              color: activeSection === 'applications' ? 'var(--text-primary)' : 'var(--text-muted)',
+              fontWeight: activeSection === 'applications' ? 600 : 500,
+              borderColor: activeSection === 'applications' ? 'var(--text-primary)' : 'transparent',
+            }}
+          >
+            <span>Applications</span>
+            <span className="font-mono-data text-xs tabular-nums">{resolvedItems.length}</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSection === 'leads'}
+            onClick={() => setActiveSection('leads')}
+            className="inline-flex items-center gap-1.5 text-xs py-2.5 min-h-11 sm:min-h-8 border-b-2 transition-colors"
+            style={{
+              color: activeSection === 'leads' ? 'var(--text-primary)' : 'var(--text-muted)',
+              fontWeight: activeSection === 'leads' ? 600 : 500,
+              borderColor: activeSection === 'leads' ? 'var(--text-primary)' : 'transparent',
+            }}
+          >
+            <span>Startup leads</span>
+            <span className="font-mono-data text-xs tabular-nums">{startupLeads.length}</span>
+          </button>
+        </div>
+      )}
+
+      {activeSection === 'leads' && onUpdateStartupLead && onDeleteStartupLead && onMarkLeadPitched && (
+        <StartupLeadsList
+          leads={startupLeads}
+          attemptsById={attemptsById}
+          attemptsByLeadId={attemptsByLeadId}
+          candidate={candidate}
+          senderName={senderName}
+          onChangeSenderName={onChangeSenderName}
+          onUpdateLead={onUpdateStartupLead}
+          onDeleteLead={onDeleteStartupLead}
+          onMarkLeadPitched={onMarkLeadPitched}
+          onOpenImportPanel={() => {
+            setIsLeadImportOpen(true);
+            setIsJsonPanelOpen(false);
+          }}
+          onViewInApplications={(companyName) => {
+            setActiveSection('applications');
+            setStatusGroup('all');
+            setOnlyNeedsFollowUp(false);
+            setQuery(companyName);
+          }}
+        />
+      )}
+
       {/* Empty State: Strictly One Sentence + Add Button, Nothing Else */}
-      {isEmpty && !isAddOpen ? (
+      {activeSection === 'applications' && isEmpty && !isAddOpen ? (
         <div className="py-16 sm:py-24 flex flex-col items-start gap-5">
           <p className="text-sm sm:text-base max-w-md" style={{ color: 'var(--text-secondary)' }}>
             Track every internship and job application here so nothing slips past an OA or follow-up.
@@ -1443,7 +1589,7 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
       ) : null}
 
       {/* Filter & Search Bar + Hairline List */}
-      {!isEmpty && (
+      {activeSection === 'applications' && !isEmpty && (
         <div className="space-y-4">
           <div
             className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b"

@@ -2,7 +2,7 @@
 // Grounds every note in the candidate's #1 role-relevant resume bullet (via tailorEngine)
 // and provides deterministic hiring-manager search links when no email is posted.
 
-import type { CandidateResume, JobMatchResult, RealJob } from '../types';
+import type { CandidateResume, JobMatchResult, RealJob, StartupLead } from '../types';
 import { buildTailoredResume } from './tailorEngine';
 
 export interface HiringContactLinks {
@@ -485,4 +485,103 @@ Following up on my application for ${roleShort}. ${stackPhrase}${linkSentence} L
 Best,
 ${signoff}`,
   };
+}
+
+export interface InternshipInquiryInput {
+  targetRole: string;
+  highlight: string;
+}
+
+/**
+ * Generates an honest, concise internship inquiry sequence for an imported company lead
+ * (without assuming an open posting exists). Relies strictly on details the user provides
+ * or confirms, explicitly asks whether the startup takes interns, and keeps Day 0 <= 95 words.
+ */
+export function buildInternshipInquirySequence(
+  lead: Pick<StartupLead, 'companyName' | 'niche'>,
+  input: InternshipInquiryInput,
+  candidate: CandidateResume | null,
+  senderNameOverride?: string,
+): OutreachTouch[] {
+  const companyName = cleanCompanyName(lead.companyName || 'your team');
+  const roleShort = cleanRoleTitle(input.targetRole.trim() || 'Software Engineering Intern');
+  const effectiveName = resolveEffectiveSenderName(candidate, senderNameOverride);
+  const signoff = effectiveName || '[Your name]';
+  const rawHighlight = input.highlight.replace(/\s+/g, ' ').trim();
+  const cleanHighlight = rawHighlight ? truncateCleanClause(rawHighlight, 155) : '';
+  const cleanNiche = (lead.niche ?? '').replace(/\s+/g, ' ').trim();
+  const nichePhrase =
+    cleanNiche && cleanNiche.length <= 48 && !/[|;]/.test(cleanNiche)
+      ? ` in ${cleanNiche}`
+      : '';
+  const linkLine = candidate?.githubUrl ? `\nCode: ${candidate.githubUrl}` : '';
+
+  const subject = effectiveName
+    ? `Internship inquiry (${roleShort}) — ${effectiveName}`
+    : `Internship inquiry — ${roleShort}`;
+
+  const composeDay0 = (includeNiche: boolean, highlightMaxChars: number): string => {
+    const highlightText = rawHighlight ? truncateCleanClause(rawHighlight, highlightMaxChars) : '';
+    const opener = `I came across ${companyName}${includeNiche ? nichePhrase : ''} and wanted to ask whether your team takes interns for ${roleShort} work.`;
+    const proofParagraph = highlightText
+      ? `Relevant background: ${highlightText}`
+      : `I'd be glad to share a short project link and resume tailored to what your team is building.`;
+
+    return `Hi ${companyName} team,
+
+${opener}
+
+${proofParagraph}${linkLine}
+
+Would you be open to a quick 15-minute chat, or pointing me to the right person if you take interns?
+
+Best,
+${signoff}`;
+  };
+
+  let day0Body = composeDay0(true, 155);
+  if (countWords(day0Body) > 95) {
+    day0Body = composeDay0(false, 130);
+  }
+  if (countWords(day0Body) > 95) {
+    day0Body = composeDay0(false, 90);
+  }
+
+  const day4Highlight = cleanHighlight
+    ? ` My background (${cleanHighlight.replace(/\.$/, '')}) maps closely to hands-on ${roleShort} work.`
+    : '';
+  const day4Body = `Hi ${companyName} team,
+
+Following up briefly on my note asking whether ${companyName} takes interns for ${roleShort} work.${day4Highlight} Happy to send a short repo link or resume if useful — otherwise no worries if you aren't taking interns right now.
+
+Best,
+${signoff}`;
+
+  const day9Body = `Hi ${companyName} team,
+
+Closing the loop so I don't crowd your inbox — assuming timing for an internship isn't aligned right now. Wishing the ${companyName} team a strong quarter, and if an ${roleShort} spot opens up later, feel free to reply anytime.
+
+Best,
+${signoff}`;
+
+  return [
+    {
+      day: 0,
+      label: 'Day 0 — Internship Inquiry',
+      subject,
+      body: day0Body,
+    },
+    {
+      day: 4,
+      label: 'Day 4 — Short Follow-Up',
+      subject: `Re: ${subject}`,
+      body: day4Body,
+    },
+    {
+      day: 9,
+      label: 'Day 9 — Polite Close-the-Loop',
+      subject: `Re: ${subject}`,
+      body: day9Body,
+    },
+  ];
 }

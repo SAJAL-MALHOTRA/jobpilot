@@ -5,28 +5,11 @@ import {
   buildOutreachSequence,
   countWords,
   resolveEffectiveSenderName,
+  type OutreachTouch,
 } from '../lib/pitchBuilder';
 import { trackEvent } from '../lib/analytics';
 import { Button, Chip, Tabs } from './ui';
-import { Check, Copy, ExternalLink, Mail, Send } from 'lucide-react';
-
-export interface PitchComposerProps {
-  idPrefix: string;
-  match: JobMatchResult;
-  candidate: CandidateResume | null;
-  senderName?: string;
-  onChangeSenderName?: (nextName: string) => void;
-  isPro?: boolean;
-  onOpenPricing?: () => void;
-  /** Explicit confirmation callback — never fired merely by copying or opening compose. */
-  onMarkPitched?: (jobId: string, opts?: { isFollowUp?: boolean }) => void;
-  /** Whether a confirmed cold-pitch attempt already exists for this job. */
-  hasConfirmedPitch?: boolean;
-  stickyActions?: boolean;
-  rows?: number;
-  /** Increment to focus the "Your name" input if `[Your name]` is still present. */
-  focusGuardNonce?: number;
-}
+import { Check, Copy, ExternalLink, Mail, RotateCcw, Send } from 'lucide-react';
 
 interface TouchDraft {
   subject: string;
@@ -34,6 +17,7 @@ interface TouchDraft {
 }
 
 const NAME_PLACEHOLDER = '[Your name]';
+const SIMPLE_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function replaceSignoffToken(body: string, prevToken: string, nextToken: string): string {
   const idx = body.lastIndexOf(prevToken);
@@ -41,43 +25,80 @@ function replaceSignoffToken(body: string, prevToken: string, nextToken: string)
   return body.slice(0, idx) + nextToken + body.slice(idx + prevToken.length);
 }
 
+export interface OutreachDraftComposerProps {
+  idPrefix: string;
+  touches: OutreachTouch[];
+  recipientEmail?: string;
+  day0Hint: string;
+  candidate: CandidateResume | null;
+  senderName?: string;
+  onChangeSenderName?: (nextName: string) => void;
+  isPro?: boolean;
+  onOpenPricing?: () => void;
+  /** Explicit confirmation callback — never fired merely by copying or opening compose. */
+  onMarkSent?: (opts?: { isFollowUp?: boolean }) => void;
+  /** Whether a confirmed cold-pitch attempt already exists for this target. */
+  hasConfirmedSent?: boolean;
+  /** Optional analytics source tag */
+  analyticsSourceType?: string;
+  stickyActions?: boolean;
+  rows?: number;
+  /** Increment to focus the "Your name" input if `[Your name]` is still present. */
+  focusGuardNonce?: number;
+}
+
 /**
- * Unified Cold Pitch & Follow-Up Composer shared across LiveFeedView (#/jobs) and JobDetailSheet.
- * Persists user-entered sender name across roles and blocks copying/mailing literal `[Your name]`.
+ * Shared outreach draft editor, sign-off guardrail, Copy / Gmail / Mailto controls,
+ * and explicit "Mark pitch sent" confirmation bar.
+ * Used by both job-backed PitchComposer and Startup Lead internship inquiries.
  */
-export const PitchComposer: React.FC<PitchComposerProps> = ({
+export const OutreachDraftComposer: React.FC<OutreachDraftComposerProps> = ({
   idPrefix,
-  match,
+  touches,
+  recipientEmail = '',
+  day0Hint,
   candidate,
   senderName = '',
   onChangeSenderName,
   isPro = true,
   onOpenPricing,
-  onMarkPitched,
-  hasConfirmedPitch = false,
+  onMarkSent,
+  hasConfirmedSent = false,
+  analyticsSourceType = 'hn',
   stickyActions = false,
   rows = 10,
   focusGuardNonce = 0,
 }) => {
   const effectiveInitialName = resolveEffectiveSenderName(candidate, senderName);
-  const hasProofBullet = Boolean(
-    candidate && (candidate.metricSnippets.length > 0 || candidate.wordCount >= 45),
-  );
-  const touches = useMemo(
-    () => buildOutreachSequence(match, candidate, senderName),
-    [match, candidate, senderName],
+  const touchesSignature = useMemo(
+    () => touches.map((t) => `${t.subject}\u0000${t.body}`).join('\u0001'),
+    [touches],
   );
 
   const [activeTouchIdx, setActiveTouchIdx] = useState(0);
   const [drafts, setDrafts] = useState<TouchDraft[]>(() =>
     touches.map((t) => ({ subject: t.subject, body: t.body })),
   );
+  const [dirtyTouches, setDirtyTouches] = useState<boolean[]>(() => touches.map(() => false));
+  const [syncedSignature, setSyncedSignature] = useState(touchesSignature);
   const [syncedSenderName, setSyncedSenderName] = useState(effectiveInitialName);
   const [localName, setLocalName] = useState(effectiveInitialName);
   const [showNameInput, setShowNameInput] = useState(() => !effectiveInitialName);
   const [nameError, setNameError] = useState<string | null>(null);
   const [copiedTouchIdx, setCopiedTouchIdx] = useState<number | null>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
+
+  // Sync upstream template changes (e.g. target role or highlight edited) into untouched tabs only
+  if (touchesSignature !== syncedSignature) {
+    setSyncedSignature(touchesSignature);
+    setDrafts((prev) =>
+      touches.map((t, idx) =>
+        dirtyTouches[idx] && prev[idx]
+          ? prev[idx]
+          : { subject: t.subject, body: t.body },
+      ),
+    );
+  }
 
   if (effectiveInitialName !== syncedSenderName) {
     const prevToken = localName.trim() || NAME_PLACEHOLDER;
@@ -103,6 +124,7 @@ export const PitchComposer: React.FC<PitchComposerProps> = ({
   const hasNamePlaceholder = activeDraft.body.includes(NAME_PLACEHOLDER);
   const showNameGuardrail = hasNamePlaceholder || showNameInput;
   const isLockedProTouch = activeTouchIdx > 0 && !isPro;
+  const isActiveTouchDirty = Boolean(dirtyTouches[activeTouchIdx]);
 
   useEffect(() => {
     if (focusGuardNonce > 0 && hasNamePlaceholder) {
@@ -134,9 +156,24 @@ export const PitchComposer: React.FC<PitchComposerProps> = ({
     setDrafts((prev) =>
       prev.map((d, idx) => (idx === activeTouchIdx ? { ...d, ...patch } : d)),
     );
+    setDirtyTouches((prev) =>
+      prev.map((flag, idx) => (idx === activeTouchIdx ? true : flag)),
+    );
     if (patch.body !== undefined && !patch.body.includes(NAME_PLACEHOLDER)) {
       setNameError(null);
     }
+  };
+
+  const handleResetActiveDraft = () => {
+    if (!activeTouch) return;
+    setDrafts((prev) =>
+      prev.map((d, idx) =>
+        idx === activeTouchIdx ? { subject: activeTouch.subject, body: activeTouch.body } : d,
+      ),
+    );
+    setDirtyTouches((prev) =>
+      prev.map((flag, idx) => (idx === activeTouchIdx ? false : flag)),
+    );
   };
 
   const guardMissingName = (): boolean => {
@@ -153,8 +190,8 @@ export const PitchComposer: React.FC<PitchComposerProps> = ({
 
   const handleConfirmPitchSent = () => {
     if (guardMissingName()) return;
-    const isFollowUp = activeTouchIdx > 0 && hasConfirmedPitch;
-    onMarkPitched?.(match.job.id, { isFollowUp });
+    const isFollowUp = activeTouchIdx > 0 && hasConfirmedSent;
+    onMarkSent?.({ isFollowUp });
   };
 
   const handleCopyDraft = async () => {
@@ -164,17 +201,17 @@ export const PitchComposer: React.FC<PitchComposerProps> = ({
         `Subject: ${activeDraft.subject}\n\n${activeDraft.body}`,
       );
       setCopiedTouchIdx(activeTouchIdx);
-      trackEvent('pitch_copied', { sourceType: match.job.sourceType ?? 'hn' });
-      const isFollowUp = activeTouchIdx > 0 && hasConfirmedPitch;
+      trackEvent('pitch_copied', { sourceType: analyticsSourceType });
+      const isFollowUp = activeTouchIdx > 0 && hasConfirmedSent;
       toast.success(
         isFollowUp
           ? 'Follow-up draft copied — confirm once you hit Send'
           : 'Draft copied — click Mark pitch sent once you send it',
-        onMarkPitched
+        onMarkSent
           ? {
               action: {
                 label: isFollowUp ? 'Log follow-up sent' : 'Mark pitch sent',
-                onClick: () => onMarkPitched(match.job.id, { isFollowUp }),
+                onClick: () => onMarkSent({ isFollowUp }),
               },
             }
           : undefined,
@@ -190,26 +227,29 @@ export const PitchComposer: React.FC<PitchComposerProps> = ({
       e.preventDefault();
       return;
     }
-    const isFollowUp = activeTouchIdx > 0 && hasConfirmedPitch;
+    const isFollowUp = activeTouchIdx > 0 && hasConfirmedSent;
     toast(
       `${clientLabel} draft opened — confirm once you hit Send`,
-      onMarkPitched
+      onMarkSent
         ? {
             action: {
               label: isFollowUp ? 'Log follow-up sent' : 'Mark pitch sent',
-              onClick: () => onMarkPitched(match.job.id, { isFollowUp }),
+              onClick: () => onMarkSent({ isFollowUp }),
             },
           }
         : undefined,
     );
   };
 
-  const mailtoHref = match.job.contactEmail
-    ? `mailto:${encodeURIComponent(match.job.contactEmail)}?subject=${encodeURIComponent(activeDraft.subject)}&body=${encodeURIComponent(activeDraft.body)}`
+  const cleanEmail = recipientEmail.trim();
+  const validRecipientEmail = SIMPLE_EMAIL_RE.test(cleanEmail) ? cleanEmail : '';
+
+  const mailtoHref = validRecipientEmail
+    ? `mailto:${encodeURIComponent(validRecipientEmail)}?subject=${encodeURIComponent(activeDraft.subject)}&body=${encodeURIComponent(activeDraft.body)}`
     : null;
 
-  const gmailHref = match.job.contactEmail
-    ? `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(match.job.contactEmail)}&su=${encodeURIComponent(activeDraft.subject)}&body=${encodeURIComponent(activeDraft.body)}`
+  const gmailHref = validRecipientEmail
+    ? `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(validRecipientEmail)}&su=${encodeURIComponent(activeDraft.subject)}&body=${encodeURIComponent(activeDraft.body)}`
     : null;
 
   const touchPanelId = `${idPrefix}-touch-tabpanel`;
@@ -232,9 +272,22 @@ export const PitchComposer: React.FC<PitchComposerProps> = ({
         />
 
         {!isLockedProTouch && (
-          <Chip variant={currentWordCount <= 95 ? 'ok' : 'warn'}>
-            {currentWordCount} words · {currentWordCount <= 95 ? 'Ideal ≤95' : 'Trim for higher reply rate'}
-          </Chip>
+          <div className="flex items-center gap-2">
+            {isActiveTouchDirty && (
+              <button
+                type="button"
+                onClick={handleResetActiveDraft}
+                className="inline-flex items-center gap-1 text-xs hover:underline"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>Reset draft</span>
+              </button>
+            )}
+            <Chip variant={currentWordCount <= 95 ? 'ok' : 'warn'}>
+              {currentWordCount} words · {currentWordCount <= 95 ? 'Ideal ≤95' : 'Trim for higher reply rate'}
+            </Chip>
+          </div>
         )}
       </div>
 
@@ -262,11 +315,7 @@ export const PitchComposer: React.FC<PitchComposerProps> = ({
         ) : (
           <>
             <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-              {activeTouchIdx === 0
-                ? hasProofBullet
-                  ? 'Grounded in your top role-matched CV bullet. Edit freely before sending.'
-                  : 'Matched from your quick stack. Add a concrete proof line or edit freely before sending.'
-                : activeTouch?.label}
+              {activeTouchIdx === 0 ? day0Hint : activeTouch?.label}
             </p>
 
             {showNameGuardrail && (
@@ -393,22 +442,22 @@ export const PitchComposer: React.FC<PitchComposerProps> = ({
                 </Button>
               )}
 
-              {onMarkPitched && (
+              {onMarkSent && (
                 <Button
-                  variant={hasConfirmedPitch && activeTouchIdx === 0 ? 'ghost' : 'secondary'}
+                  variant={hasConfirmedSent && activeTouchIdx === 0 ? 'ghost' : 'secondary'}
                   size="sm"
                   onClick={handleConfirmPitchSent}
                   className={stickyActions ? 'ml-auto' : undefined}
                 >
-                  {hasConfirmedPitch && activeTouchIdx === 0 ? (
+                  {hasConfirmedSent && activeTouchIdx === 0 ? (
                     <Check className="w-3.5 h-3.5" style={{ color: 'var(--ok-fg)' }} />
                   ) : (
                     <Send className="w-3.5 h-3.5" />
                   )}
                   <span>
-                    {activeTouchIdx > 0 && hasConfirmedPitch
+                    {activeTouchIdx > 0 && hasConfirmedSent
                       ? 'Log follow-up sent'
-                      : hasConfirmedPitch
+                      : hasConfirmedSent
                         ? 'Pitch sent'
                         : 'Mark pitch sent'}
                   </span>
@@ -419,5 +468,74 @@ export const PitchComposer: React.FC<PitchComposerProps> = ({
         )}
       </div>
     </div>
+  );
+};
+
+export interface PitchComposerProps {
+  idPrefix: string;
+  match: JobMatchResult;
+  candidate: CandidateResume | null;
+  senderName?: string;
+  onChangeSenderName?: (nextName: string) => void;
+  isPro?: boolean;
+  onOpenPricing?: () => void;
+  /** Explicit confirmation callback — never fired merely by copying or opening compose. */
+  onMarkPitched?: (jobId: string, opts?: { isFollowUp?: boolean }) => void;
+  /** Whether a confirmed cold-pitch attempt already exists for this job. */
+  hasConfirmedPitch?: boolean;
+  stickyActions?: boolean;
+  rows?: number;
+  /** Increment to focus the "Your name" input if `[Your name]` is still present. */
+  focusGuardNonce?: number;
+}
+
+/**
+ * Unified Cold Pitch & Follow-Up Composer shared across LiveFeedView (#/jobs) and JobDetailSheet.
+ * Persists user-entered sender name across roles and blocks copying/mailing literal `[Your name]`.
+ */
+export const PitchComposer: React.FC<PitchComposerProps> = ({
+  idPrefix,
+  match,
+  candidate,
+  senderName = '',
+  onChangeSenderName,
+  isPro = true,
+  onOpenPricing,
+  onMarkPitched,
+  hasConfirmedPitch = false,
+  stickyActions = false,
+  rows = 10,
+  focusGuardNonce = 0,
+}) => {
+  const hasProofBullet = Boolean(
+    candidate && (candidate.metricSnippets.length > 0 || candidate.wordCount >= 45),
+  );
+  const touches = useMemo(
+    () => buildOutreachSequence(match, candidate, senderName),
+    [match, candidate, senderName],
+  );
+
+  return (
+    <OutreachDraftComposer
+      idPrefix={idPrefix}
+      touches={touches}
+      recipientEmail={match.job.contactEmail}
+      day0Hint={
+        hasProofBullet
+          ? 'Grounded in your top role-matched CV bullet. Edit freely before sending.'
+          : 'Matched from your quick stack. Add a concrete proof line or edit freely before sending.'
+      }
+      candidate={candidate}
+      senderName={senderName}
+      onChangeSenderName={onChangeSenderName}
+      isPro={isPro}
+      onOpenPricing={onOpenPricing}
+      onMarkSent={onMarkPitched ? (opts) => onMarkPitched(match.job.id, opts) : undefined}
+      hasConfirmedSent={hasConfirmedPitch}
+      analyticsSourceType={match.job.sourceType ?? 'hn'}
+      stickyActions={stickyActions}
+      rows={rows}
+      focusGuardNonce={focusGuardNonce}
+    />
   );
 };

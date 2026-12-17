@@ -1,0 +1,526 @@
+import type { StartupLead, StartupLeadStore } from '../types';
+
+export const STARTUP_LEAD_STORE_KEY = 'jobpilot_v3_startup_leads';
+export const STARTUP_LEAD_STORE_VERSION = 1;
+
+const VALID_HOSTNAME_RE = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+const YMD_DATE_RE = /^\d{4}-\d{2}-\d{2}/;
+
+function cleanCell(value: unknown): string {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'string') return value.replace(/[\r\n]+/g, ' ').trim();
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value).trim();
+  return '';
+}
+
+/**
+ * Matches upstream `wfscrape/export.py:bare_domain`:
+ * bare host, lowercased, no scheme, no `www.`, no path, no trailing dot.
+ */
+export function normalizeCompanyDomain(raw: unknown): string {
+  const text = cleanCell(raw);
+  if (!text) return '';
+  if (/^(?:javascript|data|mailto|tel|file):/i.test(text)) return '';
+
+  const withScheme = text.includes('://') ? text : `https://${text.replace(/^\/+/, '')}`;
+  try {
+    const parsed = new URL(withScheme);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
+    let host = parsed.hostname.trim().toLowerCase().replace(/\.+$/, '');
+    if (host.startsWith('www.')) {
+      host = host.slice(4);
+    }
+    if (!host || !VALID_HOSTNAME_RE.test(host)) return '';
+    return host;
+  } catch {
+    return '';
+  }
+}
+
+export function normalizeSafeHttpUrl(raw: unknown): string | undefined {
+  const text = cleanCell(raw);
+  if (!text) return undefined;
+  if (/^(?:javascript|data|mailto|tel|file):/i.test(text)) return undefined;
+  const withScheme = /^https?:\/\//i.test(text) ? text : `https://${text.replace(/^\/+/, '')}`;
+  try {
+    const parsed = new URL(withScheme);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return undefined;
+    if (!parsed.hostname.includes('.')) return undefined;
+    return parsed.toString();
+  } catch {
+    return undefined;
+  }
+}
+
+function normalizeDatePart(raw: unknown): string | undefined {
+  const text = cleanCell(raw);
+  if (!text) return undefined;
+  const ymd = text.match(YMD_DATE_RE);
+  if (ymd) return ymd[0];
+  const parsed = new Date(text);
+  if (Number.isNaN(parsed.getTime())) return undefined;
+  return parsed.toISOString().slice(0, 10);
+}
+
+export function createStartupLeadId(normalizedDomain: string): string {
+  const slug = normalizedDomain.replace(/[^a-z0-9.-]/g, '').slice(0, 48);
+  return `lead_${slug}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+}
+
+/**
+ * RFC-4180 compliant CSV parser supporting UTF-8 BOM, quoted fields, embedded commas/newlines, and escaped quotes (`""`).
+ */
+export function parseCsvMatrix(rawText: string): string[][] {
+  const text = rawText.replace(/^\uFEFF/, '');
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') {
+          field += '"';
+          i += 1;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        field += ch;
+      }
+      continue;
+    }
+
+    if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      row.push(field);
+      field = '';
+    } else if (ch === '\r') {
+      if (text[i + 1] === '\n') i += 1;
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = '';
+    } else if (ch === '\n') {
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = '';
+    } else {
+      field += ch;
+    }
+  }
+
+  if (field.length > 0 || row.length > 0) {
+    row.push(field);
+    rows.push(row);
+  }
+
+  return rows.filter((r) => r.some((cell) => cell.trim() !== ''));
+}
+
+export interface StartupLeadImportDuplicate {
+  rowNumber: number;
+  companyName: string;
+  domain: string;
+  reason: 'existing' | 'in_file';
+}
+
+export interface StartupLeadImportInvalid {
+  rowNumber: number;
+  summary: string;
+  reason: string;
+}
+
+export interface StartupLeadImportPreview {
+  format: 'csv' | 'json';
+  fileName: string;
+  totalRows: number;
+  valid: StartupLead[];
+  duplicates: StartupLeadImportDuplicate[];
+  invalid: StartupLeadImportInvalid[];
+  fatalError?: string;
+}
+
+const KNOWN_UPSTREAM_KEYS = new Set([
+  'company_name',
+  'website',
+  'domain',
+  'team_size',
+  'niche',
+  'wellfound_profile_url',
+  'date_scraped',
+  'wellfound_company_id',
+]);
+
+function pickField(record: Record<string, unknown>, ...keys: string[]): unknown {
+  for (const key of keys) {
+    if (key in record && record[key] !== undefined && record[key] !== null) {
+      return record[key];
+    }
+  }
+  return undefined;
+}
+
+function normalizeHeaderKey(header: string): string {
+  return header.replace(/^\uFEFF/, '').trim().toLowerCase().replace(/\s+/g, '_');
+}
+
+function classifyRawRows(
+  rows: unknown[],
+  format: 'csv' | 'json',
+  fileName: string,
+  existingLeads: StartupLead[],
+  rowNumberOffset: number,
+): StartupLeadImportPreview {
+  const existingDomains = new Set(
+    existingLeads.map((l) => normalizeCompanyDomain(l.domain || l.website)).filter(Boolean),
+  );
+  const seenInFile = new Set<string>();
+  const valid: StartupLead[] = [];
+  const duplicates: StartupLeadImportDuplicate[] = [];
+  const invalid: StartupLeadImportInvalid[] = [];
+  const nowIso = new Date().toISOString();
+
+  rows.forEach((entry, idx) => {
+    const rowNumber = idx + rowNumberOffset;
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      invalid.push({
+        rowNumber,
+        summary: `Row ${rowNumber}`,
+        reason: 'Expected an object with company_name and website/domain.',
+      });
+      return;
+    }
+
+    const rec = entry as Record<string, unknown>;
+    const companyName = cleanCell(pickField(rec, 'company_name', 'company', 'name'));
+    const rawWebsite = cleanCell(pickField(rec, 'website', 'website_url', 'url'));
+    const rawDomain = cleanCell(pickField(rec, 'domain'));
+    const domain = normalizeCompanyDomain(rawDomain) || normalizeCompanyDomain(rawWebsite);
+
+    if (!companyName) {
+      invalid.push({
+        rowNumber,
+        summary: rawDomain || rawWebsite || `Row ${rowNumber}`,
+        reason: 'Missing company_name.',
+      });
+      return;
+    }
+
+    if (!domain) {
+      invalid.push({
+        rowNumber,
+        summary: companyName,
+        reason: rawDomain || rawWebsite
+          ? `Invalid domain/website (${rawDomain || rawWebsite}).`
+          : 'Missing valid domain or website.',
+      });
+      return;
+    }
+
+    if (existingDomains.has(domain)) {
+      duplicates.push({
+        rowNumber,
+        companyName,
+        domain,
+        reason: 'existing',
+      });
+      return;
+    }
+
+    if (seenInFile.has(domain)) {
+      duplicates.push({
+        rowNumber,
+        companyName,
+        domain,
+        reason: 'in_file',
+      });
+      return;
+    }
+
+    seenInFile.add(domain);
+
+    const website = normalizeSafeHttpUrl(rawWebsite) ?? `https://${domain}`;
+    const teamSize = cleanCell(pickField(rec, 'team_size', 'employee_count')) || undefined;
+    const niche = cleanCell(pickField(rec, 'niche', 'industry')) || undefined;
+    const wellfoundProfileUrl = normalizeSafeHttpUrl(
+      pickField(rec, 'wellfound_profile_url', 'wellfound_url'),
+    );
+    const dateScraped = normalizeDatePart(pickField(rec, 'date_scraped', 'discovered_at'));
+    const wellfoundCompanyId =
+      cleanCell(pickField(rec, 'wellfound_company_id', 'source_id')) || undefined;
+
+    valid.push({
+      id: createStartupLeadId(domain),
+      companyName,
+      domain,
+      website,
+      teamSize,
+      niche,
+      wellfoundProfileUrl,
+      dateScraped,
+      wellfoundCompanyId,
+      importedAt: nowIso,
+      updatedAt: nowIso,
+    });
+  });
+
+  return {
+    format,
+    fileName,
+    totalRows: rows.length,
+    valid,
+    duplicates,
+    invalid,
+  };
+}
+
+/**
+ * Parses and validates an upstream Wellfound / Internship-Automation CSV or JSON export
+ * without mutating localStorage.
+ */
+export function previewStartupLeadImport(
+  rawText: string,
+  fileName: string,
+  existingLeads: StartupLead[],
+): StartupLeadImportPreview {
+  const cleaned = rawText.replace(/^\uFEFF/, '').trim();
+  const lowerName = fileName.toLowerCase();
+  const looksJson =
+    lowerName.endsWith('.json') || cleaned.startsWith('[') || cleaned.startsWith('{');
+
+  if (!cleaned) {
+    return {
+      format: looksJson ? 'json' : 'csv',
+      fileName,
+      totalRows: 0,
+      valid: [],
+      duplicates: [],
+      invalid: [],
+      fatalError: 'The selected file is empty.',
+    };
+  }
+
+  if (looksJson) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(cleaned);
+    } catch {
+      return {
+        format: 'json',
+        fileName,
+        totalRows: 0,
+        valid: [],
+        duplicates: [],
+        invalid: [],
+        fatalError: 'File is not valid JSON.',
+      };
+    }
+
+    let list: unknown[] | null = null;
+    if (Array.isArray(parsed)) {
+      list = parsed;
+    } else if (parsed && typeof parsed === 'object') {
+      const obj = parsed as Record<string, unknown>;
+      if (Array.isArray(obj.rows)) list = obj.rows;
+      else if (Array.isArray(obj.companies)) list = obj.companies;
+      else if (Array.isArray(obj.leads)) list = obj.leads;
+    }
+
+    if (!list) {
+      return {
+        format: 'json',
+        fileName,
+        totalRows: 0,
+        valid: [],
+        duplicates: [],
+        invalid: [],
+        fatalError: 'JSON export must be an array of startup company objects.',
+      };
+    }
+
+    if (list.length === 0) {
+      return {
+        format: 'json',
+        fileName,
+        totalRows: 0,
+        valid: [],
+        duplicates: [],
+        invalid: [],
+        fatalError: 'JSON export contains 0 rows.',
+      };
+    }
+
+    return classifyRawRows(list, 'json', fileName, existingLeads, 1);
+  }
+
+  // CSV format (upstream `write_scrape_csv` writes UTF-8 with BOM and SCRAPE_COLUMNS headers)
+  const matrix = parseCsvMatrix(rawText);
+  if (matrix.length === 0) {
+    return {
+      format: 'csv',
+      fileName,
+      totalRows: 0,
+      valid: [],
+      duplicates: [],
+      invalid: [],
+      fatalError: 'CSV file contains no rows.',
+    };
+  }
+
+  const headers = matrix[0].map(normalizeHeaderKey);
+  const hasRecognizedHeader = headers.some((h) => KNOWN_UPSTREAM_KEYS.has(h) || h === 'company' || h === 'name');
+  if (!hasRecognizedHeader) {
+    return {
+      format: 'csv',
+      fileName,
+      totalRows: 0,
+      valid: [],
+      duplicates: [],
+      invalid: [],
+      fatalError:
+        'CSV header row is missing expected columns (company_name, website, domain).',
+    };
+  }
+
+  const dataRows = matrix.slice(1);
+  if (dataRows.length === 0) {
+    return {
+      format: 'csv',
+      fileName,
+      totalRows: 0,
+      valid: [],
+      duplicates: [],
+      invalid: [],
+      fatalError: 'CSV contains only a header row and no startup leads.',
+    };
+  }
+
+  const objects: Record<string, unknown>[] = dataRows.map((cells) => {
+    const rec: Record<string, unknown> = {};
+    headers.forEach((h, colIdx) => {
+      if (h) rec[h] = cells[colIdx] ?? '';
+    });
+    return rec;
+  });
+
+  // Row 1 is the CSV header, so first data row is line 2
+  return classifyRawRows(objects, 'csv', fileName, existingLeads, 2);
+}
+
+/**
+ * Merges validated new leads into the existing StartupLeadStore.
+ * Strictly skips any normalized domain already present so existing edits, notes, and outreach links are preserved.
+ */
+export function mergeStartupLeads(
+  existing: StartupLead[],
+  incoming: StartupLead[],
+): { items: StartupLead[]; addedCount: number; skippedDuplicates: number } {
+  const existingDomains = new Set(
+    existing.map((l) => normalizeCompanyDomain(l.domain || l.website)).filter(Boolean),
+  );
+  const toAdd: StartupLead[] = [];
+  let skippedDuplicates = 0;
+
+  for (const lead of incoming) {
+    const domain = normalizeCompanyDomain(lead.domain || lead.website);
+    if (!domain || !lead.companyName.trim()) continue;
+    if (existingDomains.has(domain)) {
+      skippedDuplicates += 1;
+      continue;
+    }
+    existingDomains.add(domain);
+    toAdd.push({ ...lead, domain });
+  }
+
+  return {
+    items: [...toAdd, ...existing],
+    addedCount: toAdd.length,
+    skippedDuplicates,
+  };
+}
+
+function normalizeStoredLead(raw: Record<string, unknown>): StartupLead | null {
+  const id = cleanCell(raw.id);
+  const companyName = cleanCell(raw.companyName);
+  const domain = normalizeCompanyDomain(raw.domain) || normalizeCompanyDomain(raw.website);
+  if (!id || !companyName || !domain) return null;
+
+  const nowIso = new Date().toISOString();
+  const importedAt = typeof raw.importedAt === 'string' && !Number.isNaN(Date.parse(raw.importedAt))
+    ? raw.importedAt
+    : nowIso;
+  const updatedAt = typeof raw.updatedAt === 'string' && !Number.isNaN(Date.parse(raw.updatedAt))
+    ? raw.updatedAt
+    : importedAt;
+
+  return {
+    id,
+    companyName,
+    domain,
+    website: normalizeSafeHttpUrl(raw.website) ?? `https://${domain}`,
+    teamSize: cleanCell(raw.teamSize) || undefined,
+    niche: cleanCell(raw.niche) || undefined,
+    wellfoundProfileUrl: normalizeSafeHttpUrl(raw.wellfoundProfileUrl),
+    dateScraped: normalizeDatePart(raw.dateScraped),
+    wellfoundCompanyId: cleanCell(raw.wellfoundCompanyId) || undefined,
+    importedAt,
+    updatedAt,
+    targetRole: cleanCell(raw.targetRole) || undefined,
+    contactEmail: cleanCell(raw.contactEmail) || undefined,
+    highlight: typeof raw.highlight === 'string' && raw.highlight.trim() ? raw.highlight.trim() : undefined,
+    note: typeof raw.note === 'string' && raw.note.trim() ? raw.note.trim() : undefined,
+    linkedAttemptId: cleanCell(raw.linkedAttemptId) || undefined,
+  };
+}
+
+export function migrateStartupLeadStore(raw: unknown): StartupLeadStore {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { version: STARTUP_LEAD_STORE_VERSION, items: [] };
+  }
+  const obj = raw as { items?: unknown };
+  if (!Array.isArray(obj.items)) {
+    return { version: STARTUP_LEAD_STORE_VERSION, items: [] };
+  }
+  const seenDomains = new Set<string>();
+  const items: StartupLead[] = [];
+  for (const item of obj.items) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const normalized = normalizeStoredLead(item as Record<string, unknown>);
+    if (!normalized || seenDomains.has(normalized.domain)) continue;
+    seenDomains.add(normalized.domain);
+    items.push(normalized);
+  }
+  return { version: STARTUP_LEAD_STORE_VERSION, items };
+}
+
+export function readStartupLeadStore(): StartupLeadStore {
+  if (typeof window === 'undefined') {
+    return { version: STARTUP_LEAD_STORE_VERSION, items: [] };
+  }
+  try {
+    const rawText = localStorage.getItem(STARTUP_LEAD_STORE_KEY);
+    if (!rawText) return { version: STARTUP_LEAD_STORE_VERSION, items: [] };
+    return migrateStartupLeadStore(JSON.parse(rawText));
+  } catch {
+    return { version: STARTUP_LEAD_STORE_VERSION, items: [] };
+  }
+}
+
+export function writeStartupLeadStore(store: StartupLeadStore): void {
+  try {
+    localStorage.setItem(
+      STARTUP_LEAD_STORE_KEY,
+      JSON.stringify({
+        version: STARTUP_LEAD_STORE_VERSION,
+        items: store.items,
+      }),
+    );
+  } catch {
+    // ignore storage quota errors
+  }
+}

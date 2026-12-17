@@ -160,6 +160,8 @@ export interface ApplicationRecord {
   kind: ApplicationKind;
   link?: string;
   sourceJobId?: string;
+  /** Optional link back to a locally imported StartupLead when outreach originated from a company lead */
+  sourceLeadId?: string;
   channel: ApplicationChannel;
   appliedOn: string;
   status: ApplicationStatus;
@@ -189,12 +191,45 @@ export interface ApplicationStore {
   deletedIds?: Record<string, string>;
 }
 
+/**
+ * Local-only company lead imported from upstream Wellfound / Internship-Automation CSV or JSON exports.
+ * Intentionally separate from RealJob so company leads without posted roles never enter the public feed or match scores.
+ */
+export interface StartupLead {
+  id: string;
+  companyName: string;
+  /** Bare lowercase hostname without scheme, www., or path — primary deduplication key */
+  domain: string;
+  website?: string;
+  teamSize?: string;
+  niche?: string;
+  wellfoundProfileUrl?: string;
+  dateScraped?: string;
+  wellfoundCompanyId?: string;
+  importedAt: string;
+  updatedAt: string;
+  /** User-editable inquiry context preserved across repeat imports */
+  targetRole?: string;
+  contactEmail?: string;
+  highlight?: string;
+  note?: string;
+  /** Tracker ApplicationRecord ID once the user explicitly confirms sending an inquiry */
+  linkedAttemptId?: string;
+}
+
+export interface StartupLeadStore {
+  version: number;
+  items: StartupLead[];
+}
+
 export interface TrackerPrefill {
   company: string;
   role: string;
   kind: ApplicationKind;
   link?: string;
   sourceJobId?: string;
+  /** Optional link back to a locally imported StartupLead when outreach originated from a company lead */
+  sourceLeadId?: string;
   channel: ApplicationChannel;
   nonce: number;
 }
