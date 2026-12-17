@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import type {
   ApplicationRecord,
@@ -10,21 +10,30 @@ import type {
   StartupLeadOpening,
 } from '../types';
 import {
+  createManualStartupLead,
+  createSampleStartupLeads,
   getTeamSizeBucket,
   normalizeSafeHttpUrl,
-  previewStartupLeadImport,
+  previewStartupLeadFileImport,
   type StartupLeadImportPreview,
   type TeamSizeBucket,
 } from '../lib/startupLeadStore';
 import {
   exportLeadsToCsvBlob,
   exportLeadsToXlsxBlob,
+  exportWatchListJsonBlob,
   formatContactProvenance,
   formatContactTierLabel,
   previewContactImport,
+  rankContactTitleTier,
   sortRankedContacts,
   type ContactImportPreview,
 } from '../lib/startupLeadContacts';
+import {
+  COMMON_PATTERN_CHOICES,
+  guessTeammateEmail,
+  inferPatternFromLeadContacts,
+} from '../lib/emailPatterns';
 import {
   buildCanonicalAtsUrl,
   diffOpeningsWithSeen,
@@ -38,7 +47,14 @@ import {
 import { buildInternshipInquirySequence } from '../lib/pitchBuilder';
 import { isFollowUpDue } from '../lib/trackerRules';
 import { OutreachDraftComposer } from './PitchComposer';
-import { TactileButton } from './ui';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  TactileButton,
+} from './ui';
 import {
   Bell,
   Check,
@@ -47,8 +63,10 @@ import {
   Download,
   ExternalLink,
   Mail,
+  Plus,
   RefreshCw,
   Search,
+  Sparkles,
   Trash2,
   Upload,
   Users,
@@ -94,8 +112,7 @@ export const StartupLeadsImportPanel: React.FC<StartupLeadsImportPanelProps> = (
     if (!file) return;
     setReadError(null);
     try {
-      const text = await file.text();
-      const nextPreview = previewStartupLeadImport(text, file.name, existingLeads);
+      const nextPreview = await previewStartupLeadFileImport(file, existingLeads);
       setPreview(nextPreview);
     } catch {
       setPreview(null);
@@ -118,7 +135,7 @@ export const StartupLeadsImportPanel: React.FC<StartupLeadsImportPanelProps> = (
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-0.5 max-w-xl">
           <h2 className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
-            Import startup leads (CSV or JSON)
+            Import startup leads (CSV, Excel, TSV, JSON, JSONL)
           </h2>
           <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
             Accepts Wellfound / Internship-Automation exports (<code className="font-mono-data">company_name</code>,{' '}
@@ -138,12 +155,12 @@ export const StartupLeadsImportPanel: React.FC<StartupLeadsImportPanelProps> = (
             }}
           >
             <Upload className="w-3.5 h-3.5" />
-            <span>Choose CSV / JSON…</span>
+            <span>Choose file…</span>
           </button>
           <input
             ref={fileInputRef}
             type="file"
-            accept=".csv,.json,text/csv,application/json"
+            accept=".csv,.tsv,.json,.jsonl,.ndjson,.xlsx,text/csv,text/tab-separated-values,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             onChange={(e) => void handleFilePicked(e)}
             className="sr-only"
             aria-label="Choose startup leads CSV or JSON file"
@@ -1108,6 +1125,58 @@ const LeadInquiryComposerRow: React.FC<LeadInquiryComposerRowProps> = ({
     lead.contactEmail ?? initialSelectedContact?.email ?? '',
   );
   const [highlight, setHighlight] = useState(lead.highlight ?? '');
+  const [showPatternGuesser, setShowPatternGuesser] = useState(false);
+  const [guessName, setGuessName] = useState('');
+  const [guessTitle, setGuessTitle] = useState('Founder');
+
+  const inferredPattern = useMemo(
+    () => inferPatternFromLeadContacts(rankedContacts),
+    [rankedContacts],
+  );
+  const [patternTemplate, setPatternTemplate] = useState<string>(
+    inferredPattern?.template ?? '{first}',
+  );
+  const activePatternTemplate = inferredPattern ? inferredPattern.template : patternTemplate;
+  const patternDomain = inferredPattern?.domain ?? lead.domain;
+
+  const guessResult = useMemo(() => {
+    if (!guessName.trim()) return null;
+    return guessTeammateEmail(
+      activePatternTemplate,
+      guessName,
+      patternDomain,
+      rankedContacts.map((c) => c.email),
+    );
+  }, [activePatternTemplate, guessName, patternDomain, rankedContacts]);
+
+  const handleAddGuessedContact = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!guessResult?.email || guessResult.collision) return;
+    const cleanName = guessName.trim();
+    const cleanTitle = guessTitle.trim() || 'Founder';
+    const nextContact: StartupLeadContact = {
+      id: `cnt_guess_${Date.now().toString(36)}`,
+      fullName: cleanName,
+      title: cleanTitle,
+      email: guessResult.email,
+      tier: rankContactTitleTier(cleanTitle),
+      source: 'guessed',
+      confidence: inferredPattern?.confidence === 'high' ? 'high' : 'low',
+      validation: inferredPattern ? inferredPattern.note : `Pattern ${activePatternTemplate}`,
+      importedAt: new Date().toISOString(),
+    };
+    const nextContacts = sortRankedContacts([...rankedContacts, nextContact]);
+    onUpdateLead(lead.id, {
+      contacts: nextContacts,
+      selectedContactId: nextContact.id,
+      contactEmail: nextContact.email,
+    });
+    setSelectedContactId(nextContact.id);
+    setContactEmail(nextContact.email);
+    setGuessName('');
+    setShowPatternGuesser(false);
+    toast.success(`Added ${cleanName} (${nextContact.email}) as guessed pattern`);
+  };
 
   const activeContact = useMemo(
     () => rankedContacts.find((c) => c.id === selectedContactId) ?? null,
@@ -1269,6 +1338,127 @@ const LeadInquiryComposerRow: React.FC<LeadInquiryComposerRowProps> = ({
         </div>
       )}
 
+      {/* Local Founder / Teammate Email Pattern Guesser (zero Apollo credits) */}
+      <div className="space-y-2">
+        <button
+          type="button"
+          aria-expanded={showPatternGuesser}
+          onClick={() => setShowPatternGuesser((v) => !v)}
+          className="inline-flex items-center gap-1.5 text-xs font-medium hover:underline"
+          style={{ color: 'var(--accent-text)' }}
+        >
+          <Sparkles className="w-3.5 h-3.5" />
+          <span>
+            {showPatternGuesser
+              ? 'Hide email pattern guesser'
+              : inferredPattern
+                ? `Derive teammate email (${inferredPattern.description}@${patternDomain})`
+                : 'Derive founder email from name + domain pattern'}
+          </span>
+        </button>
+
+        {showPatternGuesser && (
+          <form
+            onSubmit={handleAddGuessedContact}
+            className="p-3 rounded-md border space-y-2.5"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
+            }}
+          >
+            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+              {inferredPattern
+                ? `${inferredPattern.note}. Guessed addresses are labeled as unverified mailboxes.`
+                : `Pick a common company pattern for @${patternDomain} and enter the founder's name from LinkedIn.`}
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+              <div className="sm:col-span-4 space-y-1">
+                <label
+                  htmlFor={`lead-guess-name-${lead.id}`}
+                  className="block text-xs"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  Full name
+                </label>
+                <input
+                  id={`lead-guess-name-${lead.id}`}
+                  type="text"
+                  value={guessName}
+                  onChange={(e) => setGuessName(e.target.value)}
+                  placeholder="e.g. Alex Chen"
+                  className="jp-input text-xs"
+                />
+              </div>
+              <div className="sm:col-span-3 space-y-1">
+                <label
+                  htmlFor={`lead-guess-title-${lead.id}`}
+                  className="block text-xs"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  Title
+                </label>
+                <input
+                  id={`lead-guess-title-${lead.id}`}
+                  type="text"
+                  value={guessTitle}
+                  onChange={(e) => setGuessTitle(e.target.value)}
+                  placeholder="Founder / CTO"
+                  className="jp-input text-xs"
+                />
+              </div>
+              {!inferredPattern && (
+                <div className="sm:col-span-3 space-y-1">
+                  <label
+                    htmlFor={`lead-guess-pattern-${lead.id}`}
+                    className="block text-xs"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    Pattern
+                  </label>
+                  <select
+                    id={`lead-guess-pattern-${lead.id}`}
+                    value={patternTemplate}
+                    onChange={(e) => setPatternTemplate(e.target.value)}
+                    className="jp-input text-xs font-mono-data"
+                  >
+                    {COMMON_PATTERN_CHOICES.map((p) => (
+                      <option key={p.template} value={p.template}>
+                        {p.description}@{patternDomain}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              <div className={inferredPattern ? 'sm:col-span-5' : 'sm:col-span-2'}>
+                <button
+                  type="submit"
+                  disabled={!guessResult?.email || guessResult.collision}
+                  className="w-full min-h-11 sm:min-h-8 px-3 py-1.5 rounded-md border text-xs font-medium transition-colors disabled:opacity-45 hover:bg-[var(--bg-hover)]"
+                  style={{
+                    borderColor: 'var(--border-default)',
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  Add &amp; select
+                </button>
+              </div>
+            </div>
+
+            {guessResult && (
+              <div className="font-mono-data text-xs">
+                {guessResult.email && !guessResult.collision ? (
+                  <span style={{ color: 'var(--warn-fg)' }}>
+                    Preview: {guessResult.email} · Guessed pattern · unverified mailbox
+                  </span>
+                ) : (
+                  <span style={{ color: 'var(--danger-fg)' }}>{guessResult.reason}</span>
+                )}
+              </div>
+            )}
+          </form>
+        )}
+      </div>
+
       {/* User-provided inquiry details (persisted on lead) */}
       <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
         <div className="sm:col-span-5 space-y-1">
@@ -1379,6 +1569,7 @@ export interface StartupLeadsListProps {
   candidate: CandidateResume | null;
   senderName: string;
   onChangeSenderName?: (nextName: string) => void;
+  onAddLeads?: (validLeads: StartupLead[]) => void;
   onUpdateLead: (leadId: string, patch: Partial<StartupLead>) => void;
   onDeleteLead: (lead: StartupLead) => void;
   onImportContacts?: (preview: ContactImportPreview) => void;
@@ -1397,6 +1588,8 @@ export interface StartupLeadsListProps {
   onViewInApplications: (companyName: string) => void;
 }
 
+const STALE_BOARD_MS = 24 * 60 * 60 * 1000;
+
 export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
   leads,
   jobs = [],
@@ -1406,6 +1599,7 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
   candidate,
   senderName,
   onChangeSenderName,
+  onAddLeads,
   onUpdateLead,
   onDeleteLead,
   onImportContacts,
@@ -1418,6 +1612,7 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
   const [query, setQuery] = useState('');
   const [sizeFilter, setSizeFilter] = useState<'all' | TeamSizeBucket>('all');
   const [onlyFollowing, setOnlyFollowing] = useState(false);
+  const [onlyNewOpenings, setOnlyNewOpenings] = useState(false);
   const [onlyUnpitched, setOnlyUnpitched] = useState(false);
   const [activeRowPanel, setActiveRowPanel] = useState<{
     leadId: string;
@@ -1427,6 +1622,14 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
   const [batchReport, setBatchReport] = useState<BatchCheckReport | null>(null);
   const [selectedLeadIds, setSelectedLeadIds] = useState<Set<string>>(() => new Set());
   const [isContactImportOpen, setIsContactImportOpen] = useState(false);
+  const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
+  const [quickCompany, setQuickCompany] = useState('');
+  const [quickWebsite, setQuickWebsite] = useState('');
+  const [quickNiche, setQuickNiche] = useState('');
+  const [quickTeamSize, setQuickTeamSize] = useState('');
+  const [quickAddError, setQuickAddError] = useState<string | null>(null);
+  const cancelBatchRef = useRef(false);
+  const autoCheckedRef = useRef(false);
 
   const localFeedMatchByLeadId = useMemo(() => {
     const map = new Map<string, LocalFeedMatchSummary>();
@@ -1446,13 +1649,34 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
     [leads],
   );
 
+  const totalNewOpenings = useMemo(
+    () => leads.reduce((sum, l) => sum + (l.newOpeningCount ?? 0), 0),
+    [leads],
+  );
+
+  const pitchedLeadCount = useMemo(() => {
+    let count = 0;
+    for (const lead of leads) {
+      const linked =
+        (lead.linkedAttemptId ? attemptsById.get(lead.linkedAttemptId) : undefined) ??
+        attemptsByLeadId.get(lead.id);
+      if (linked && linked.channel === 'cold pitch' && linked.status !== 'saved') {
+        count += 1;
+      }
+    }
+    return count;
+  }, [attemptsById, attemptsByLeadId, leads]);
+
   const visibleLeads = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return leads.filter((lead) => {
+    const filtered = leads.filter((lead) => {
       if (sizeFilter !== 'all' && getTeamSizeBucket(lead.teamSize) !== sizeFilter) {
         return false;
       }
       if (onlyFollowing && !(lead.isFollowing && lead.atsProvider && lead.atsSlug)) {
+        return false;
+      }
+      if (onlyNewOpenings && (lead.newOpeningCount ?? 0) <= 0) {
         return false;
       }
       if (onlyUnpitched) {
@@ -1462,24 +1686,29 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
         if (linked && linked.channel === 'cold pitch' && linked.status !== 'saved') return false;
       }
       if (q) {
-        const hay = `${lead.companyName} ${lead.domain} ${lead.niche ?? ''} ${lead.teamSize ?? ''} ${lead.note ?? ''} ${lead.contactEmail ?? ''} ${lead.atsProvider ?? ''} ${lead.atsSlug ?? ''}`.toLowerCase();
+        const hay = `${lead.companyName} ${lead.domain} ${lead.niche ?? ''} ${lead.location ?? ''} ${lead.stage ?? ''} ${lead.teamSize ?? ''} ${lead.note ?? ''} ${lead.contactEmail ?? ''} ${lead.atsProvider ?? ''} ${lead.atsSlug ?? ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [attemptsById, attemptsByLeadId, leads, onlyFollowing, onlyUnpitched, query, sizeFilter]);
 
-  const handleBatchCheckFollowed = async () => {
-    if (followedAtsLeads.length === 0 || batchProgress) return;
+    // Float startups with newly discovered openings to the top
+    return [...filtered].sort((a, b) => (b.newOpeningCount ?? 0) - (a.newOpeningCount ?? 0));
+  }, [attemptsById, attemptsByLeadId, leads, onlyFollowing, onlyNewOpenings, onlyUnpitched, query, sizeFilter]);
+
+  const runBatchCheck = async (targets: StartupLead[], silentIfNoNew = false) => {
+    if (targets.length === 0 || batchProgress) return;
+    cancelBatchRef.current = false;
     setBatchReport(null);
     let checked = 0;
     let newOpenings = 0;
     let needsReview = 0;
 
-    for (let i = 0; i < followedAtsLeads.length; i += 1) {
-      const lead = followedAtsLeads[i];
+    for (let i = 0; i < targets.length; i += 1) {
+      if (cancelBatchRef.current) break;
+      const lead = targets[i];
       if (!lead.atsProvider || !lead.atsSlug) continue;
-      setBatchProgress({ current: i + 1, total: followedAtsLeads.length });
+      setBatchProgress({ current: i + 1, total: targets.length });
       const res = await fetchAtsBoardOpenings(lead.atsProvider, lead.atsSlug);
       const nowIso = new Date().toISOString();
       checked += 1;
@@ -1515,19 +1744,259 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
     }
 
     setBatchProgress(null);
-    setBatchReport({ checked, newOpenings, needsReview });
+    if (!silentIfNoNew || newOpenings > 0 || needsReview > 0) {
+      setBatchReport({ checked, newOpenings, needsReview });
+    }
   };
+
+  // Automatically refresh followed ATS boards that have already been checked once and are > 24h stale
+  useEffect(() => {
+    if (autoCheckedRef.current) return;
+    const now = Date.now();
+    const stale = followedAtsLeads.filter(
+      (l) => l.lastCheckedAt && now - Date.parse(l.lastCheckedAt) > STALE_BOARD_MS,
+    );
+    if (stale.length === 0) return;
+    autoCheckedRef.current = true;
+    void runBatchCheck(stale, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [followedAtsLeads.length]);
+
+  const handleQuickAddSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const created = createManualStartupLead({
+      companyName: quickCompany,
+      websiteOrDomain: quickWebsite,
+      teamSize: quickTeamSize,
+      niche: quickNiche,
+    });
+    if (!created) {
+      setQuickAddError('Enter both a company name and a valid website or domain (e.g. linear.app).');
+      return;
+    }
+    onAddLeads?.([created]);
+    setQuickCompany('');
+    setQuickWebsite('');
+    setQuickNiche('');
+    setQuickTeamSize('');
+    setQuickAddError(null);
+    setIsQuickAddOpen(false);
+    toast.success(`Added ${created.companyName} (${created.domain})`);
+  };
+
+  const handleLoadSampleStartups = () => {
+    const samples = createSampleStartupLeads();
+    onAddLeads?.(samples);
+    toast.success('Loaded 3 sample startups (Linear, Supabase, Modal) — click Check followed to pull live openings');
+  };
+
+  const quickAddFormEl = isQuickAddOpen && onAddLeads && (
+    <form
+      onSubmit={handleQuickAddSubmit}
+      aria-label="Add startup lead"
+      className="p-4 rounded-md border space-y-3"
+      style={{
+        backgroundColor: 'var(--bg-recessed)',
+        borderColor: 'var(--border-subtle)',
+      }}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+          Add a startup to track
+        </span>
+        <button
+          type="button"
+          onClick={() => {
+            setIsQuickAddOpen(false);
+            setQuickAddError(null);
+          }}
+          className="text-xs hover:underline"
+          style={{ color: 'var(--text-muted)' }}
+        >
+          Cancel
+        </button>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+        <div className="sm:col-span-4 space-y-1">
+          <label htmlFor="quick-lead-company" className="block text-xs" style={{ color: 'var(--text-secondary)' }}>
+            Company name
+          </label>
+          <input
+            id="quick-lead-company"
+            type="text"
+            required
+            value={quickCompany}
+            onChange={(e) => {
+              setQuickCompany(e.target.value);
+              if (quickAddError) setQuickAddError(null);
+            }}
+            placeholder="e.g. Linear"
+            className="jp-input text-xs"
+          />
+        </div>
+        <div className="sm:col-span-4 space-y-1">
+          <label htmlFor="quick-lead-domain" className="block text-xs" style={{ color: 'var(--text-secondary)' }}>
+            Website or domain
+          </label>
+          <input
+            id="quick-lead-domain"
+            type="text"
+            required
+            value={quickWebsite}
+            onChange={(e) => {
+              setQuickWebsite(e.target.value);
+              if (quickAddError) setQuickAddError(null);
+            }}
+            placeholder="e.g. linear.app"
+            className="jp-input text-xs font-mono-data"
+          />
+        </div>
+        <div className="sm:col-span-2 space-y-1">
+          <label htmlFor="quick-lead-size" className="block text-xs" style={{ color: 'var(--text-secondary)' }}>
+            Team size
+          </label>
+          <input
+            id="quick-lead-size"
+            type="text"
+            value={quickTeamSize}
+            onChange={(e) => setQuickTeamSize(e.target.value)}
+            placeholder="11-50"
+            className="jp-input text-xs font-mono-data"
+          />
+        </div>
+        <div className="sm:col-span-2 space-y-1">
+          <label htmlFor="quick-lead-niche" className="block text-xs" style={{ color: 'var(--text-secondary)' }}>
+            Niche
+          </label>
+          <input
+            id="quick-lead-niche"
+            type="text"
+            value={quickNiche}
+            onChange={(e) => setQuickNiche(e.target.value)}
+            placeholder="DevTools"
+            className="jp-input text-xs"
+          />
+        </div>
+      </div>
+      {quickAddError && (
+        <p role="alert" className="text-xs" style={{ color: 'var(--danger-fg)' }}>
+          {quickAddError}
+        </p>
+      )}
+      <div className="flex items-center gap-2">
+        <TactileButton type="submit" size="sm">
+          <Plus className="w-3.5 h-3.5" />
+          <span>Save startup</span>
+        </TactileButton>
+      </div>
+    </form>
+  );
+
+  // Sleek 3-step workflow progress bar (makes the entire loop immediately self-explanatory)
+  const workflowStripEl = (
+    <div
+      className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x rounded-md border"
+      style={{
+        backgroundColor: 'var(--bg-recessed)',
+        borderColor: 'var(--border-subtle)',
+      }}
+    >
+      <div className="px-3.5 py-2.5 flex items-center justify-between gap-2" style={{ borderColor: 'var(--border-subtle)' }}>
+        <div className="min-w-0">
+          <div className="font-mono-data text-xs" style={{ color: 'var(--text-muted)' }}>
+            01 · Companies
+          </div>
+          <div className="text-xs font-medium truncate" style={{ color: 'var(--text-primary)' }}>
+            Add or import startup list
+          </div>
+        </div>
+        <span
+          className="font-mono-data text-xs shrink-0"
+          style={{ color: leads.length > 0 ? 'var(--ok-fg)' : 'var(--text-muted)' }}
+        >
+          {leads.length} saved
+        </span>
+      </div>
+
+      <div className="px-3.5 py-2.5 flex items-center justify-between gap-2" style={{ borderColor: 'var(--border-subtle)' }}>
+        <div className="min-w-0">
+          <div className="font-mono-data text-xs" style={{ color: 'var(--text-muted)' }}>
+            02 · Hiring watch
+          </div>
+          <div className="text-xs font-medium truncate" style={{ color: 'var(--text-primary)' }}>
+            Follow ATS boards for new roles
+          </div>
+        </div>
+        <span
+          className="font-mono-data text-xs shrink-0"
+          style={{ color: totalNewOpenings > 0 ? 'var(--ok-fg)' : 'var(--text-secondary)' }}
+        >
+          {totalNewOpenings > 0
+            ? `${totalNewOpenings} new`
+            : `${followedAtsLeads.length} following`}
+        </span>
+      </div>
+
+      <div className="px-3.5 py-2.5 flex items-center justify-between gap-2" style={{ borderColor: 'var(--border-subtle)' }}>
+        <div className="min-w-0">
+          <div className="font-mono-data text-xs" style={{ color: 'var(--text-muted)' }}>
+            03 · Founder outreach
+          </div>
+          <div className="text-xs font-medium truncate" style={{ color: 'var(--text-primary)' }}>
+            Pick contact &amp; send inquiry
+          </div>
+        </div>
+        <span
+          className="font-mono-data text-xs shrink-0"
+          style={{ color: pitchedLeadCount > 0 ? 'var(--ok-fg)' : 'var(--text-muted)' }}
+        >
+          {pitchedLeadCount} pitched
+        </span>
+      </div>
+    </div>
+  );
 
   if (leads.length === 0) {
     return (
-      <div className="py-12 max-w-md space-y-4">
-        <p className="text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-          Import a CSV or JSON startup export to review companies locally, follow their public ATS boards, and draft manual internship inquiries without adding them to the public jobs feed.
-        </p>
-        <TactileButton size="md" onClick={onOpenImportPanel}>
-          <Upload className="w-4 h-4" />
-          <span>Import startup leads</span>
-        </TactileButton>
+      <div className="space-y-6">
+        {workflowStripEl}
+        {quickAddFormEl}
+        <div className="py-8 max-w-lg space-y-4">
+          <p className="text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+            Save startups you want to intern at, follow their public Greenhouse, Lever, or Ashby boards for new openings, and draft direct founder inquiries — 100% local in your browser.
+          </p>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <TactileButton size="md" onClick={onOpenImportPanel}>
+              <Upload className="w-4 h-4" />
+              <span>Import file (.csv / .xlsx / .json)</span>
+            </TactileButton>
+            {onAddLeads && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setIsQuickAddOpen(true)}
+                  className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-9 px-3.5 py-2 rounded-md border text-xs font-medium transition-colors hover:bg-[var(--bg-hover)]"
+                  style={{
+                    borderColor: 'var(--border-default)',
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add a startup</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleLoadSampleStartups}
+                  className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-9 px-2.5 py-2 text-xs font-medium hover:underline"
+                  style={{ color: 'var(--accent-text)' }}
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Try 3 sample startups</span>
+                </button>
+              </>
+            )}
+          </div>
+        </div>
       </div>
     );
   }
@@ -1538,7 +2007,9 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
     );
   };
 
-  const hasActiveFilters = Boolean(query.trim() || sizeFilter !== 'all' || onlyFollowing || onlyUnpitched);
+  const hasActiveFilters = Boolean(
+    query.trim() || sizeFilter !== 'all' || onlyFollowing || onlyNewOpenings || onlyUnpitched,
+  );
 
   const selectedVisibleLeads = visibleLeads.filter((l) => selectedLeadIds.has(l.id));
   const exportTargets = selectedVisibleLeads.length > 0 ? selectedVisibleLeads : visibleLeads;
@@ -1597,32 +2068,69 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
     }
   };
 
+  const handleExportWatchList = () => {
+    if (followedAtsLeads.length === 0) {
+      toast('Follow at least one Greenhouse, Lever, or Ashby board first to export a daily alert list.');
+      return;
+    }
+    triggerDownload(exportWatchListJsonBlob(followedAtsLeads), 'watched-startups.json');
+    toast.success(
+      `Exported ${followedAtsLeads.length} followed boards to watched-startups.json (drop into scripts/ for daily GitHub Action alerts)`,
+    );
+  };
+
   return (
     <div className="space-y-4">
-      {/* Filters + Batch Check + Excel Round-Trip Actions */}
+      {workflowStripEl}
+      {quickAddFormEl}
+
+      {/* Sleek Single-Bar Controls: Search + Compact Filters + Actions Dropdown */}
       <div className="space-y-3">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter startup leads">
-            {TEAM_SIZE_FILTERS.map((bucket) => {
-              const active = sizeFilter === bucket.id;
-              return (
-                <button
-                  key={bucket.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setSizeFilter(bucket.id)}
-                  className="min-h-11 sm:min-h-8 px-2.5 py-1 rounded-md border text-xs transition-colors"
-                  style={{
-                    backgroundColor: active ? 'var(--bg-recessed)' : 'transparent',
-                    borderColor: active ? 'var(--border-strong)' : 'var(--border-subtle)',
-                    color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
-                    fontWeight: active ? 600 : 400,
-                  }}
-                >
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+            <div className="relative flex-1 min-w-[180px] sm:max-w-xs">
+              <Search
+                className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                style={{ color: 'var(--text-muted)' }}
+              />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Filter company, domain, niche…"
+                aria-label="Filter startup leads"
+                className="jp-input pl-8 py-1.5 min-h-11 sm:min-h-8 text-xs"
+              />
+            </div>
+
+            <select
+              aria-label="Filter by team size"
+              value={sizeFilter}
+              onChange={(e) => setSizeFilter(e.target.value as 'all' | TeamSizeBucket)}
+              className="jp-input w-auto min-h-11 sm:min-h-8 py-1.5 px-2.5 text-xs"
+            >
+              {TEAM_SIZE_FILTERS.map((bucket) => (
+                <option key={bucket.id} value={bucket.id}>
                   {bucket.label}
-                </button>
-              );
-            })}
+                </option>
+              ))}
+            </select>
+
+            {totalNewOpenings > 0 && (
+              <button
+                type="button"
+                aria-pressed={onlyNewOpenings}
+                onClick={() => setOnlyNewOpenings((v) => !v)}
+                className="min-h-11 sm:min-h-8 px-2.5 py-1 rounded-md border text-xs font-medium transition-colors"
+                style={{
+                  backgroundColor: onlyNewOpenings ? 'var(--ok-bg)' : 'transparent',
+                  borderColor: onlyNewOpenings ? 'var(--ok-border)' : 'var(--border-subtle)',
+                  color: 'var(--ok-fg)',
+                }}
+              >
+                New openings ({totalNewOpenings})
+              </button>
+            )}
 
             <button
               type="button"
@@ -1636,7 +2144,7 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
                 fontWeight: onlyFollowing ? 600 : 400,
               }}
             >
-              Following ATS ({followedAtsLeads.length})
+              Following ({followedAtsLeads.length})
             </button>
 
             <button
@@ -1651,106 +2159,140 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
                 fontWeight: onlyUnpitched ? 600 : 400,
               }}
             >
-              Not pitched yet
+              Not pitched
             </button>
           </div>
 
-          <div className="relative w-full md:w-56 shrink-0">
-            <Search
-              className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
-              style={{ color: 'var(--text-muted)' }}
-            />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Filter company, domain, niche…"
-              aria-label="Filter startup leads"
-              className="jp-input pl-8 py-1.5 min-h-11 sm:min-h-8 text-xs"
-            />
-          </div>
-        </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {followedAtsLeads.length > 0 && (
+              batchProgress ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    cancelBatchRef.current = true;
+                  }}
+                  className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-8 px-2.5 py-1.5 rounded-md border text-xs font-medium"
+                  style={{
+                    borderColor: 'var(--warn-border)',
+                    color: 'var(--warn-fg)',
+                  }}
+                >
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  <span>
+                    Checking {batchProgress.current}/{batchProgress.total} · Stop
+                  </span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void runBatchCheck(followedAtsLeads)}
+                  className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-8 px-2.5 py-1.5 rounded-md border text-xs font-medium transition-colors hover:bg-[var(--bg-hover)] whitespace-nowrap"
+                  style={{
+                    borderColor: 'var(--border-default)',
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Check followed ({followedAtsLeads.length})</span>
+                </button>
+              )
+            )}
 
-        {/* Excel Round-Trip & Batch Check Utility Strip */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            {onImportContacts && (
+            {onAddLeads && (
               <button
                 type="button"
-                aria-expanded={isContactImportOpen}
-                onClick={() => setIsContactImportOpen((v) => !v)}
+                onClick={() => setIsQuickAddOpen((v) => !v)}
                 className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-8 px-2.5 py-1.5 rounded-md border text-xs font-medium transition-colors hover:bg-[var(--bg-hover)]"
                 style={{
-                  borderColor: isContactImportOpen ? 'var(--accent)' : 'var(--border-default)',
-                  color: isContactImportOpen ? 'var(--accent-text)' : 'var(--text-primary)',
+                  borderColor: isQuickAddOpen ? 'var(--accent)' : 'var(--border-default)',
+                  color: isQuickAddOpen ? 'var(--accent-text)' : 'var(--text-primary)',
                 }}
               >
-                <Users className="w-3.5 h-3.5" />
-                <span>Import contacts (.xlsx)</span>
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add startup</span>
               </button>
             )}
 
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-8 px-2.5 py-1.5 rounded-md border text-xs font-medium transition-colors hover:bg-[var(--bg-hover)]"
+                  style={{
+                    borderColor: 'var(--border-default)',
+                    color: 'var(--text-secondary)',
+                  }}
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  <span>
+                    {selectedVisibleLeads.length > 0
+                      ? `Contacts & export (${selectedVisibleLeads.length})`
+                      : 'Contacts & export'}
+                  </span>
+                  <ChevronDown className="w-3.5 h-3.5 opacity-75" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-60">
+                {onImportContacts && (
+                  <DropdownMenuItem onSelect={() => setIsContactImportOpen(true)}>
+                    <Users className="w-3.5 h-3.5 shrink-0" />
+                    <span>Import contacts (.xlsx / .csv)</span>
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuItem onSelect={onOpenImportPanel}>
+                  <Upload className="w-3.5 h-3.5 shrink-0" />
+                  <span>Import startups (.csv / .xlsx / .json)</span>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => handleExportLeads('xlsx')}>
+                  <Download className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {selectedVisibleLeads.length > 0
+                      ? `Export selected (${selectedVisibleLeads.length}) .xlsx`
+                      : 'Export leads (.xlsx)'}
+                  </span>
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => handleExportLeads('csv')}>
+                  <Download className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {selectedVisibleLeads.length > 0
+                      ? `Export selected (${selectedVisibleLeads.length}) .csv`
+                      : 'Export leads (.csv)'}
+                  </span>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={handleExportWatchList}>
+                  <Bell className="w-3.5 h-3.5 shrink-0" />
+                  <span>Export daily alert list (.json)</span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </div>
+
+        {selectedVisibleLeads.length > 0 && (
+          <div className="flex flex-wrap items-center gap-3 text-xs" style={{ color: 'var(--text-muted)' }}>
+            <span>
+              {selectedVisibleLeads.length}{' '}
+              {selectedVisibleLeads.length === 1 ? 'startup' : 'startups'} selected
+            </span>
             <button
               type="button"
               onClick={() => handleExportLeads('xlsx')}
-              className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-8 px-2.5 py-1.5 rounded-md border text-xs font-medium transition-colors hover:bg-[var(--bg-hover)]"
-              style={{
-                borderColor: 'var(--border-default)',
-                color: 'var(--text-secondary)',
-              }}
+              className="font-medium hover:underline"
+              style={{ color: 'var(--accent-text)' }}
             >
-              <Download className="w-3.5 h-3.5" />
-              <span>
-                {selectedVisibleLeads.length > 0
-                  ? `Export selected (${selectedVisibleLeads.length}) .xlsx`
-                  : 'Export leads (.xlsx)'}
-              </span>
+              Export selected (.xlsx)
             </button>
-
             <button
               type="button"
-              onClick={() => handleExportLeads('csv')}
-              className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-8 px-2.5 py-1.5 rounded-md border text-xs font-medium transition-colors hover:bg-[var(--bg-hover)]"
-              style={{
-                borderColor: 'var(--border-default)',
-                color: 'var(--text-secondary)',
-              }}
+              onClick={() => setSelectedLeadIds(new Set())}
+              className="hover:underline"
             >
-              <span>CSV</span>
+              Clear selection
             </button>
-
-            {selectedVisibleLeads.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setSelectedLeadIds(new Set())}
-                className="text-xs px-1.5 hover:underline"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                Clear selection
-              </button>
-            )}
           </div>
-
-          {followedAtsLeads.length > 0 && (
-            <button
-              type="button"
-              disabled={Boolean(batchProgress)}
-              onClick={() => void handleBatchCheckFollowed()}
-              className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-8 px-2.5 py-1.5 rounded-md border text-xs font-medium transition-colors hover:bg-[var(--bg-hover)] whitespace-nowrap"
-              style={{
-                borderColor: 'var(--border-default)',
-                color: 'var(--text-primary)',
-              }}
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${batchProgress ? 'animate-spin' : ''}`} />
-              <span>
-                {batchProgress
-                  ? `Checking ${batchProgress.current}/${batchProgress.total}…`
-                  : `Check followed (${followedAtsLeads.length})`}
-              </span>
-            </button>
-          )}
-        </div>
+        )}
 
         {isContactImportOpen && onImportContacts && (
           <StartupContactsImportPanel
@@ -1806,6 +2348,7 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
                 setQuery('');
                 setSizeFilter('all');
                 setOnlyFollowing(false);
+                setOnlyNewOpenings(false);
                 setOnlyUnpitched(false);
               }}
               className="text-xs font-medium hover:underline"
@@ -1972,13 +2515,18 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
                       )}
                     </div>
 
-                    {/* Column 2: Niche, team size, & ATS board status */}
+                    {/* Column 2: Niche, team size, stage & ATS board status */}
                     <div className="min-w-0 space-y-0.5 text-xs">
                       <div className="truncate" style={{ color: 'var(--text-secondary)' }}>
-                        {[lead.niche, lead.teamSize ? `${lead.teamSize} people` : null]
+                        {[lead.niche, lead.teamSize ? `${lead.teamSize} people` : null, lead.stage]
                           .filter(Boolean)
                           .join(' · ') || 'Company lead'}
                       </div>
+                      {(lead.location || lead.funding) && (
+                        <div className="truncate" style={{ color: 'var(--text-muted)' }}>
+                          {[lead.location, lead.funding].filter(Boolean).join(' · ')}
+                        </div>
+                      )}
                       {lead.isFollowing && lead.atsProvider && lead.atsSlug ? (
                         <div className="font-mono-data flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                           <span style={{ color: 'var(--text-primary)' }}>

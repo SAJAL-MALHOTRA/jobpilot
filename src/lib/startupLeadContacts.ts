@@ -202,6 +202,13 @@ export interface ContactImportLeadMatch {
   companyName: string;
   domain: string;
   incomingContacts: StartupLeadContact[];
+  companyFacts?: {
+    location?: string;
+    stage?: string;
+    funding?: string;
+    description?: string;
+    teamSize?: string;
+  };
   newCount: number;
   updatedCount: number;
   unchangedCount: number;
@@ -322,17 +329,16 @@ export async function previewContactImport(
 
   const nowIso = new Date().toISOString();
   const candidatesByLeadId = new Map<string, Map<string, StartupLeadContact>>();
+  const factsByLeadId = new Map<
+    string,
+    { location?: string; stage?: string; funding?: string; description?: string; teamSize?: string }
+  >();
   const unmatchedDomainSet = new Set<string>();
   let skippedBlankEmails = 0;
 
   for (const rec of records) {
     const rawEmail = pickCell(rec, 'email', 'work_email', 'contact_email').toLowerCase();
-    if (!rawEmail || !SIMPLE_EMAIL_RE.test(rawEmail)) {
-      skippedBlankEmails += 1;
-      continue;
-    }
-
-    const emailDomain = rawEmail.split('@')[1] ?? '';
+    const emailDomain = rawEmail.includes('@') ? (rawEmail.split('@')[1] ?? '') : '';
     const rowDomain =
       normalizeCompanyDomain(pickCell(rec, 'domain', 'company_domain', 'website')) ||
       normalizeCompanyDomain(emailDomain);
@@ -341,6 +347,30 @@ export async function previewContactImport(
     const matchedLead =
       (rowDomain ? leadByDomain.get(rowDomain) : undefined) ??
       (rowSourceId ? leadBySourceId.get(rowSourceId) : undefined);
+
+    // Harvest optional company facts from Apollo company sheets even if a row has no email
+    if (matchedLead) {
+      const loc = pickCell(rec, 'location', 'hq', 'headquarters');
+      const stage = pickCell(rec, 'stage', 'funding_stage');
+      const funding = pickCell(rec, 'funding', 'total_funding');
+      const desc = pickCell(rec, 'description', 'company_description', 'summary');
+      const members = pickCell(rec, 'exact_member_count', 'company_members', 'employees', 'team_size');
+      if (loc || stage || funding || desc || members) {
+        const prevFacts = factsByLeadId.get(matchedLead.id) ?? {};
+        factsByLeadId.set(matchedLead.id, {
+          location: prevFacts.location || loc || undefined,
+          stage: prevFacts.stage || stage || undefined,
+          funding: prevFacts.funding || funding || undefined,
+          description: prevFacts.description || desc || undefined,
+          teamSize: prevFacts.teamSize || members || undefined,
+        });
+      }
+    }
+
+    if (!rawEmail || !SIMPLE_EMAIL_RE.test(rawEmail)) {
+      skippedBlankEmails += 1;
+      continue;
+    }
 
     if (!matchedLead) {
       if (rowDomain) unmatchedDomainSet.add(rowDomain);
@@ -422,6 +452,7 @@ export async function previewContactImport(
       companyName: lead.companyName,
       domain: lead.domain,
       incomingContacts: incomingList,
+      companyFacts: factsByLeadId.get(lead.id),
       newCount,
       updatedCount,
       unchangedCount,
@@ -482,9 +513,15 @@ export function mergeImportedContactsIntoLeads(
     }
 
     const sorted = sortRankedContacts(Array.from(mergedByEmail.values()));
+    const facts = match.companyFacts;
     return {
       ...lead,
       contacts: sorted,
+      location: lead.location || facts?.location,
+      stage: lead.stage || facts?.stage,
+      funding: lead.funding || facts?.funding,
+      description: lead.description || facts?.description,
+      teamSize: lead.teamSize || facts?.teamSize,
       updatedAt: nowIso,
     };
   });
@@ -529,4 +566,25 @@ export function exportLeadsToCsvBlob(leads: StartupLead[]): Blob {
   const rows = leadsToUpstreamRows(leads);
   const csv = `\uFEFF${rows.map((r) => r.map(escapeCsvCell).join(',')).join('\n')}\n`;
   return new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+}
+
+/**
+ * Exports followed ATS leads into the exact `scripts/watched-startups.json` schema
+ * consumed by the daily hiring-alert GitHub Action (`scripts/watch-startups.mjs`).
+ */
+export function exportWatchListJsonBlob(leads: StartupLead[]): Blob {
+  const followed = leads.filter((l) => l.atsProvider && l.atsSlug);
+  const payload = {
+    updatedAt: new Date().toISOString(),
+    startups: followed.map((l) => ({
+      company: l.companyName,
+      domain: l.domain,
+      ats: l.atsProvider,
+      slug: l.atsSlug,
+      internshipsOnly: false,
+    })),
+  };
+  return new Blob([`${JSON.stringify(payload, null, 2)}\n`], {
+    type: 'application/json;charset=utf-8;',
+  });
 }

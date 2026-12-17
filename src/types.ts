@@ -242,6 +242,10 @@ export interface StartupLead {
   website?: string;
   teamSize?: string;
   niche?: string;
+  location?: string;
+  stage?: string;
+  funding?: string;
+  description?: string;
   wellfoundProfileUrl?: string;
   dateScraped?: string;
   wellfoundCompanyId?: string;

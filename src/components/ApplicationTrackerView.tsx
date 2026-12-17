@@ -1036,6 +1036,11 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
     return map;
   }, [items]);
 
+  const totalNewLeadOpenings = useMemo(
+    () => startupLeads.reduce((sum, l) => sum + (l.newOpeningCount ?? 0), 0),
+    [startupLeads],
+  );
+
   const isEmpty = resolvedItems.length === 0;
 
   return (
@@ -1523,12 +1528,12 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
         </form>
       )}
 
-      {/* Section Switcher: Applications vs. Imported Startup Leads */}
-      {(startupLeads.length > 0 || activeSection === 'leads') && (
+      {/* Section Switcher: Always visible so Startup Leads + Follow ATS are immediately discoverable */}
+      {onImportStartupLeads && (
         <div
           role="tablist"
           aria-label="Tracker sections"
-          className="flex items-center gap-5 border-b"
+          className="flex items-center gap-6 border-b"
           style={{ borderColor: 'var(--border-subtle)' }}
         >
           <button
@@ -1561,6 +1566,11 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
           >
             <span>Startup leads</span>
             <span className="font-mono-data text-xs tabular-nums">{startupLeads.length}</span>
+            {totalNewLeadOpenings > 0 && (
+              <span className="font-mono-data text-xs font-semibold" style={{ color: 'var(--ok-fg)' }}>
+                · {totalNewLeadOpenings} new
+              </span>
+            )}
           </button>
         </div>
       )}
@@ -1575,6 +1585,7 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
           candidate={candidate}
           senderName={senderName}
           onChangeSenderName={onChangeSenderName}
+          onAddLeads={onImportStartupLeads}
           onUpdateLead={onUpdateStartupLead}
           onDeleteLead={onDeleteStartupLead}
           onImportContacts={onImportStartupLeadContacts}

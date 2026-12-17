@@ -8,6 +8,7 @@ import type {
   StartupLeadOpening,
   StartupLeadStore,
 } from '../types';
+import { readXlsxWorkbook } from './xlsxLite';
 
 export const STARTUP_LEAD_STORE_KEY = 'jobpilot_v3_startup_leads';
 export const STARTUP_LEAD_STORE_VERSION = 1;
@@ -165,8 +166,10 @@ export interface StartupLeadImportInvalid {
   reason: string;
 }
 
+export type StartupLeadImportFormat = 'csv' | 'tsv' | 'json' | 'jsonl' | 'xlsx';
+
 export interface StartupLeadImportPreview {
-  format: 'csv' | 'json';
+  format: StartupLeadImportFormat;
   fileName: string;
   totalRows: number;
   valid: StartupLead[];
@@ -201,7 +204,7 @@ function normalizeHeaderKey(header: string): string {
 
 function classifyRawRows(
   rows: unknown[],
-  format: 'csv' | 'json',
+  format: StartupLeadImportFormat,
   fileName: string,
   existingLeads: StartupLead[],
   rowNumberOffset: number,
@@ -283,8 +286,12 @@ function classifyRawRows(
     if (normalizedSourceId) seenSourceIdsInFile.add(normalizedSourceId);
 
     const website = normalizeSafeHttpUrl(rawWebsite) ?? `https://${domain}`;
-    const teamSize = cleanCell(pickField(rec, 'team_size', 'employee_count')) || undefined;
+    const teamSize = cleanCell(pickField(rec, 'team_size', 'employee_count', 'employees', 'exact_member_count')) || undefined;
     const niche = cleanCell(pickField(rec, 'niche', 'industry')) || undefined;
+    const location = cleanCell(pickField(rec, 'location', 'hq', 'headquarters')) || undefined;
+    const stage = cleanCell(pickField(rec, 'stage', 'funding_stage')) || undefined;
+    const funding = cleanCell(pickField(rec, 'funding', 'total_funding')) || undefined;
+    const description = cleanCell(pickField(rec, 'description', 'company_description', 'summary')) || undefined;
     const wellfoundProfileUrl = normalizeSafeHttpUrl(
       pickField(rec, 'wellfound_profile_url', 'wellfound_url'),
     );
@@ -297,6 +304,10 @@ function classifyRawRows(
       website,
       teamSize,
       niche,
+      location,
+      stage,
+      funding,
+      description,
       wellfoundProfileUrl,
       dateScraped,
       wellfoundCompanyId,
@@ -448,6 +459,226 @@ export function previewStartupLeadImport(
   return classifyRawRows(objects, 'csv', fileName, existingLeads, 2);
 }
 
+function parseTsvMatrix(rawText: string): string[][] {
+  return rawText
+    .replace(/^\uFEFF/, '')
+    .split(/\r?\n/)
+    .map((line) => line.split('\t').map((cell) => cell.trim()))
+    .filter((row) => row.some((c) => c !== ''));
+}
+
+function previewMatrixRows(
+  matrix: string[][],
+  format: 'csv' | 'tsv' | 'xlsx',
+  fileName: string,
+  existingLeads: StartupLead[],
+): StartupLeadImportPreview {
+  if (matrix.length === 0) {
+    return {
+      format,
+      fileName,
+      totalRows: 0,
+      valid: [],
+      duplicates: [],
+      invalid: [],
+      fatalError: `${format.toUpperCase()} file contains no rows.`,
+    };
+  }
+  const headers = matrix[0].map(normalizeHeaderKey);
+  const hasRecognizedHeader = headers.some(
+    (h) => KNOWN_UPSTREAM_KEYS.has(h) || h === 'company' || h === 'name',
+  );
+  if (!hasRecognizedHeader) {
+    return {
+      format,
+      fileName,
+      totalRows: 0,
+      valid: [],
+      duplicates: [],
+      invalid: [],
+      fatalError: `${format.toUpperCase()} header row is missing expected columns (company_name, website, domain).`,
+    };
+  }
+  const dataRows = matrix.slice(1);
+  if (dataRows.length === 0) {
+    return {
+      format,
+      fileName,
+      totalRows: 0,
+      valid: [],
+      duplicates: [],
+      invalid: [],
+      fatalError: `${format.toUpperCase()} contains only a header row and no startup leads.`,
+    };
+  }
+  const objects: Record<string, unknown>[] = dataRows.map((cells) => {
+    const rec: Record<string, unknown> = {};
+    headers.forEach((h, colIdx) => {
+      if (h) rec[h] = cells[colIdx] ?? '';
+    });
+    return rec;
+  });
+  return classifyRawRows(objects, format, fileName, existingLeads, 2);
+}
+
+/**
+ * Full file-aware startup lead import preview supporting CSV, TSV, JSON, JSONL, and Excel (.xlsx).
+ */
+export async function previewStartupLeadFileImport(
+  file: File,
+  existingLeads: StartupLead[],
+): Promise<StartupLeadImportPreview> {
+  const fileName = file.name;
+  const lower = fileName.toLowerCase();
+
+  if (lower.endsWith('.xlsx')) {
+    try {
+      const wb = await readXlsxWorkbook(await file.arrayBuffer());
+      const mainSheet =
+        wb.sheets.find((s) => {
+          const n = normalizeHeaderKey(s.name);
+          return n !== 'team_emails' && n !== 'employees' && n !== 'run_summary';
+        }) ?? wb.sheets[0];
+      if (!mainSheet) {
+        return {
+          format: 'xlsx',
+          fileName,
+          totalRows: 0,
+          valid: [],
+          duplicates: [],
+          invalid: [],
+          fatalError: 'Workbook contains no readable worksheets.',
+        };
+      }
+      return previewMatrixRows(mainSheet.rows, 'xlsx', fileName, existingLeads);
+    } catch (err) {
+      return {
+        format: 'xlsx',
+        fileName,
+        totalRows: 0,
+        valid: [],
+        duplicates: [],
+        invalid: [],
+        fatalError: err instanceof Error ? err.message : 'Could not parse .xlsx workbook.',
+      };
+    }
+  }
+
+  const rawText = await file.text();
+  if (lower.endsWith('.tsv')) {
+    return previewMatrixRows(parseTsvMatrix(rawText), 'tsv', fileName, existingLeads);
+  }
+  if (lower.endsWith('.jsonl') || lower.endsWith('.ndjson')) {
+    const lines = rawText
+      .replace(/^\uFEFF/, '')
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    if (lines.length === 0) {
+      return {
+        format: 'jsonl',
+        fileName,
+        totalRows: 0,
+        valid: [],
+        duplicates: [],
+        invalid: [],
+        fatalError: 'JSONL file is empty.',
+      };
+    }
+    const parsedRows: unknown[] = [];
+    for (const line of lines) {
+      try {
+        parsedRows.push(JSON.parse(line));
+      } catch {
+        parsedRows.push(null);
+      }
+    }
+    return classifyRawRows(parsedRows, 'jsonl', fileName, existingLeads, 1);
+  }
+
+  return previewStartupLeadImport(rawText, fileName, existingLeads);
+}
+
+export function createManualStartupLead(input: {
+  companyName: string;
+  websiteOrDomain: string;
+  teamSize?: string;
+  niche?: string;
+}): StartupLead | null {
+  const companyName = cleanCell(input.companyName);
+  const domain = normalizeCompanyDomain(input.websiteOrDomain);
+  if (!companyName || !domain) return null;
+  const nowIso = new Date().toISOString();
+  return {
+    id: createStartupLeadId(domain),
+    companyName,
+    domain,
+    website: normalizeSafeHttpUrl(input.websiteOrDomain) ?? `https://${domain}`,
+    teamSize: cleanCell(input.teamSize) || undefined,
+    niche: cleanCell(input.niche) || undefined,
+    importedAt: nowIso,
+    updatedAt: nowIso,
+  };
+}
+
+/**
+ * Curated sample startups with real public CORS-enabled ATS boards so first-time users
+ * can test Follow ATS + Ranked Contacts + Internship Inquiry in 2 seconds without preparing a CSV.
+ */
+export function createSampleStartupLeads(): StartupLead[] {
+  const nowIso = new Date().toISOString();
+  return [
+    {
+      id: createStartupLeadId('linear.app'),
+      companyName: 'Linear',
+      domain: 'linear.app',
+      website: 'https://linear.app',
+      teamSize: '51-200',
+      niche: 'Developer Tools · Product Management',
+      location: 'Remote (US & Europe)',
+      stage: 'Series B',
+      atsProvider: 'ashby',
+      atsSlug: 'linear',
+      careersUrl: 'https://jobs.ashbyhq.com/linear',
+      isFollowing: true,
+      importedAt: nowIso,
+      updatedAt: nowIso,
+    },
+    {
+      id: createStartupLeadId('supabase.com'),
+      companyName: 'Supabase',
+      domain: 'supabase.com',
+      website: 'https://supabase.com',
+      teamSize: '51-200',
+      niche: 'Open-Source Postgres & Backend Platform',
+      location: 'Remote (Global)',
+      stage: 'Series C',
+      atsProvider: 'ashby',
+      atsSlug: 'supabase',
+      careersUrl: 'https://jobs.ashbyhq.com/supabase',
+      isFollowing: true,
+      importedAt: nowIso,
+      updatedAt: nowIso,
+    },
+    {
+      id: createStartupLeadId('modal.com'),
+      companyName: 'Modal',
+      domain: 'modal.com',
+      website: 'https://modal.com',
+      teamSize: '11-50',
+      niche: 'Serverless AI & Cloud Infrastructure',
+      location: 'New York / Stockholm',
+      stage: 'Series A',
+      atsProvider: 'ashby',
+      atsSlug: 'modal',
+      careersUrl: 'https://jobs.ashbyhq.com/modal',
+      isFollowing: true,
+      importedAt: nowIso,
+      updatedAt: nowIso,
+    },
+  ];
+}
+
 /**
  * Merges validated new leads into the existing StartupLeadStore.
  * Strictly skips any normalized domain already present so existing edits, notes, and outreach links are preserved.
@@ -577,6 +808,10 @@ function normalizeStoredLead(raw: Record<string, unknown>): StartupLead | null {
     website: normalizeSafeHttpUrl(raw.website) ?? `https://${domain}`,
     teamSize: cleanCell(raw.teamSize) || undefined,
     niche: cleanCell(raw.niche) || undefined,
+    location: cleanCell(raw.location) || undefined,
+    stage: cleanCell(raw.stage) || undefined,
+    funding: cleanCell(raw.funding) || undefined,
+    description: cleanCell(raw.description) || undefined,
     wellfoundProfileUrl: normalizeSafeHttpUrl(raw.wellfoundProfileUrl),
     dateScraped: normalizeDatePart(raw.dateScraped),
     wellfoundCompanyId: cleanCell(raw.wellfoundCompanyId) || undefined,
