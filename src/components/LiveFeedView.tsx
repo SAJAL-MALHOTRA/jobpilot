@@ -431,7 +431,7 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
               <span>RSS</span>
             </a>
           </div>
-          <h1 className="font-editorial text-2xl sm:text-3xl font-bold" style={{ color: 'var(--text-primary)' }}>
+          <h1 className="font-editorial text-2xl sm:text-[30px] font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>
             Startup Engineering Roles
           </h1>
         </div>
@@ -778,27 +778,27 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                       onInspectMatch(m, 'post');
                     }
                   }}
-                  className="p-4 cursor-pointer transition-colors border-l-[3px]"
+                  className="px-4 py-4 cursor-pointer transition-colors border-l-[3px]"
                   style={{
                     borderColor: 'var(--border-subtle)',
                     borderLeftColor: isSelected ? 'var(--accent)' : 'transparent',
-                    backgroundColor: isSelected ? 'var(--bg-recessed)' : 'transparent',
+                    backgroundColor: isSelected ? 'var(--accent-soft)' : 'transparent',
                   }}
                 >
-                  <div className="flex items-start justify-between gap-2.5">
+                  <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-mono-data text-xs font-semibold truncate" style={{ color: 'var(--text-secondary)' }}>
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                        <span className="font-medium truncate" style={{ color: 'var(--text-secondary)' }}>
                           {job.company}
                         </span>
-                        <span className="font-mono-data text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                        <span style={{ color: 'var(--text-muted)' }}>
                           · {getSourceTag(job)}
                         </span>
-                        {job.ycBacked && <Chip variant="warn" className="!py-0 !px-1.5">YC</Chip>}
-                        {job.contactEmail && <Chip variant="ok" className="!py-0 !px-1.5">Email</Chip>}
+                        {job.ycBacked && <Chip variant="warn" className="!py-0.5 !px-1.5">YC</Chip>}
+                        {job.contactEmail && <Chip variant="ok" className="!py-0.5 !px-1.5">Email</Chip>}
                       </div>
                       <h2
-                        className="text-sm font-semibold leading-snug mt-0.5 line-clamp-2"
+                        className="text-[15px] font-semibold leading-snug mt-1 line-clamp-2"
                         style={{ color: 'var(--text-primary)' }}
                       >
                         <button
@@ -930,12 +930,12 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
               style={{ backgroundColor: 'var(--bg-surface)' }}
             >
               <div
-                className="p-6 border-b space-y-4"
+                className="p-6 sm:p-7 border-b space-y-5"
                 style={{ borderColor: 'var(--border-subtle)' }}
               >
-                <div className="space-y-1.5">
-                  <div className="flex flex-wrap items-center gap-2 font-mono-data text-xs" style={{ color: 'var(--text-muted)' }}>
-                    <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
+                    <span className="font-semibold" style={{ color: 'var(--text-secondary)' }}>
                       {activeMatch.job.company}
                     </span>
                     <span>·</span>
@@ -943,7 +943,7 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                     {activeMatch.job.ycBacked && <Chip variant="warn">YC-backed</Chip>}
                   </div>
                   <h2
-                    className="font-editorial text-xl sm:text-2xl font-bold leading-snug"
+                    className="font-editorial text-2xl sm:text-[26px] font-bold leading-tight tracking-tight"
                     style={{ color: 'var(--text-primary)' }}
                   >
                     {activeMatch.job.title}
@@ -1101,11 +1101,8 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
 
                 {activeMatch.job.contactEmail ? (
                   <div
-                    className="flex items-center justify-between gap-2 px-3.5 py-2 border-l-2 text-xs"
-                    style={{
-                      backgroundColor: 'var(--bg-recessed)',
-                      borderColor: 'var(--ok-fg)',
-                    }}
+                    className="pt-3.5 border-t flex items-center justify-between gap-2 text-xs"
+                    style={{ borderColor: 'var(--border-subtle)' }}
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       <Mail className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--ok-fg)' }} />
@@ -1126,15 +1123,12 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                     const links = buildHiringContactLinks(activeMatch.job);
                     return (
                       <div
-                        className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 border-l-2 text-xs"
-                        style={{
-                          backgroundColor: 'var(--bg-recessed)',
-                          borderColor: 'var(--accent)',
-                        }}
+                        className="pt-3.5 border-t flex flex-wrap items-center justify-between gap-2 text-xs"
+                        style={{ borderColor: 'var(--border-subtle)' }}
                       >
                         <div className="flex items-center gap-2 min-w-0" style={{ color: 'var(--text-secondary)' }}>
-                          <Users className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent-text)' }} />
-                          <span className="truncate">Find who&apos;s hiring at {activeMatch.job.company}:</span>
+                          <Users className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--text-muted)' }} />
+                          <span className="truncate">Find who&apos;s hiring at {activeMatch.job.company}</span>
                         </div>
                         <div className="flex items-center gap-1.5">
                           <Button variant="secondary" size="sm" asChild>

@@ -462,9 +462,9 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                     className="t-input jp-chatbox-surface relative rounded-2xl border overflow-hidden"
                     style={{
                       backgroundColor: 'var(--bg-surface)',
-                      borderColor: isDragging ? 'var(--accent)' : 'rgba(255, 255, 255, 0.22)',
+                      borderColor: isDragging ? 'var(--accent)' : 'rgba(255, 255, 255, 0.32)',
                       boxShadow:
-                        '0 4px 12px rgba(5, 7, 12, 0.14), 0 24px 56px -18px rgba(15, 36, 84, 0.34)',
+                        '0 2px 8px rgba(5, 7, 12, 0.08), 0 16px 40px -14px rgba(15, 36, 84, 0.22)',
                     }}
                   >
                   <input
@@ -733,7 +733,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
 
         {/* 3. SINGLE QUIET VERIFIED STARTUPS STRIP (FULL-BLEED, ZERO STACKED MARQUEE CLUTTER) */}
         <div
-          className="w-full py-8 sm:py-9 border-b"
+          className="w-full py-6 sm:py-7 border-b"
           style={{ borderColor: 'var(--border-subtle)' }}
         >
           <VerifiedCompaniesStrip
@@ -1120,7 +1120,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
           style={{ borderColor: 'var(--border-subtle)' }}
         >
           <div>
-            <h1 className="font-editorial text-2xl sm:text-[28px] font-bold leading-tight" style={{ color: 'var(--text-primary)' }}>
+            <h1 className="font-editorial text-2xl sm:text-[30px] font-bold leading-tight tracking-tight" style={{ color: 'var(--text-primary)' }}>
               Your top startup matches today
             </h1>
             <div className="text-xs mt-1 space-y-1.5" style={{ color: 'var(--text-muted)' }}>
@@ -1160,8 +1160,9 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
         </div>
 
         <div className="divide-y divide-[var(--border-subtle)]">
-          {topPreviewMatches.map((m) => {
+          {topPreviewMatches.map((m, idx) => {
             const isTracked = savedIds?.has(m.job.id) ?? false;
+            const isBestMatch = idx === 0;
             const preferColdPitch = Boolean(
               m.job.contactEmail || m.job.sourceType === 'hn' || !m.job.link,
             );
@@ -1169,10 +1170,13 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
               <div
                 key={m.job.id}
                 onClick={() => handleInspectRealMatch(m, 'post')}
-                className="p-5 sm:p-6 hover:bg-[var(--bg-hover)] transition-colors space-y-3.5 cursor-pointer"
+                className="p-5 sm:p-6 hover:bg-[var(--bg-hover)] transition-colors space-y-4 cursor-pointer"
+                style={{
+                  backgroundColor: isBestMatch ? 'var(--accent-soft)' : 'var(--bg-surface)',
+                }}
               >
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                  <div className="space-y-1 min-w-0">
+                  <div className="space-y-1.5 min-w-0">
                     <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-baseline gap-x-2 gap-y-0.5 sm:gap-y-1">
                       <span className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
                         {m.job.company}
@@ -1185,7 +1189,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
                             e.stopPropagation();
                             handleInspectRealMatch(m, 'post');
                           }}
-                          className="text-[15px] font-semibold text-left hover:underline"
+                          className="text-[15.5px] font-semibold text-left hover:underline"
                           style={{ color: 'var(--text-primary)' }}
                         >
                           {m.job.title}
@@ -1302,7 +1306,7 @@ export const RealityCheckView: React.FC<RealityCheckViewProps> = ({
 
       {/* CONCISE VERDICT STRIP + PROGRESSIVE DISCLOSURE TOGGLE FOR DEEPER ANALYSIS */}
       <section
-        className="py-5 sm:py-6 border-y space-y-4"
+        className="pt-2 pb-6 border-b space-y-4"
         style={{ borderColor: 'var(--border-subtle)' }}
       >
         <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-5">

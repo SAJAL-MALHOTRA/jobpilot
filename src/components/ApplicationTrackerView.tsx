@@ -2621,6 +2621,25 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
                   },
                 )}
               </div>
+
+              {items.length > 0 && items.length <= 3 && !query && (
+                <div
+                  className="pt-5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  <span>
+                    Click any row to log OA deadlines, follow-up dates, or interview notes.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection('leads')}
+                    className="font-medium hover:underline"
+                    style={{ color: 'var(--accent-text)' }}
+                  >
+                    Discover &amp; follow startups in Startup leads →
+                  </button>
+                </div>
+              )}
             </section>
           )}
         </div>

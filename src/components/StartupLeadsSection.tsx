@@ -2257,10 +2257,10 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
             key={item.step}
             type="button"
             onClick={() => handleWorkflowStepClick(item.step)}
-            className="text-left px-4 py-3.5 sm:px-5 sm:py-4 rounded-lg border transition-colors hover:bg-[var(--bg-hover)] space-y-1.5"
+            className="text-left px-4 py-3.5 sm:px-5 sm:py-4 rounded-lg border transition-colors hover:bg-[var(--bg-hover)] flex flex-col justify-between gap-2 min-h-[76px]"
             style={{
-              backgroundColor: isCurrent ? 'var(--bg-surface)' : 'var(--bg-recessed)',
-              borderColor: isCurrent ? 'var(--accent)' : 'var(--border-subtle)',
+              backgroundColor: isCurrent ? 'var(--accent-soft)' : 'var(--bg-surface)',
+              borderColor: isCurrent ? 'var(--accent-border)' : 'var(--border-subtle)',
             }}
           >
             <div className="flex items-center justify-between gap-2 text-xs">
@@ -2270,7 +2270,10 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
               >
                 {item.kicker}
               </span>
-              <span className="font-mono-data shrink-0" style={{ color: item.statusColor }}>
+              <span
+                className="font-mono-data shrink-0"
+                style={{ color: isCurrent ? 'var(--accent-text)' : item.statusColor }}
+              >
                 {isCurrent ? 'Next →' : item.statusText}
               </span>
             </div>
@@ -2282,7 +2285,7 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
                 {item.title}
               </span>
               {isCurrent && (
-                <span className="font-mono-data text-xs shrink-0" style={{ color: 'var(--text-muted)' }}>
+                <span className="font-mono-data text-xs shrink-0" style={{ color: 'var(--text-secondary)' }}>
                   {item.statusText}
                 </span>
               )}
@@ -2440,83 +2443,22 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
       {workflowStripEl}
       {quickAddFormEl}
 
-      {/* Sleek Single-Bar Controls: Search + Compact Filters + Actions Dropdown */}
-      <div className="space-y-3">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
-          <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
-            <div className="relative flex-1 min-w-[180px] sm:max-w-xs">
-              <Search
-                className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                style={{ color: 'var(--text-muted)' }}
-              />
-              <input
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Filter company, domain, niche…"
-                aria-label="Filter startup leads"
-                className="jp-input pl-8 py-1.5 min-h-11 sm:min-h-8 text-xs"
-              />
-            </div>
-
-            <select
-              aria-label="Filter by team size"
-              value={sizeFilter}
-              onChange={(e) => setSizeFilter(e.target.value as 'all' | TeamSizeBucket)}
-              className="jp-input w-auto min-h-11 sm:min-h-8 py-1.5 px-2.5 text-xs"
-            >
-              {TEAM_SIZE_FILTERS.map((bucket) => (
-                <option key={bucket.id} value={bucket.id}>
-                  {bucket.label}
-                </option>
-              ))}
-            </select>
-
-            {totalNewOpenings > 0 && (
-              <button
-                type="button"
-                aria-pressed={onlyNewOpenings}
-                onClick={() => setOnlyNewOpenings((v) => !v)}
-                className="min-h-11 sm:min-h-8 px-2.5 py-1 rounded-md border text-xs font-medium transition-colors"
-                style={{
-                  backgroundColor: onlyNewOpenings ? 'var(--ok-bg)' : 'transparent',
-                  borderColor: onlyNewOpenings ? 'var(--ok-border)' : 'var(--border-subtle)',
-                  color: 'var(--ok-fg)',
-                }}
-              >
-                New openings ({totalNewOpenings})
-              </button>
-            )}
-
-            <button
-              type="button"
-              aria-pressed={onlyFollowing}
-              onClick={() => setOnlyFollowing((v) => !v)}
-              className="min-h-11 sm:min-h-8 px-2.5 py-1 rounded-md border text-xs transition-colors"
-              style={{
-                backgroundColor: onlyFollowing ? 'var(--accent-soft)' : 'transparent',
-                borderColor: onlyFollowing ? 'var(--accent)' : 'var(--border-subtle)',
-                color: onlyFollowing ? 'var(--accent-text)' : 'var(--text-secondary)',
-                fontWeight: onlyFollowing ? 600 : 400,
-              }}
-            >
-              Following ({followedAtsLeads.length})
-            </button>
-
-            <button
-              type="button"
-              aria-pressed={onlyUnpitched}
-              onClick={() => setOnlyUnpitched((v) => !v)}
-              className="min-h-11 sm:min-h-8 px-2.5 py-1 rounded-md border text-xs transition-colors"
-              style={{
-                backgroundColor: onlyUnpitched ? 'var(--bg-recessed)' : 'transparent',
-                borderColor: onlyUnpitched ? 'var(--border-strong)' : 'var(--border-subtle)',
-                color: onlyUnpitched ? 'var(--text-primary)' : 'var(--text-secondary)',
-                fontWeight: onlyUnpitched ? 600 : 400,
-              }}
-            >
-              Not pitched
-            </button>
+      {/* Intentional 2-Row Controls (matching Jobs screen): Row 1 Search + Actions, Row 2 Quiet Filters */}
+      <div className="space-y-2.5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="relative flex-1 sm:max-w-xs">
+            <Search
+              className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              style={{ color: 'var(--text-muted)' }}
+            />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Filter company, domain, niche…"
+              aria-label="Filter startup leads"
+              className="jp-input pl-8 py-1.5 min-h-11 sm:min-h-8 text-xs"
+            />
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -2560,7 +2502,7 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
                   type="button"
                   aria-expanded={isRadarOpen}
                   onClick={() => setIsRadarOpen((v) => !v)}
-                  className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-8 px-2.5 py-1.5 rounded-md border text-xs font-medium transition-colors hover:bg-[var(--bg-hover)]"
+                  className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-8 px-2.5 py-1.5 rounded-md border text-xs font-medium transition-colors hover:bg-[var(--bg-hover)] whitespace-nowrap"
                   style={{
                     borderColor: isRadarOpen ? 'var(--accent)' : 'var(--border-default)',
                     color: isRadarOpen ? 'var(--accent-text)' : 'var(--text-primary)',
@@ -2572,7 +2514,7 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsQuickAddOpen((v) => !v)}
-                  className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-8 px-2.5 py-1.5 rounded-md border text-xs font-medium transition-colors hover:bg-[var(--bg-hover)]"
+                  className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-8 px-2.5 py-1.5 rounded-md border text-xs font-medium transition-colors hover:bg-[var(--bg-hover)] whitespace-nowrap"
                   style={{
                     borderColor: isQuickAddOpen ? 'var(--accent)' : 'var(--border-default)',
                     color: isQuickAddOpen ? 'var(--accent-text)' : 'var(--text-primary)',
@@ -2588,7 +2530,7 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
-                  className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-8 px-2.5 py-1.5 rounded-md border text-xs font-medium transition-colors hover:bg-[var(--bg-hover)]"
+                  className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-8 px-2.5 py-1.5 rounded-md border text-xs font-medium transition-colors hover:bg-[var(--bg-hover)] whitespace-nowrap"
                   style={{
                     borderColor: 'var(--border-default)',
                     color: 'var(--text-secondary)',
@@ -2639,6 +2581,84 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <select
+            aria-label="Filter by team size"
+            value={sizeFilter}
+            onChange={(e) => setSizeFilter(e.target.value as 'all' | TeamSizeBucket)}
+            className="jp-input w-auto min-h-11 sm:min-h-8 py-1.5 px-2.5 text-xs shrink-0"
+          >
+            {TEAM_SIZE_FILTERS.map((bucket) => (
+              <option key={bucket.id} value={bucket.id}>
+                {bucket.label}
+              </option>
+            ))}
+          </select>
+
+          {totalNewOpenings > 0 && (
+            <button
+              type="button"
+              aria-pressed={onlyNewOpenings}
+              onClick={() => setOnlyNewOpenings((v) => !v)}
+              className="min-h-11 sm:min-h-8 px-2.5 py-1 rounded-md border text-xs font-medium transition-colors whitespace-nowrap shrink-0"
+              style={{
+                backgroundColor: onlyNewOpenings ? 'var(--ok-bg)' : 'transparent',
+                borderColor: onlyNewOpenings ? 'var(--ok-border)' : 'var(--border-subtle)',
+                color: 'var(--ok-fg)',
+              }}
+            >
+              New openings ({totalNewOpenings})
+            </button>
+          )}
+
+          <button
+            type="button"
+            aria-pressed={onlyFollowing}
+            onClick={() => setOnlyFollowing((v) => !v)}
+            className="min-h-11 sm:min-h-8 px-2.5 py-1 rounded-md border text-xs transition-colors whitespace-nowrap shrink-0"
+            style={{
+              backgroundColor: onlyFollowing ? 'var(--accent-soft)' : 'transparent',
+              borderColor: onlyFollowing ? 'var(--accent-border)' : 'var(--border-subtle)',
+              color: onlyFollowing ? 'var(--accent-text)' : 'var(--text-secondary)',
+              fontWeight: onlyFollowing ? 600 : 400,
+            }}
+          >
+            Following ({followedAtsLeads.length})
+          </button>
+
+          <button
+            type="button"
+            aria-pressed={onlyUnpitched}
+            onClick={() => setOnlyUnpitched((v) => !v)}
+            className="min-h-11 sm:min-h-8 px-2.5 py-1 rounded-md border text-xs transition-colors whitespace-nowrap shrink-0"
+            style={{
+              backgroundColor: onlyUnpitched ? 'var(--bg-recessed)' : 'transparent',
+              borderColor: onlyUnpitched ? 'var(--border-strong)' : 'var(--border-subtle)',
+              color: onlyUnpitched ? 'var(--text-primary)' : 'var(--text-secondary)',
+              fontWeight: onlyUnpitched ? 600 : 400,
+            }}
+          >
+            Not pitched
+          </button>
+
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={() => {
+                setQuery('');
+                setSizeFilter('all');
+                setOnlyFollowing(false);
+                setOnlyNewOpenings(false);
+                setOnlyUnpitched(false);
+              }}
+              className="text-xs font-medium hover:underline px-1.5"
+              style={{ color: 'var(--accent-text)' }}
+            >
+              Clear filters
+            </button>
+          )}
         </div>
 
         {selectedVisibleLeads.length > 0 && (
@@ -2734,7 +2754,7 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
       ) : (
         <div className="border-t border-b" style={{ borderColor: 'var(--border-subtle)' }}>
           <div
-            className="hidden md:grid md:grid-cols-[auto_minmax(0,2fr)_minmax(0,1.4fr)_minmax(0,1.1fr)_auto] gap-4 py-2.5 text-xs font-medium border-b items-center"
+            className="hidden md:grid md:grid-cols-[auto_minmax(0,1.9fr)_minmax(0,1.65fr)_minmax(0,1.05fr)_auto] gap-5 py-2.5 text-xs font-medium border-b items-center"
             style={{
               borderColor: 'var(--border-subtle)',
               color: 'var(--text-muted)',
@@ -2790,7 +2810,7 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
 
               return (
                 <li key={lead.id} style={{ borderColor: 'var(--border-subtle)' }}>
-                  <div className="py-4 grid grid-cols-1 md:grid-cols-[auto_minmax(0,2fr)_minmax(0,1.4fr)_minmax(0,1.1fr)_auto] gap-3 md:gap-4 md:items-center">
+                  <div className="py-4 sm:py-4.5 grid grid-cols-1 md:grid-cols-[auto_minmax(0,1.9fr)_minmax(0,1.65fr)_minmax(0,1.05fr)_auto] gap-3 md:gap-5 md:items-center">
                     <div className="hidden md:flex items-center">
                       <input
                         type="checkbox"
@@ -2802,7 +2822,7 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
                     </div>
 
                     {/* Column 1: Company + domain + provenance */}
-                    <div className="min-w-0 space-y-0.5">
+                    <div className="min-w-0 space-y-1">
                       <div className="flex items-center gap-2 min-w-0">
                         <input
                           type="checkbox"
@@ -2812,7 +2832,7 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
                           className="md:hidden h-4 w-4 rounded accent-[var(--accent)] shrink-0"
                         />
                         <span
-                          className="text-sm font-semibold truncate"
+                          className="text-[15px] font-semibold truncate"
                           style={{ color: 'var(--text-primary)' }}
                         >
                           {lead.companyName}
