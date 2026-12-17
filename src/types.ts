@@ -1,3 +1,13 @@
+export type RemoteEligibility =
+  | 'worldwide'
+  | 'india_onsite'
+  | 'india_overlap'
+  | 'us_only'
+  | 'regional_only'
+  | 'onsite';
+
+export type VisaSignal = 'sponsorship' | 'citizenship_required' | 'unknown';
+
 export interface RealJob {
   id: string;
   company: string;
@@ -14,6 +24,14 @@ export interface RealJob {
   source: string;
   sourceType?: 'hn' | 'ats';
   postedAt: string;
+  /** Immutable first-seen timestamp tracked across daily feed snapshots for freshness & ghost-job detection */
+  firstSeenAt?: string;
+  /** Number of times this (company, title) reappeared with a new posting ID */
+  repostedCount?: number;
+  /** Deterministic remote/geo eligibility classification parsed from location and posting text */
+  remoteEligibility?: RemoteEligibility;
+  /** Deterministic visa / sponsorship / citizenship requirement signal parsed from posting text */
+  visaSignal?: VisaSignal;
   skills?: string[];
   requiredSkills?: string[];
   niceToHaveSkills?: string[];

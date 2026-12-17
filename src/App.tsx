@@ -39,6 +39,7 @@ import {
   mergeImportedContactsIntoLeads,
   type ContactImportPreview,
 } from './lib/startupLeadContacts';
+import { GITHUB_PROFILE_STORAGE_KEY } from './lib/githubProof';
 import { addDaysToDateString, SUGGESTED_FOLLOW_UP_DAYS } from './lib/trackerRules';
 import { sanitizeFeedJobs } from './lib/feedHygiene';
 import {
@@ -203,6 +204,47 @@ function screenFromHash(hash: string): ActiveScreen | null {
   }
 }
 
+function parseTrackerPrefillFromHash(hash: string): TrackerPrefill | null {
+  const qIndex = hash.indexOf('?');
+  if (qIndex === -1) return null;
+  const route = hash.slice(0, qIndex).replace(/^#\/?/, '').toLowerCase();
+  if (route !== 'tracker' && route !== 'saved') return null;
+
+  const params = new URLSearchParams(hash.slice(qIndex + 1));
+  const company = (params.get('addCompany') ?? '').trim().slice(0, 120);
+  const role = (params.get('addRole') ?? '').trim().slice(0, 140);
+  if (!company && !role) return null;
+
+  const rawLink = (params.get('addLink') ?? '').trim();
+  let safeLink: string | undefined;
+  if (rawLink) {
+    try {
+      const parsed = new URL(rawLink);
+      if (parsed.protocol === 'https:') safeLink = parsed.toString();
+    } catch {
+      // ignore invalid deep-link URLs
+    }
+  }
+
+  const rawChannel = (params.get('addChannel') ?? '').trim().toLowerCase();
+  const channel: ApplicationChannel =
+    rawChannel === 'cold pitch' ||
+    rawChannel === 'referral' ||
+    rawChannel === 'campus' ||
+    rawChannel === 'portal'
+      ? rawChannel
+      : 'portal';
+
+  return {
+    company: company || 'Startup',
+    role: role || 'Software Engineer',
+    kind: inferApplicationKind(role),
+    link: safeLink,
+    channel,
+    nonce: Date.now(),
+  };
+}
+
 export function App() {
   const [screen, setScreen] = useState<ActiveScreen>(() =>
     typeof window !== 'undefined' ? (screenFromHash(window.location.hash) ?? 'CHECK') : 'CHECK',
@@ -232,7 +274,14 @@ export function App() {
   const [startupLeadStore, setStartupLeadStore] = useState<StartupLeadStore>(() =>
     readStartupLeadStore(),
   );
-  const [trackerPrefill, setTrackerPrefill] = useState<TrackerPrefill | null>(null);
+  const [trackerPrefill, setTrackerPrefill] = useState<TrackerPrefill | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const prefill = parseTrackerPrefillFromHash(window.location.hash);
+    if (prefill) {
+      window.history.replaceState(null, '', '#/tracker');
+    }
+    return prefill;
+  });
 
   const hasCheckout = isCheckoutConfigured();
   const [isPro, setIsPro] = useState<boolean>(() => readJson<boolean>(LS_PRO_PREVIEW, false));
@@ -296,6 +345,11 @@ export function App() {
     const syncFromUrl = () => {
       const h = window.location.hash;
       setSharedSnapshot(decodeLocalShareHash(h));
+      const extPrefill = parseTrackerPrefillFromHash(h);
+      if (extPrefill) {
+        setTrackerPrefill(extPrefill);
+        window.history.replaceState(null, '', '#/tracker');
+      }
       const matched = screenFromHash(h);
       if (matched) {
         setInspected(null);
@@ -1202,6 +1256,7 @@ export function App() {
       localStorage.removeItem(LS_RESUME);
       localStorage.removeItem(LS_SAVED);
       localStorage.removeItem(STARTUP_LEAD_STORE_KEY);
+      localStorage.removeItem(GITHUB_PROFILE_STORAGE_KEY);
       localStorage.removeItem(LS_LAST_VISIT);
       localStorage.removeItem(LS_PRO_PREVIEW);
       localStorage.removeItem(LS_SENDER_NAME);

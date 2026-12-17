@@ -1,13 +1,14 @@
 (() => {
   'use strict';
 
-  // JobPilot — Honest Fit Companion (Content Script)
-  // Read-only skill match overlay for Greenhouse, Lever, and Ashby job pages.
-  // Explicitly ZERO form-filling, ZERO auto-applying, ZERO network calls.
+  // JobPilot — Honest Fit, Human-in-the-Loop Autofill & Tracker Companion (Content Script)
+  // Runs strictly on Greenhouse, Lever, and Ashby job pages.
+  // Explicitly ZERO auto-submit, ZERO LinkedIn scraping, ZERO background network calls.
 
   const HOST_ID = 'jobpilot-honest-fit-host';
   const STORAGE_KEY = 'jobpilotSkills';
-  const JOBPILOT_URL = 'https://sajal-malhotra.github.io/jobpilot/';
+  const PROFILE_STORAGE_KEY = 'jobpilotProfile';
+  const JOBPILOT_TRACKER_BASE = 'https://sajal-malhotra.github.io/jobpilot/#/tracker';
 
   // Canonical engineering skill dictionary — mirrors scripts/skills.mjs and src/lib/resumeDetector.ts
   const SKILL_PATTERNS = [
@@ -81,11 +82,18 @@
     'article',
   ];
 
+  const FILLABLE_INPUT_TYPES = new Set(['', 'text', 'email', 'tel', 'url', 'search']);
+
   let userSkills = [];
+  let userProfile = {};
   let isExpanded = false;
   let isDismissed = false;
   let lastUrl = window.location.href;
   let lastSignature = '';
+  let lastJobSkills = [];
+  let lastEligibility = [];
+  let autofillFeedback = '';
+  let autofillFeedbackTone = 'neutral';
   let shadowRoot = null;
   let rootContainer = null;
 
@@ -101,6 +109,44 @@
       }
     }
     return found;
+  }
+
+  function detectEligibilitySignals(text) {
+    if (!text) return [];
+    const normalized = text.replace(/\s+/g, ' ');
+    const signals = [];
+
+    const hasUsOnly =
+      /\b(?:us\s+only|united\s+states\s+only|u\.s\.\s+only)\b/i.test(normalized);
+    if (hasUsOnly) {
+      signals.push({ tone: 'warn', label: 'US-only remote' });
+    }
+
+    const hasCitizenship =
+      /\b(?:u\.?s\.?\s+citizen(?:ship)?|security\s+clearance)\b/i.test(normalized);
+    const hasNoSponsorship =
+      /\b(?:cannot\s+sponsor|no\s+visa\s+sponsorship|will\s+not\s+sponsor|won't\s+sponsor|unable\s+to\s+sponsor|do\s+not\s+(?:offer|provide)\s+(?:visa\s+)?sponsorship|does\s+not\s+(?:offer|provide)\s+(?:visa\s+)?sponsorship|without\s+(?:requiring\s+)?(?:visa\s+)?sponsorship)\b/i.test(
+        normalized
+      );
+
+    if (hasCitizenship) {
+      signals.push({ tone: 'warn', label: 'US citizen / clearance req.' });
+    }
+    if (hasNoSponsorship) {
+      signals.push({ tone: 'warn', label: 'No visa sponsorship' });
+    }
+
+    if (!hasNoSponsorship) {
+      const hasSponsorship =
+        /\b(?:visa\s+sponsorship|we\s+sponsor|sponsorship\s+(?:is\s+)?available|offer\s+visa\s+sponsorship)\b/i.test(
+          normalized
+        );
+      if (hasSponsorship) {
+        signals.push({ tone: 'positive', label: 'Visa sponsorship mentioned' });
+      }
+    }
+
+    return signals;
   }
 
   function getVisibleJobText() {
@@ -122,6 +168,459 @@
     if (host.includes('lever.co')) return 'Lever';
     if (host.includes('ashbyhq.com')) return 'Ashby';
     return 'ATS Page';
+  }
+
+  function formatSlugToCompany(slug) {
+    if (!slug) return '';
+    return slug
+      .replace(/[-_]+/g, ' ')
+      .trim()
+      .split(/\s+/)
+      .map((word) => {
+        if (!word) return '';
+        if (word.length <= 2 && /^[a-z]+$/i.test(word)) {
+          return word.toUpperCase();
+        }
+        return word.charAt(0).toUpperCase() + word.slice(1);
+      })
+      .join(' ');
+  }
+
+  function extractJobMetadata() {
+    const url = window.location.href;
+    const host = window.location.hostname.toLowerCase();
+    const pathSegments = window.location.pathname
+      .split('/')
+      .map((seg) => seg.trim())
+      .filter(Boolean);
+
+    const slug = pathSegments.length > 0 ? decodeURIComponent(pathSegments[0]) : '';
+    const genericAtsNames = new Set(['greenhouse', 'lever', 'ashby', 'job boards', 'jobs']);
+
+    let company = '';
+    let role = '';
+
+    // 1. Try ATS-specific company selectors
+    const ghCompanyEl = document.querySelector('.company-name');
+    if (ghCompanyEl && ghCompanyEl.textContent) {
+      const cleaned = ghCompanyEl.textContent.replace(/^\s*at\s+/i, '').trim();
+      if (cleaned && !genericAtsNames.has(cleaned.toLowerCase())) {
+        company = cleaned;
+      }
+    }
+
+    if (!company) {
+      const ogSite = document.querySelector('meta[property="og:site_name"]');
+      const siteVal = ogSite ? (ogSite.getAttribute('content') || '').trim() : '';
+      if (siteVal && !genericAtsNames.has(siteVal.toLowerCase())) {
+        company = siteVal;
+      }
+    }
+
+    // 2. Try primary heading for role title
+    const roleSelectors = [
+      '.posting-headline h2',
+      'h1.app-title',
+      '.job__title h1',
+      'h1[class*="posting"]',
+      'h1[class*="title"]',
+      'main h1',
+      'h1',
+    ];
+    for (let i = 0; i < roleSelectors.length; i += 1) {
+      const heading = document.querySelector(roleSelectors[i]);
+      if (heading && heading.id !== HOST_ID) {
+        const candidate = (heading.innerText || heading.textContent || '').replace(/\s+/g, ' ').trim();
+        if (candidate.length >= 2 && candidate.length <= 140) {
+          if (!company || candidate.toLowerCase() !== company.toLowerCase()) {
+            role = candidate;
+            break;
+          }
+        }
+      }
+    }
+
+    // 3. Parse document.title fallbacks
+    const rawTitle = (document.title || '').replace(/\s+/g, ' ').trim();
+    if (rawTitle) {
+      if (host.includes('greenhouse.io')) {
+        const ghMatch = rawTitle.match(/^(?:Job Application for\s+)?(.+?)\s+at\s+(.+?)(?:\s*[-|].*)?$/i);
+        if (ghMatch) {
+          if (!role) role = ghMatch[1].trim();
+          if (!company) company = ghMatch[2].trim();
+        }
+      } else if (host.includes('lever.co')) {
+        const parts = rawTitle.split(/\s+-\s+/);
+        if (parts.length >= 2) {
+          if (!company) company = parts[0].trim();
+          if (!role) role = parts.slice(1).join(' - ').trim();
+        }
+      } else if (host.includes('ashbyhq.com')) {
+        const ashbyAt = rawTitle.match(/^(.+?)\s*@\s*(.+)$/);
+        if (ashbyAt) {
+          if (!role) role = ashbyAt[1].trim();
+          if (!company) company = ashbyAt[2].trim();
+        } else {
+          const parts = rawTitle.split(/\s+[-|]\s+/);
+          if (parts.length >= 2) {
+            if (!role) role = parts[0].trim();
+            if (!company) company = parts[parts.length - 1].trim();
+          }
+        }
+      }
+    }
+
+    if (!company && slug) {
+      company = formatSlugToCompany(slug);
+    }
+    if (!role && rawTitle) {
+      role = rawTitle.replace(/^Job Application for\s+/i, '').trim();
+    }
+
+    return {
+      company: company || detectAtsLabel(),
+      role: role || 'Software Engineer',
+      url,
+    };
+  }
+
+  function buildTrackerUrl() {
+    const meta = extractJobMetadata();
+    return (
+      `${JOBPILOT_TRACKER_BASE}` +
+      `?addCompany=${encodeURIComponent(meta.company)}` +
+      `&addRole=${encodeURIComponent(meta.role)}` +
+      `&addLink=${encodeURIComponent(meta.url)}` +
+      `&addChannel=portal`
+    );
+  }
+
+  function splitFullName(fullName) {
+    const trimmed = (fullName || '').trim().replace(/\s+/g, ' ');
+    if (!trimmed) return { firstName: '', lastName: '' };
+    const parts = trimmed.split(' ');
+    if (parts.length === 1) {
+      return { firstName: parts[0], lastName: '' };
+    }
+    return {
+      firstName: parts[0],
+      lastName: parts.slice(1).join(' '),
+    };
+  }
+
+  function hasAnyProfileData(profile) {
+    if (!profile || typeof profile !== 'object') return false;
+    const keys = [
+      'fullName',
+      'email',
+      'phone',
+      'location',
+      'linkedinUrl',
+      'githubUrl',
+      'portfolioUrl',
+    ];
+    for (let i = 0; i < keys.length; i += 1) {
+      if (typeof profile[keys[i]] === 'string' && profile[keys[i]].trim().length > 0) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function isElementVisible(el) {
+    if (!el || !el.isConnected) return false;
+    const style = window.getComputedStyle(el);
+    if (
+      style.display === 'none' ||
+      style.visibility === 'hidden' ||
+      parseFloat(style.opacity || '1') === 0
+    ) {
+      return false;
+    }
+    const rect = el.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0;
+  }
+
+  function isFillableElement(el) {
+    if (!el) return false;
+    const tag = el.tagName ? el.tagName.toUpperCase() : '';
+    if (tag !== 'INPUT' && tag !== 'TEXTAREA') return false;
+
+    if (tag === 'INPUT') {
+      const inputType = (el.getAttribute('type') || el.type || 'text').toLowerCase();
+      if (!FILLABLE_INPUT_TYPES.has(inputType)) return false;
+    }
+
+    if (el.disabled || el.readOnly || el.getAttribute('aria-disabled') === 'true') {
+      return false;
+    }
+
+    if ((el.value || '').trim().length > 0) {
+      return false;
+    }
+
+    return isElementVisible(el);
+  }
+
+  function getAssociatedLabelText(el) {
+    const texts = [];
+
+    if (el.labels && el.labels.length > 0) {
+      for (let i = 0; i < el.labels.length; i += 1) {
+        const txt = (el.labels[i].innerText || el.labels[i].textContent || '').trim();
+        if (txt) texts.push(txt);
+      }
+    }
+
+    if (el.id) {
+      try {
+        const escapedId = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(el.id) : el.id;
+        const explicitLabel = document.querySelector(`label[for="${escapedId}"]`);
+        if (explicitLabel) {
+          const txt = (explicitLabel.innerText || explicitLabel.textContent || '').trim();
+          if (txt) texts.push(txt);
+        }
+      } catch {
+        // Ignore invalid selector characters
+      }
+    }
+
+    const labelledBy = el.getAttribute('aria-labelledby');
+    if (labelledBy) {
+      const ids = labelledBy.split(/\s+/).filter(Boolean);
+      for (let i = 0; i < ids.length; i += 1) {
+        const ref = document.getElementById(ids[i]);
+        if (ref) {
+          const txt = (ref.innerText || ref.textContent || '').trim();
+          if (txt) texts.push(txt);
+        }
+      }
+    }
+
+    const closestLabel = el.closest('label');
+    if (closestLabel) {
+      const txt = (closestLabel.innerText || closestLabel.textContent || '').trim();
+      if (txt) texts.push(txt);
+    }
+
+    // Check immediate ATS question/field container if it wraps a single text input
+    const wrapper = el.closest(
+      '.field, .application-question, .application-field, [class*="fieldEntry"], [class*="ashby-application-form-field-entry"], [class*="form-field"], [class*="input-wrapper"]'
+    );
+    if (wrapper) {
+      const wrapperInputs = wrapper.querySelectorAll('input:not([type="hidden"]), textarea');
+      if (wrapperInputs.length === 1) {
+        const labelEl = wrapper.querySelector('label, .label, [class*="label"], legend');
+        if (labelEl) {
+          const txt = (labelEl.innerText || labelEl.textContent || '').trim();
+          if (txt) texts.push(txt);
+        }
+      }
+    }
+
+    return texts.join(' ').replace(/\s+/g, ' ').trim();
+  }
+
+  function matchProfileField(el, profile, splitName) {
+    const idAttr = (el.id || '').toLowerCase();
+    const nameAttr = (el.getAttribute('name') || '').toLowerCase();
+    const autocomplete = (el.getAttribute('autocomplete') || '').toLowerCase();
+    const placeholder = (el.getAttribute('placeholder') || '').toLowerCase();
+    const ariaLabel = (el.getAttribute('aria-label') || '').toLowerCase();
+    const inputType = (el.getAttribute('type') || el.type || '').toLowerCase();
+    const labelText = getAssociatedLabelText(el).toLowerCase();
+
+    const haystack = [idAttr, nameAttr, autocomplete, placeholder, ariaLabel, labelText]
+      .filter(Boolean)
+      .join(' ');
+
+    if (!haystack && inputType !== 'email' && inputType !== 'tel') {
+      return '';
+    }
+
+    // Never touch search boxes or non-candidate fields
+    if (
+      el.getAttribute('role') === 'searchbox' ||
+      /\b(?:referrer|referred\s+by|reference|emergency|manager|supervisor|current\s+company|employer|school|university|degree|salary|compensation|desired\s+pay|notice\s+period|pronoun|captcha)\b/i.test(
+        haystack
+      )
+    ) {
+      return '';
+    }
+
+    // 1. LinkedIn
+    if (/linkedin/i.test(haystack)) {
+      return (profile.linkedinUrl || '').trim();
+    }
+
+    // 2. GitHub
+    if (/github/i.test(haystack)) {
+      return (profile.githubUrl || '').trim();
+    }
+
+    // 3. Portfolio / Website (exclude social handles or company website)
+    if (
+      /(?:portfolio|website|personal\s+site|personal\s+url|homepage|\bblog\b|urls\[other\]|urls\[portfolio\]|urls\[website\])/i.test(
+        haystack
+      ) &&
+      !/(?:twitter|x\.com|dribbble|behance|stackoverflow|company\s+website)/i.test(haystack)
+    ) {
+      return (profile.portfolioUrl || '').trim();
+    }
+
+    // 4. Email
+    if (
+      inputType === 'email' ||
+      autocomplete === 'email' ||
+      nameAttr === '_systemfield_email' ||
+      /\be-?mail\b/i.test(haystack)
+    ) {
+      return (profile.email || '').trim();
+    }
+
+    // 5. Phone
+    if (
+      inputType === 'tel' ||
+      autocomplete === 'tel' ||
+      (/\b(?:phone|mobile|telephone|cell)\b/i.test(haystack) &&
+        !/\b(?:country\s+code|extension|ext)\b/i.test(haystack))
+    ) {
+      return (profile.phone || '').trim();
+    }
+
+    // 6. First name
+    if (
+      autocomplete === 'given-name' ||
+      /\b(?:first[\s_-]?name|given[\s_-]?name|fname)\b/i.test(haystack)
+    ) {
+      return splitName.firstName;
+    }
+
+    // 7. Last name
+    if (
+      autocomplete === 'family-name' ||
+      /\b(?:last[\s_-]?name|family[\s_-]?name|surname|lname)\b/i.test(haystack)
+    ) {
+      return splitName.lastName;
+    }
+
+    // 8. Full name (Lever `name`, Ashby `_systemfield_name`, explicit full name inputs)
+    const cleanLabel = labelText.replace(/[*:()]/g, '').trim();
+    if (
+      autocomplete === 'name' ||
+      nameAttr === 'name' ||
+      nameAttr === '_systemfield_name' ||
+      cleanLabel === 'name' ||
+      cleanLabel === 'full name' ||
+      (/\b(?:full[\s_-]?name|your[\s_-]?name|candidate[\s_-]?name|legal[\s_-]?name)\b/i.test(
+        haystack
+      ) &&
+        !/\b(?:first|last|preferred|company|org|organization|school|file|user)\b/i.test(haystack))
+    ) {
+      return (profile.fullName || '').trim();
+    }
+
+    // 9. Location / City
+    if (
+      (autocomplete === 'address-level2' ||
+        nameAttr === 'location' ||
+        idAttr === 'candidate-location' ||
+        /\b(?:location|current[\s_-]?city|\bcity\b|where\s+are\s+you\s+(?:based|located))\b/i.test(
+          haystack
+        )) &&
+      !/\b(?:relocat|office|work\s+authorization|visa|prefer|country\s+code)\b/i.test(haystack)
+    ) {
+      return (profile.location || '').trim();
+    }
+
+    return '';
+  }
+
+  function setNativeFieldValue(el, value) {
+    const proto =
+      el instanceof HTMLTextAreaElement
+        ? window.HTMLTextAreaElement.prototype
+        : window.HTMLInputElement.prototype;
+    const descriptor = Object.getOwnPropertyDescriptor(proto, 'value');
+    if (descriptor && typeof descriptor.set === 'function') {
+      descriptor.set.call(el, value);
+    } else {
+      el.value = value;
+    }
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  function runHumanInTheLoopAutofill() {
+    if (!hasAnyProfileData(userProfile)) {
+      autofillFeedback = 'Save your autofill profile in the JobPilot toolbar popup first';
+      autofillFeedbackTone = 'warn';
+      render(lastJobSkills, lastEligibility);
+      return;
+    }
+
+    const splitName = splitFullName(userProfile.fullName);
+    const candidates = document.querySelectorAll('input, textarea');
+    let filledCount = 0;
+
+    for (let i = 0; i < candidates.length; i += 1) {
+      const el = candidates[i];
+      if (!isFillableElement(el)) continue;
+
+      const value = matchProfileField(el, userProfile, splitName);
+      if (!value) continue;
+
+      setNativeFieldValue(el, value);
+      filledCount += 1;
+    }
+
+    if (filledCount > 0) {
+      autofillFeedback = `Filled ${filledCount} field${filledCount === 1 ? '' : 's'} — review before submitting`;
+      autofillFeedbackTone = 'success';
+    } else {
+      autofillFeedback = 'No empty matching fields found on this step';
+      autofillFeedbackTone = 'neutral';
+    }
+
+    render(lastJobSkills, lastEligibility);
+  }
+
+  function copyIntroSnippet() {
+    const snippet =
+      userProfile && typeof userProfile.introSnippet === 'string'
+        ? userProfile.introSnippet.trim()
+        : '';
+    if (!snippet) return;
+
+    const finishCopy = (ok) => {
+      autofillFeedback = ok ? 'Copied intro snippet to clipboard' : 'Could not access clipboard';
+      autofillFeedbackTone = ok ? 'success' : 'warn';
+      render(lastJobSkills, lastEligibility);
+    };
+
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      navigator.clipboard
+        .writeText(snippet)
+        .then(() => finishCopy(true))
+        .catch(() => {
+          try {
+            const temp = document.createElement('textarea');
+            temp.value = snippet;
+            temp.setAttribute('readonly', '');
+            temp.style.position = 'fixed';
+            temp.style.opacity = '0';
+            document.body.appendChild(temp);
+            temp.select();
+            const ok = document.execCommand('copy');
+            temp.remove();
+            finishCopy(ok);
+          } catch {
+            finishCopy(false);
+          }
+        });
+    } else {
+      finishCopy(false);
+    }
   }
 
   function createStyles() {
@@ -215,7 +714,7 @@
       }
 
       .jp-drawer {
-        width: 332px;
+        width: 344px;
         max-width: calc(100vw - 32px);
         background: #FFFFFF;
         border: 1px solid #D4D7DD;
@@ -300,9 +799,40 @@
         padding: 14px;
         display: flex;
         flex-direction: column;
-        gap: 12px;
-        max-height: 360px;
+        gap: 11px;
+        max-height: 420px;
         overflow-y: auto;
+      }
+
+      .jp-eligibility-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      .jp-eligibility-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 4px 8px;
+        border-radius: 999px;
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 10.5px;
+        font-weight: 600;
+        line-height: 1.25;
+        border: 1px solid transparent;
+      }
+
+      .jp-eligibility-pill--warn {
+        background: #FFFBEB;
+        color: #B45309;
+        border-color: #FDE68A;
+      }
+
+      .jp-eligibility-pill--positive {
+        background: #ECFDF5;
+        color: #047857;
+        border-color: #A7F3D0;
       }
 
       .jp-summary-card {
@@ -415,6 +945,90 @@
         padding: 10px 12px;
       }
 
+      .jp-autofill-card {
+        background: #F9FAFB;
+        border: 1px solid #E5E7EB;
+        border-radius: 8px;
+        padding: 10px 11px;
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+      }
+
+      .jp-autofill-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .jp-autofill-badge {
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 9.5px;
+        color: #65656E;
+      }
+
+      .jp-autofill-actions {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+
+      .jp-fill-btn {
+        appearance: none;
+        flex: 1;
+        min-width: 150px;
+        border: 1px solid #111111;
+        background: #111111;
+        color: #FFFFFF;
+        border-radius: 7px;
+        padding: 7px 11px;
+        font-family: inherit;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: opacity 140ms ease;
+      }
+
+      .jp-fill-btn:hover {
+        opacity: 0.9;
+      }
+
+      .jp-copy-btn {
+        appearance: none;
+        border: 1px solid #D4D7DD;
+        background: #FFFFFF;
+        color: #111111;
+        border-radius: 7px;
+        padding: 7px 10px;
+        font-family: inherit;
+        font-size: 11.5px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: border-color 140ms ease, background-color 140ms ease;
+      }
+
+      .jp-copy-btn:hover {
+        border-color: #9CA3AF;
+        background: #F4F5F7;
+      }
+
+      .jp-feedback {
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 10.5px;
+        line-height: 1.4;
+        color: #4B4B52;
+      }
+
+      .jp-feedback--success {
+        color: #047857;
+      }
+
+      .jp-feedback--warn {
+        color: #B45309;
+      }
+
       .jp-footer {
         display: flex;
         align-items: center;
@@ -493,7 +1107,7 @@
     }
   }
 
-  function render(jobSkills) {
+  function render(jobSkills, eligibilitySignals) {
     if (isDismissed) {
       const existing = document.getElementById(HOST_ID);
       if (existing) existing.remove();
@@ -525,7 +1139,7 @@
     if (isExpanded) {
       const drawer = document.createElement('section');
       drawer.className = 'jp-drawer';
-      drawer.setAttribute('aria-label', 'JobPilot Honest Fit Analysis');
+      drawer.setAttribute('aria-label', 'JobPilot Honest Fit & Autofill');
 
       // Header
       const header = document.createElement('div');
@@ -550,7 +1164,7 @@
 
       const subtitle = document.createElement('span');
       subtitle.className = 'jp-subtitle';
-      subtitle.textContent = 'Local-only fit check · Zero auto-apply';
+      subtitle.textContent = 'Local-only · Human-in-the-loop · Zero auto-submit';
 
       titleGroup.appendChild(titleRow);
       titleGroup.appendChild(subtitle);
@@ -566,7 +1180,7 @@
       collapseBtn.textContent = '−';
       collapseBtn.addEventListener('click', () => {
         isExpanded = false;
-        render(jobSkills);
+        render(jobSkills, eligibilitySignals);
       });
 
       const dismissBtn = document.createElement('button');
@@ -577,7 +1191,7 @@
       dismissBtn.textContent = '×';
       dismissBtn.addEventListener('click', () => {
         isDismissed = true;
-        render(jobSkills);
+        render(jobSkills, eligibilitySignals);
       });
 
       actions.appendChild(collapseBtn);
@@ -591,6 +1205,28 @@
       const body = document.createElement('div');
       body.className = 'jp-body';
 
+      // 1. Eligibility Quick-Scan Line (only shown when non-neutral)
+      if (eligibilitySignals && eligibilitySignals.length > 0) {
+        const eligRow = document.createElement('div');
+        eligRow.className = 'jp-eligibility-row';
+        eligRow.setAttribute('aria-label', 'Eligibility signals');
+
+        for (let i = 0; i < eligibilitySignals.length; i += 1) {
+          const sig = eligibilitySignals[i];
+          const pill = document.createElement('span');
+          pill.className =
+            'jp-eligibility-pill ' +
+            (sig.tone === 'positive'
+              ? 'jp-eligibility-pill--positive'
+              : 'jp-eligibility-pill--warn');
+          pill.textContent = sig.tone === 'positive' ? `✓ ${sig.label}` : `! ${sig.label}`;
+          eligRow.appendChild(pill);
+        }
+
+        body.appendChild(eligRow);
+      }
+
+      // 2. Honest Skill Match Readout
       if (!hasUserSkills) {
         const empty = document.createElement('div');
         empty.className = 'jp-empty';
@@ -701,18 +1337,77 @@
         }
       }
 
+      // 3. Human-in-the-Loop Autofill Section
+      const autofillCard = document.createElement('div');
+      autofillCard.className = 'jp-autofill-card';
+
+      const autofillHeader = document.createElement('div');
+      autofillHeader.className = 'jp-autofill-header';
+
+      const autofillLabel = document.createElement('span');
+      autofillLabel.className = 'jp-section-label';
+      autofillLabel.textContent = 'Direct-ATS Autofill';
+
+      const autofillBadge = document.createElement('span');
+      autofillBadge.className = 'jp-autofill-badge';
+      autofillBadge.textContent = 'Never auto-submits';
+
+      autofillHeader.appendChild(autofillLabel);
+      autofillHeader.appendChild(autofillBadge);
+
+      const autofillActions = document.createElement('div');
+      autofillActions.className = 'jp-autofill-actions';
+
+      const fillBtn = document.createElement('button');
+      fillBtn.type = 'button';
+      fillBtn.className = 'jp-fill-btn';
+      fillBtn.textContent = 'Fill application fields';
+      fillBtn.addEventListener('click', runHumanInTheLoopAutofill);
+      autofillActions.appendChild(fillBtn);
+
+      const hasIntroSnippet =
+        userProfile &&
+        typeof userProfile.introSnippet === 'string' &&
+        userProfile.introSnippet.trim().length > 0;
+      if (hasIntroSnippet) {
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'jp-copy-btn';
+        copyBtn.textContent = 'Copy intro snippet';
+        copyBtn.addEventListener('click', copyIntroSnippet);
+        autofillActions.appendChild(copyBtn);
+      }
+
+      autofillCard.appendChild(autofillHeader);
+      autofillCard.appendChild(autofillActions);
+
+      if (autofillFeedback) {
+        const feedbackEl = document.createElement('div');
+        feedbackEl.className =
+          'jp-feedback' +
+          (autofillFeedbackTone === 'success'
+            ? ' jp-feedback--success'
+            : autofillFeedbackTone === 'warn'
+              ? ' jp-feedback--warn'
+              : '');
+        feedbackEl.setAttribute('aria-live', 'polite');
+        feedbackEl.textContent = autofillFeedback;
+        autofillCard.appendChild(feedbackEl);
+      }
+
+      body.appendChild(autofillCard);
       drawer.appendChild(body);
 
-      // Footer
+      // Footer: 1-Click Tracker Logging + Dismiss
       const footer = document.createElement('div');
       footer.className = 'jp-footer';
 
-      const openLink = document.createElement('a');
-      openLink.className = 'jp-cta';
-      openLink.href = JOBPILOT_URL;
-      openLink.target = '_blank';
-      openLink.rel = 'noopener noreferrer';
-      openLink.textContent = 'Open JobPilot';
+      const trackerLink = document.createElement('a');
+      trackerLink.className = 'jp-cta';
+      trackerLink.href = buildTrackerUrl();
+      trackerLink.target = '_blank';
+      trackerLink.rel = 'noopener noreferrer';
+      trackerLink.textContent = 'Log in JobPilot Tracker';
 
       const closeFooterBtn = document.createElement('button');
       closeFooterBtn.type = 'button';
@@ -720,10 +1415,10 @@
       closeFooterBtn.textContent = '× Dismiss';
       closeFooterBtn.addEventListener('click', () => {
         isDismissed = true;
-        render(jobSkills);
+        render(jobSkills, eligibilitySignals);
       });
 
-      footer.appendChild(openLink);
+      footer.appendChild(trackerLink);
       footer.appendChild(closeFooterBtn);
       drawer.appendChild(footer);
 
@@ -768,7 +1463,7 @@
 
     pill.addEventListener('click', () => {
       isExpanded = !isExpanded;
-      render(jobSkills);
+      render(jobSkills, eligibilitySignals);
     });
 
     rootContainer.appendChild(pill);
@@ -781,37 +1476,82 @@
     if (currentUrl !== lastUrl) {
       lastUrl = currentUrl;
       lastSignature = '';
+      autofillFeedback = '';
+      autofillFeedbackTone = 'neutral';
     }
 
     const text = getVisibleJobText();
     const jobSkills = extractSkills(text);
-    const sig = `${userSkills.join(',')}||${jobSkills.join(',')}`;
+    const eligibilitySignals = detectEligibilitySignals(text);
+    const eligSig = eligibilitySignals.map((s) => `${s.tone}:${s.label}`).join(',');
+    const profileSig =
+      userProfile && typeof userProfile.introSnippet === 'string' && userProfile.introSnippet.trim()
+        ? '1'
+        : '0';
+    const sig = `${userSkills.join(',')}||${jobSkills.join(',')}||${eligSig}||${profileSig}`;
+
+    lastJobSkills = jobSkills;
+    lastEligibility = eligibilitySignals;
 
     if (!force && sig === lastSignature) {
       return;
     }
 
     lastSignature = sig;
-    render(jobSkills);
+    render(jobSkills, eligibilitySignals);
   }
 
-  function loadUserSkillsAndInit() {
-    if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.sync) {
-      chrome.storage.sync.get([STORAGE_KEY], (result) => {
-        const stored = result && Array.isArray(result[STORAGE_KEY]) ? result[STORAGE_KEY] : [];
-        userSkills = stored.filter((item) => typeof item === 'string' && item.trim().length > 0);
+  function loadStorageAndInit() {
+    let pending = 0;
+    const onPartDone = () => {
+      pending -= 1;
+      if (pending <= 0) {
         scanAndRender(true);
-      });
+      }
+    };
 
-      chrome.storage.onChanged.addListener((changes, areaName) => {
-        if (areaName === 'sync' && changes[STORAGE_KEY]) {
-          const nextVal = changes[STORAGE_KEY].newValue;
-          userSkills = Array.isArray(nextVal)
-            ? nextVal.filter((item) => typeof item === 'string' && item.trim().length > 0)
-            : [];
-          scanAndRender(true);
-        }
-      });
+    if (typeof chrome !== 'undefined' && chrome.storage) {
+      if (chrome.storage.sync) {
+        pending += 1;
+        chrome.storage.sync.get([STORAGE_KEY], (result) => {
+          const stored = result && Array.isArray(result[STORAGE_KEY]) ? result[STORAGE_KEY] : [];
+          userSkills = stored.filter((item) => typeof item === 'string' && item.trim().length > 0);
+          onPartDone();
+        });
+      }
+
+      if (chrome.storage.local) {
+        pending += 1;
+        chrome.storage.local.get([PROFILE_STORAGE_KEY], (result) => {
+          const stored =
+            result && result[PROFILE_STORAGE_KEY] && typeof result[PROFILE_STORAGE_KEY] === 'object'
+              ? result[PROFILE_STORAGE_KEY]
+              : {};
+          userProfile = stored;
+          onPartDone();
+        });
+      }
+
+      if (pending === 0) {
+        scanAndRender(true);
+      }
+
+      if (chrome.storage.onChanged) {
+        chrome.storage.onChanged.addListener((changes, areaName) => {
+          if (areaName === 'sync' && changes[STORAGE_KEY]) {
+            const nextVal = changes[STORAGE_KEY].newValue;
+            userSkills = Array.isArray(nextVal)
+              ? nextVal.filter((item) => typeof item === 'string' && item.trim().length > 0)
+              : [];
+            scanAndRender(true);
+          } else if (areaName === 'local' && changes[PROFILE_STORAGE_KEY]) {
+            const nextProfile = changes[PROFILE_STORAGE_KEY].newValue;
+            userProfile =
+              nextProfile && typeof nextProfile === 'object' ? nextProfile : {};
+            scanAndRender(true);
+          }
+        });
+      }
     } else {
       scanAndRender(true);
     }
@@ -844,5 +1584,5 @@
   }
 
   window.addEventListener('popstate', scheduleScan);
-  loadUserSkillsAndInit();
+  loadStorageAndInit();
 })();

@@ -13,11 +13,24 @@ import {
   createManualStartupLead,
   createSampleStartupLeads,
   getTeamSizeBucket,
+  normalizeCompanyDomain,
   normalizeSafeHttpUrl,
   previewStartupLeadFileImport,
   type StartupLeadImportPreview,
   type TeamSizeBucket,
 } from '../lib/startupLeadStore';
+import { radarStartupToLead, type RadarStartup } from '../lib/startupRadar';
+import {
+  buildFounderLookupLinks,
+  buildRepoProofSnippet,
+  clearCachedGithubProfile,
+  extractGithubUsername,
+  fetchPublicGithubRepos,
+  matchReposToStartup,
+  readCachedGithubProfile,
+  type CachedGithubProfile,
+} from '../lib/githubProof';
+import { StartupRadarPanel } from './StartupRadarPanel';
 import {
   exportLeadsToCsvBlob,
   exportLeadsToXlsxBlob,
@@ -62,8 +75,10 @@ import {
   ChevronUp,
   Download,
   ExternalLink,
+  GitBranch,
   Mail,
   Plus,
+  Radar,
   RefreshCw,
   Search,
   Sparkles,
@@ -1128,6 +1143,58 @@ const LeadInquiryComposerRow: React.FC<LeadInquiryComposerRowProps> = ({
   const [guessName, setGuessName] = useState('');
   const [guessTitle, setGuessTitle] = useState('Founder');
 
+  const [cachedGithub, setCachedGithub] = useState<CachedGithubProfile | null>(() =>
+    readCachedGithubProfile(),
+  );
+  const [showGithubProof, setShowGithubProof] = useState<boolean>(() =>
+    Boolean(readCachedGithubProfile()),
+  );
+  const [isEditingGithubUser, setIsEditingGithubUser] = useState(false);
+  const [githubUsernameInput, setGithubUsernameInput] = useState<string>(
+    () =>
+      readCachedGithubProfile()?.username ??
+      (candidate?.githubUrl ? extractGithubUsername(candidate.githubUrl) : ''),
+  );
+  const [isLoadingGithub, setIsLoadingGithub] = useState(false);
+  const [githubError, setGithubError] = useState<string | null>(null);
+
+  const founderLookupLinks = useMemo(
+    () => buildFounderLookupLinks(lead.companyName, lead.domain),
+    [lead.companyName, lead.domain],
+  );
+
+  const matchedGithubRepos = useMemo(
+    () => (cachedGithub ? matchReposToStartup(cachedGithub.repos, lead).slice(0, 3) : []),
+    [cachedGithub, lead],
+  );
+
+  const handleLoadGithubRepos = async () => {
+    setIsLoadingGithub(true);
+    setGithubError(null);
+    try {
+      const profile = await fetchPublicGithubRepos(githubUsernameInput);
+      setCachedGithub(profile);
+      setGithubUsernameInput(profile.username);
+      setIsEditingGithubUser(false);
+      toast.success(
+        `Loaded ${profile.repos.length} public ${profile.repos.length === 1 ? 'repo' : 'repos'} for @${profile.username}`,
+      );
+    } catch (err) {
+      setGithubError(
+        err instanceof Error ? err.message : 'Could not load public GitHub repositories.',
+      );
+    } finally {
+      setIsLoadingGithub(false);
+    }
+  };
+
+  const handleClearGithubProfile = () => {
+    clearCachedGithubProfile();
+    setCachedGithub(null);
+    setIsEditingGithubUser(false);
+    setGithubError(null);
+  };
+
   const inferredPattern = useMemo(
     () => inferPatternFromLeadContacts(rankedContacts),
     [rankedContacts],
@@ -1337,24 +1404,46 @@ const LeadInquiryComposerRow: React.FC<LeadInquiryComposerRowProps> = ({
         </div>
       )}
 
-      {/* Local Founder / Teammate Email Pattern Guesser (zero Apollo credits) */}
+      {/* Local Founder / Teammate Email Pattern Guesser + Public Lookup Links (zero Apollo credits) */}
       <div className="space-y-2">
-        <button
-          type="button"
-          aria-expanded={showPatternGuesser}
-          onClick={() => setShowPatternGuesser((v) => !v)}
-          className="inline-flex items-center gap-1.5 text-xs font-medium hover:underline"
-          style={{ color: 'var(--accent-text)' }}
-        >
-          <Sparkles className="w-3.5 h-3.5" />
-          <span>
-            {showPatternGuesser
-              ? 'Hide email pattern guesser'
-              : inferredPattern
-                ? `Derive teammate email (${inferredPattern.description}@${patternDomain})`
-                : 'Derive founder email from name + domain pattern'}
-          </span>
-        </button>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+          <button
+            type="button"
+            aria-expanded={showPatternGuesser}
+            onClick={() => setShowPatternGuesser((v) => !v)}
+            className="inline-flex items-center gap-1.5 text-xs font-medium hover:underline"
+            style={{ color: 'var(--accent-text)' }}
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>
+              {showPatternGuesser
+                ? 'Hide email pattern guesser'
+                : inferredPattern
+                  ? `Derive teammate email (${inferredPattern.description}@${patternDomain})`
+                  : 'Derive founder email from name + domain pattern'}
+            </span>
+          </button>
+
+          <a
+            href={founderLookupLinks.linkedinFoundersUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 text-xs hover:underline"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            <span>Find founder on LinkedIn ↗</span>
+          </a>
+
+          <a
+            href={founderLookupLinks.githubOrgUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 text-xs hover:underline"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            <span>Check GitHub org ↗</span>
+          </a>
+        </div>
 
         {showPatternGuesser && (
           <form
@@ -1505,17 +1594,177 @@ const LeadInquiryComposerRow: React.FC<LeadInquiryComposerRowProps> = ({
             >
               Project or skill to highlight
             </label>
-            {suggestedCvSnippet && !highlight.trim() && (
+            <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
-                onClick={() => handleHighlightChange(suggestedCvSnippet)}
-                className="text-xs font-medium hover:underline"
+                aria-expanded={showGithubProof}
+                onClick={() => setShowGithubProof((v) => !v)}
+                className="inline-flex items-center gap-1 text-xs font-medium hover:underline"
                 style={{ color: 'var(--accent-text)' }}
               >
-                Use line from your CV
+                <GitBranch className="w-3 h-3" />
+                <span>
+                  {showGithubProof
+                    ? 'Hide GitHub proof'
+                    : cachedGithub
+                      ? `GitHub proof (@${cachedGithub.username})`
+                      : 'Attach GitHub proof-of-work'}
+                </span>
               </button>
-            )}
+              {suggestedCvSnippet && !highlight.trim() && (
+                <button
+                  type="button"
+                  onClick={() => handleHighlightChange(suggestedCvSnippet)}
+                  className="text-xs font-medium hover:underline"
+                  style={{ color: 'var(--accent-text)' }}
+                >
+                  Use line from your CV
+                </button>
+              )}
+            </div>
           </div>
+
+          {showGithubProof && (
+            <div
+              className="p-2.5 rounded-md border space-y-2"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-subtle)',
+              }}
+            >
+              {!cachedGithub || isEditingGithubUser ? (
+                <div className="space-y-1.5">
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                    <input
+                      id={`lead-github-user-${lead.id}`}
+                      type="text"
+                      value={githubUsernameInput}
+                      onChange={(e) => {
+                        setGithubUsernameInput(e.target.value);
+                        if (githubError) setGithubError(null);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          void handleLoadGithubRepos();
+                        }
+                      }}
+                      placeholder="GitHub username"
+                      aria-label="GitHub username"
+                      className="jp-input text-xs font-mono-data flex-1"
+                    />
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={isLoadingGithub || !githubUsernameInput.trim()}
+                        onClick={() => void handleLoadGithubRepos()}
+                        className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-8 px-3 py-1.5 rounded-md border text-xs font-medium transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-45"
+                        style={{
+                          borderColor: 'var(--border-default)',
+                          color: 'var(--text-primary)',
+                        }}
+                      >
+                        <RefreshCw className={`w-3 h-3 ${isLoadingGithub ? 'animate-spin' : ''}`} />
+                        <span>{isLoadingGithub ? 'Loading…' : 'Load repos'}</span>
+                      </button>
+                      {cachedGithub && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setGithubUsernameInput(cachedGithub.username);
+                            setIsEditingGithubUser(false);
+                            setGithubError(null);
+                          }}
+                          className="text-xs hover:underline px-1"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          Cancel
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    1 public GitHub API call, cached locally in your browser. Click a matched repo to insert a clickable proof link.
+                  </p>
+                  {githubError && (
+                    <p role="alert" className="text-xs" style={{ color: 'var(--danger-fg)' }}>
+                      {githubError}
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span style={{ color: 'var(--text-secondary)' }}>
+                      Top matched public repos for{' '}
+                      <span className="font-mono-data font-medium" style={{ color: 'var(--text-primary)' }}>
+                        @{cachedGithub.username}
+                      </span>{' '}
+                      (click to insert):
+                    </span>
+                    <div className="flex items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setGithubUsernameInput(cachedGithub.username);
+                          setIsEditingGithubUser(true);
+                          setGithubError(null);
+                        }}
+                        className="hover:underline"
+                        style={{ color: 'var(--accent-text)' }}
+                      >
+                        Change
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleClearGithubProfile}
+                        className="hover:underline"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        Clear
+                      </button>
+                    </div>
+                  </div>
+
+                  {matchedGithubRepos.length === 0 ? (
+                    <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                      No public repositories found for @{cachedGithub.username}.
+                    </p>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {matchedGithubRepos.map((repo) => {
+                        const snippet = buildRepoProofSnippet(repo);
+                        const isInserted = highlight.trim() === snippet;
+                        return (
+                          <button
+                            key={repo.id}
+                            type="button"
+                            onClick={() => handleHighlightChange(snippet)}
+                            title={repo.description || repo.htmlUrl}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border text-xs font-mono-data transition-colors hover:bg-[var(--bg-hover)]"
+                            style={{
+                              backgroundColor: isInserted ? 'var(--accent-soft)' : 'var(--bg-recessed)',
+                              borderColor: isInserted ? 'var(--accent)' : 'var(--border-subtle)',
+                              color: isInserted ? 'var(--accent-text)' : 'var(--text-primary)',
+                            }}
+                          >
+                            <span>{repo.name}</span>
+                            {repo.language && (
+                              <span style={{ color: 'var(--text-muted)' }}>· {repo.language}</span>
+                            )}
+                            {repo.stars > 0 && (
+                              <span style={{ color: 'var(--warn-fg)' }}>· ★{repo.stars}</span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
           <input
             id={`lead-highlight-${lead.id}`}
             type="text"
@@ -1621,6 +1870,7 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
   const [batchReport, setBatchReport] = useState<BatchCheckReport | null>(null);
   const [selectedLeadIds, setSelectedLeadIds] = useState<Set<string>>(() => new Set());
   const [isContactImportOpen, setIsContactImportOpen] = useState(false);
+  const [isRadarOpen, setIsRadarOpen] = useState(false);
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
   const [quickCompany, setQuickCompany] = useState('');
   const [quickWebsite, setQuickWebsite] = useState('');
@@ -1641,6 +1891,16 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
   const loggedOpeningUrls = useMemo(
     () => new Set(allApplications.map((a) => a.link).filter((u): u is string => Boolean(u))),
     [allApplications],
+  );
+
+  const existingDomains = useMemo(
+    () =>
+      new Set(
+        leads
+          .map((l) => normalizeCompanyDomain(l.domain || l.website))
+          .filter(Boolean),
+      ),
+    [leads],
   );
 
   const followedAtsLeads = useMemo(
@@ -1788,6 +2048,21 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
     onAddLeads?.(samples);
     toast.success('Loaded 3 sample startups (Linear, Supabase, Modal) — click Check followed to pull live openings');
   };
+
+  const handleSaveRadarStartup = (item: RadarStartup) => {
+    if (!onAddLeads) return;
+    const lead = radarStartupToLead(item);
+    onAddLeads([lead]);
+    toast.success(`Saved ${item.companyName} (${lead.domain}) to startup leads`);
+  };
+
+  const radarPanelEl = isRadarOpen && onAddLeads && (
+    <StartupRadarPanel
+      existingDomains={existingDomains}
+      onSaveStartup={handleSaveRadarStartup}
+      onClose={() => setIsRadarOpen(false)}
+    />
+  );
 
   const quickAddFormEl = isQuickAddOpen && onAddLeads && (
     <form
@@ -2023,6 +2298,7 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
       <div className="space-y-6">
         {workflowStripEl}
         {quickAddFormEl}
+        {radarPanelEl}
         <div className="py-8 max-w-xl space-y-4">
           <p className="text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
             Save startups you want to intern at, follow their public Greenhouse, Lever, or Ashby boards for new openings, and draft direct founder inquiries — stored locally in your browser.
@@ -2034,6 +2310,19 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
                   <Sparkles className="w-4 h-4" />
                   <span>Try 3 sample startups</span>
                 </TactileButton>
+                <button
+                  type="button"
+                  aria-expanded={isRadarOpen}
+                  onClick={() => setIsRadarOpen((v) => !v)}
+                  className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-9 px-3.5 py-2 rounded-md border text-xs font-medium transition-colors hover:bg-[var(--bg-hover)]"
+                  style={{
+                    borderColor: isRadarOpen ? 'var(--accent)' : 'var(--border-default)',
+                    color: isRadarOpen ? 'var(--accent-text)' : 'var(--text-primary)',
+                  }}
+                >
+                  <Radar className="w-3.5 h-3.5" />
+                  <span>Discover startups</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => setIsQuickAddOpen(true)}
@@ -2266,18 +2555,33 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
             )}
 
             {onAddLeads && (
-              <button
-                type="button"
-                onClick={() => setIsQuickAddOpen((v) => !v)}
-                className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-8 px-2.5 py-1.5 rounded-md border text-xs font-medium transition-colors hover:bg-[var(--bg-hover)]"
-                style={{
-                  borderColor: isQuickAddOpen ? 'var(--accent)' : 'var(--border-default)',
-                  color: isQuickAddOpen ? 'var(--accent-text)' : 'var(--text-primary)',
-                }}
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Add startup</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  aria-expanded={isRadarOpen}
+                  onClick={() => setIsRadarOpen((v) => !v)}
+                  className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-8 px-2.5 py-1.5 rounded-md border text-xs font-medium transition-colors hover:bg-[var(--bg-hover)]"
+                  style={{
+                    borderColor: isRadarOpen ? 'var(--accent)' : 'var(--border-default)',
+                    color: isRadarOpen ? 'var(--accent-text)' : 'var(--text-primary)',
+                  }}
+                >
+                  <Radar className="w-3.5 h-3.5" />
+                  <span>Discover startups</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsQuickAddOpen((v) => !v)}
+                  className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-8 px-2.5 py-1.5 rounded-md border text-xs font-medium transition-colors hover:bg-[var(--bg-hover)]"
+                  style={{
+                    borderColor: isQuickAddOpen ? 'var(--accent)' : 'var(--border-default)',
+                    color: isQuickAddOpen ? 'var(--accent-text)' : 'var(--text-primary)',
+                  }}
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add startup</span>
+                </button>
+              </>
             )}
 
             <DropdownMenu>
@@ -2360,6 +2664,8 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
             </button>
           </div>
         )}
+
+        {radarPanelEl}
 
         {isContactImportOpen && onImportContacts && (
           <StartupContactsImportPanel

@@ -7,6 +7,13 @@ import { toast } from 'sonner';
 import type { CandidateResume, FeedStats, JobMatchResult, RealJob } from '../types';
 import { buildHiringContactLinks } from '../lib/pitchBuilder';
 import { compareJobMatches } from '../lib/realityCheck';
+import {
+  getEligibilityBadge,
+  getFreshnessSignal,
+  getVisaBadge,
+  isUsOnlyRemote,
+  type SignalTone,
+} from '../lib/jobTruth';
 import { DigestCard, type DigestSubscription } from './DigestCard';
 import { MatchBreakdown } from './MatchBreakdown';
 import { PitchComposer } from './PitchComposer';
@@ -39,6 +46,7 @@ import {
   ClipboardList,
   MoreHorizontal,
   HelpCircle,
+  Rss,
 } from 'lucide-react';
 
 interface LiveFeedViewProps {
@@ -195,6 +203,8 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
   const [expFilter, setExpFilter] = useState<ExperienceFilter>('ALL');
   const [directEmailOnly, setDirectEmailOnly] = useState(false);
   const [ycOnly, setYcOnly] = useState(false);
+  const [onlyFresh, setOnlyFresh] = useState(false);
+  const [hideUsOnly, setHideUsOnly] = useState(false);
   const [sortMode, setSortMode] = useState<SortMode>(candidate ? 'BEST_FIT' : 'NEWEST');
   const [visibleCount, setVisibleCount] = useState(50);
 
@@ -246,6 +256,8 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
       if (expFilter === 'SENIOR' && !(typeof job.minYoe === 'number' && job.minYoe >= 5)) return false;
       if (directEmailOnly && !job.contactEmail) return false;
       if (ycOnly && !job.ycBacked) return false;
+      if (onlyFresh && !getFreshnessSignal(job, fetchedAt).isFresh72h) return false;
+      if (hideUsOnly && isUsOnlyRemote(job)) return false;
 
       if (q) {
         const hay = `${job.company} ${job.title} ${job.location} ${job.salary} ${m.jobSkills.join(' ')} ${job.text.slice(0, 600)}`.toLowerCase();
@@ -258,7 +270,7 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
       return [...list].sort((a, b) => b.job.postedAt.localeCompare(a.job.postedAt));
     }
     return [...list].sort(compareJobMatches);
-  }, [matches, query, region, sourceFilter, expFilter, directEmailOnly, ycOnly, sortMode, candidate]);
+  }, [matches, query, region, sourceFilter, expFilter, directEmailOnly, ycOnly, onlyFresh, hideUsOnly, fetchedAt, sortMode, candidate]);
 
   const visible = filtered.slice(0, visibleCount);
 
@@ -266,7 +278,9 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
     (sourceFilter !== 'ALL' ? 1 : 0) +
     (expFilter !== 'ALL' ? 1 : 0) +
     (directEmailOnly ? 1 : 0) +
-    (ycOnly ? 1 : 0);
+    (ycOnly ? 1 : 0) +
+    (onlyFresh ? 1 : 0) +
+    (hideUsOnly ? 1 : 0);
 
   const activeFilterPills: { key: string; label: string; clear: () => void }[] = [];
   if (query.trim()) {
@@ -289,6 +303,12 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
   if (ycOnly) {
     activeFilterPills.push({ key: 'yc', label: 'YC-backed only', clear: () => setYcOnly(false) });
   }
+  if (onlyFresh) {
+    activeFilterPills.push({ key: 'fresh', label: 'Fresh <72h', clear: () => setOnlyFresh(false) });
+  }
+  if (hideUsOnly) {
+    activeFilterPills.push({ key: 'us', label: 'Hide US-only', clear: () => setHideUsOnly(false) });
+  }
 
   const resetAllFilters = () => {
     setQuery('');
@@ -297,6 +317,8 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
     setExpFilter('ALL');
     setDirectEmailOnly(false);
     setYcOnly(false);
+    setOnlyFresh(false);
+    setHideUsOnly(false);
     setVisibleCount(50);
   };
 
@@ -396,6 +418,18 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                 <span>Updated {formattedFetch}</span>
               </>
             )}
+            <span>·</span>
+            <a
+              href="./feed.xml"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 hover:underline transition-colors"
+              style={{ color: 'var(--text-secondary)' }}
+              title="RSS 2.0 feed of the latest 60 roles"
+            >
+              <Rss className="w-3 h-3" />
+              <span>RSS</span>
+            </a>
           </div>
           <h1 className="font-editorial text-2xl sm:text-3xl font-bold" style={{ color: 'var(--text-primary)' }}>
             Startup Engineering Roles
@@ -591,6 +625,38 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
               />
               <span>YC-backed</span>
             </label>
+
+            <label
+              className="inline-flex items-center gap-1.5 cursor-pointer select-none px-2 py-1"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              <input
+                type="checkbox"
+                checked={onlyFresh}
+                onChange={(e) => {
+                  setOnlyFresh(e.target.checked);
+                  setVisibleCount(50);
+                }}
+                className="accent-[var(--accent)]"
+              />
+              <span>Fresh &lt;72h</span>
+            </label>
+
+            <label
+              className="inline-flex items-center gap-1.5 cursor-pointer select-none px-2 py-1"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              <input
+                type="checkbox"
+                checked={hideUsOnly}
+                onChange={(e) => {
+                  setHideUsOnly(e.target.checked);
+                  setVisibleCount(50);
+                }}
+                className="accent-[var(--accent)]"
+              />
+              <span>Hide US-only</span>
+            </label>
           </div>
 
           <div className="flex items-center gap-2.5">
@@ -677,6 +743,27 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
               const { job, score, tier, matchedSkills, missingSkills } = m;
               const isSelected = activeMatch?.job.id === job.id;
               const isSaved = savedIds.has(job.id);
+              const freshness = getFreshnessSignal(job, fetchedAt);
+              const eligibility = getEligibilityBadge(job);
+              const visa = getVisaBadge(job);
+
+              const inlineSignals: { text: string; tone: SignalTone }[] = [];
+              if (freshness.label) {
+                inlineSignals.push({ text: freshness.label, tone: freshness.tone });
+              }
+              if (
+                eligibility &&
+                (eligibility.eligibility === 'us_only' ||
+                  eligibility.eligibility === 'worldwide' ||
+                  eligibility.eligibility === 'india_overlap')
+              ) {
+                inlineSignals.push({ text: eligibility.shortLabel, tone: eligibility.tone });
+              } else if (visa && inlineSignals.length < 2) {
+                inlineSignals.push({
+                  text: visa.signal === 'sponsorship' ? 'Sponsors visa' : 'No sponsorship',
+                  tone: visa.tone,
+                });
+              }
 
               return (
                 <article
@@ -768,6 +855,22 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                     {formatYoeLabel(job) && (
                       <span className="font-mono-data text-[11px]">{formatYoeLabel(job)}</span>
                     )}
+                    {inlineSignals.slice(0, 2).map((sig) => (
+                      <span
+                        key={sig.text}
+                        className="font-mono-data text-[11px] font-medium"
+                        style={{
+                          color:
+                            sig.tone === 'ok'
+                              ? 'var(--ok-fg)'
+                              : sig.tone === 'warn'
+                                ? 'var(--warn-fg)'
+                                : 'var(--text-muted)',
+                        }}
+                      >
+                        {sig.text}
+                      </span>
+                    ))}
                   </div>
 
                   <div className="flex items-center justify-between gap-2 mt-2.5">
@@ -858,6 +961,24 @@ export const LiveFeedView: React.FC<LiveFeedViewProps> = ({
                       <Calendar className="w-3.5 h-3.5" />
                       Posted {formatFullDate(activeMatch.job.postedAt)}
                     </span>
+                    {(() => {
+                      const activeFreshness = getFreshnessSignal(activeMatch.job, fetchedAt);
+                      const activeEligibility = getEligibilityBadge(activeMatch.job);
+                      const activeVisa = getVisaBadge(activeMatch.job);
+                      return (
+                        <>
+                          {activeFreshness.label && (
+                            <Chip variant={activeFreshness.tone}>{activeFreshness.label}</Chip>
+                          )}
+                          {activeEligibility && (
+                            <Chip variant={activeEligibility.tone}>{activeEligibility.label}</Chip>
+                          )}
+                          {activeVisa && (
+                            <Chip variant={activeVisa.tone}>{activeVisa.label}</Chip>
+                          )}
+                        </>
+                      );
+                    })()}
                   </div>
                 </div>
 

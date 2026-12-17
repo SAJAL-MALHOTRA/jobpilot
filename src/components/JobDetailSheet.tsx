@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import type { CandidateResume, JobMatchResult } from '../types';
 import { buildHiringContactLinks } from '../lib/pitchBuilder';
 import { buildTailoredResume } from '../lib/tailorEngine';
+import { getEligibilityBadge, getFreshnessSignal, getVisaBadge } from '../lib/jobTruth';
 import { MatchBreakdown } from './MatchBreakdown';
 import { PitchComposer } from './PitchComposer';
 import {
@@ -49,6 +50,7 @@ interface JobDetailSheetProps {
   onOpenTailorForJob?: (jobId: string) => void;
   onClose: () => void;
   initialView?: JobDetailViewTab;
+  fetchedAt?: string;
 }
 
 function formatDate(iso: string): string {
@@ -113,6 +115,7 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
   onOpenTailorForJob,
   onClose,
   initialView = 'post',
+  fetchedAt,
 }) => {
   const [view, setView] = useState<JobDetailViewTab>(initialView);
   const [copied, setCopied] = useState<'email' | 'bullets' | null>(null);
@@ -144,6 +147,9 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
   if (!match) return null;
 
   const { job } = match;
+  const freshness = getFreshnessSignal(job, fetchedAt);
+  const eligibility = getEligibilityBadge(job);
+  const visa = getVisaBadge(job);
   const preferColdPitch = Boolean(
     job.contactEmail || job.sourceType === 'hn' || !job.link,
   );
@@ -257,6 +263,9 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
                 <Calendar className="w-3.5 h-3.5" />
                 {formatDate(job.postedAt)}
               </span>
+              {freshness.label && <Chip variant={freshness.tone}>{freshness.label}</Chip>}
+              {eligibility && <Chip variant={eligibility.tone}>{eligibility.label}</Chip>}
+              {visa && <Chip variant={visa.tone}>{visa.label}</Chip>}
             </div>
 
             {/* Primary Actions via Radix Slot (Button asChild) */}

@@ -2,6 +2,18 @@
   'use strict';
 
   const STORAGE_KEY = 'jobpilotSkills';
+  const PROFILE_STORAGE_KEY = 'jobpilotProfile';
+
+  const PROFILE_FIELDS = [
+    'fullName',
+    'email',
+    'phone',
+    'location',
+    'linkedinUrl',
+    'githubUrl',
+    'portfolioUrl',
+    'introSnippet',
+  ];
 
   // Canonical engineering skill dictionary — mirrors scripts/skills.mjs and src/lib/resumeDetector.ts
   const SKILL_PATTERNS = [
@@ -60,7 +72,15 @@
 
   const ALL_SKILLS = SKILL_PATTERNS.map((entry) => entry[0]);
 
+  // Header & tab elements
   const activeCountEl = document.getElementById('active-count');
+  const tabStackEl = document.getElementById('tab-stack');
+  const tabProfileEl = document.getElementById('tab-profile');
+  const panelStackEl = document.getElementById('panel-stack');
+  const panelProfileEl = document.getElementById('panel-profile');
+  const footerPrivacyEl = document.getElementById('footer-privacy-note');
+
+  // Stack tab elements
   const saveStatusEl = document.getElementById('save-status');
   const pasteInputEl = document.getElementById('paste-input');
   const extractBtnEl = document.getElementById('extract-btn');
@@ -68,8 +88,21 @@
   const searchInputEl = document.getElementById('search-input');
   const skillsGridEl = document.getElementById('skills-grid');
 
+  // Profile tab elements
+  const profileFormEl = document.getElementById('profile-form');
+  const profileStatusEl = document.getElementById('profile-status');
+  const clearProfileBtnEl = document.getElementById('clear-profile-btn');
+  const profileInputMap = {};
+  for (let i = 0; i < PROFILE_FIELDS.length; i += 1) {
+    const field = PROFILE_FIELDS[i];
+    profileInputMap[field] = document.getElementById(`profile-${field}`);
+  }
+
+  let activeTab = 'stack';
   let selectedSkills = new Set();
+  let savedProfile = {};
   let statusTimer = null;
+  let profileStatusTimer = null;
 
   function extractSkillsFromText(raw) {
     const normalized = raw.replace(/\s+/g, ' ').trim();
@@ -108,7 +141,67 @@
     if (statusTimer) clearTimeout(statusTimer);
     statusTimer = setTimeout(() => {
       saveStatusEl.textContent = '';
-    }, 2000);
+    }, 2200);
+  }
+
+  function showProfileStatus(message) {
+    if (!profileStatusEl) return;
+    profileStatusEl.textContent = message;
+    if (profileStatusTimer) clearTimeout(profileStatusTimer);
+    profileStatusTimer = setTimeout(() => {
+      profileStatusEl.textContent = '';
+    }, 2400);
+  }
+
+  function countPopulatedProfileFields(profile) {
+    let count = 0;
+    for (let i = 0; i < PROFILE_FIELDS.length; i += 1) {
+      const key = PROFILE_FIELDS[i];
+      if (profile && typeof profile[key] === 'string' && profile[key].trim().length > 0) {
+        count += 1;
+      }
+    }
+    return count;
+  }
+
+  function updateCountBadge() {
+    if (!activeCountEl) return;
+    if (activeTab === 'profile') {
+      const filled = countPopulatedProfileFields(savedProfile);
+      activeCountEl.textContent = `${filled}/${PROFILE_FIELDS.length} saved`;
+      activeCountEl.classList.toggle('is-empty', filled === 0);
+    } else {
+      const count = selectedSkills.size;
+      activeCountEl.textContent = `${count} active`;
+      activeCountEl.classList.toggle('is-empty', count === 0);
+    }
+  }
+
+  function setActiveTab(nextTab) {
+    activeTab = nextTab === 'profile' ? 'profile' : 'stack';
+    const isStack = activeTab === 'stack';
+
+    if (tabStackEl) {
+      tabStackEl.classList.toggle('is-active', isStack);
+      tabStackEl.setAttribute('aria-selected', isStack ? 'true' : 'false');
+    }
+    if (tabProfileEl) {
+      tabProfileEl.classList.toggle('is-active', !isStack);
+      tabProfileEl.setAttribute('aria-selected', !isStack ? 'true' : 'false');
+    }
+    if (panelStackEl) {
+      panelStackEl.hidden = !isStack;
+    }
+    if (panelProfileEl) {
+      panelProfileEl.hidden = isStack;
+    }
+    if (footerPrivacyEl) {
+      footerPrivacyEl.textContent = isStack
+        ? 'Stored locally in Chrome sync · 0 KB uploaded'
+        : 'Stored locally in chrome.storage.local · Never uploaded · Never auto-submits.';
+    }
+
+    updateCountBadge();
   }
 
   function persistSkills(statusMessage) {
@@ -120,13 +213,6 @@
     } else {
       showStatus(statusMessage || 'Saved');
     }
-  }
-
-  function updateCountBadge() {
-    if (!activeCountEl) return;
-    const count = selectedSkills.size;
-    activeCountEl.textContent = `${count} active`;
-    activeCountEl.classList.toggle('is-empty', count === 0);
   }
 
   function renderSkillChips() {
@@ -172,6 +258,50 @@
     }
   }
 
+  function readProfileFromForm() {
+    const profile = {};
+    for (let i = 0; i < PROFILE_FIELDS.length; i += 1) {
+      const key = PROFILE_FIELDS[i];
+      const input = profileInputMap[key];
+      const raw = input && typeof input.value === 'string' ? input.value : '';
+      profile[key] = key === 'introSnippet' ? raw.trim() : raw.trim();
+    }
+    return profile;
+  }
+
+  function populateProfileForm(profile) {
+    const safe = profile && typeof profile === 'object' ? profile : {};
+    for (let i = 0; i < PROFILE_FIELDS.length; i += 1) {
+      const key = PROFILE_FIELDS[i];
+      const input = profileInputMap[key];
+      if (input) {
+        input.value = typeof safe[key] === 'string' ? safe[key] : '';
+      }
+    }
+  }
+
+  function persistProfile(profile, statusMessage) {
+    savedProfile = profile;
+    updateCountBadge();
+
+    if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+      chrome.storage.local.set({ [PROFILE_STORAGE_KEY]: profile }, () => {
+        showProfileStatus(statusMessage || 'Saved locally in Chrome');
+      });
+    } else {
+      showProfileStatus(statusMessage || 'Saved locally in Chrome');
+    }
+  }
+
+  // Tab bindings
+  if (tabStackEl) {
+    tabStackEl.addEventListener('click', () => setActiveTab('stack'));
+  }
+  if (tabProfileEl) {
+    tabProfileEl.addEventListener('click', () => setActiveTab('profile'));
+  }
+
+  // Stack bindings
   if (extractBtnEl && pasteInputEl) {
     extractBtnEl.addEventListener('click', () => {
       const raw = pasteInputEl.value || '';
@@ -210,7 +340,37 @@
     searchInputEl.addEventListener('input', renderSkillChips);
   }
 
+  // Autofill Profile bindings
+  if (profileFormEl) {
+    profileFormEl.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const nextProfile = readProfileFromForm();
+      persistProfile(nextProfile, 'Saved locally in Chrome');
+    });
+  }
+
+  if (clearProfileBtnEl) {
+    clearProfileBtnEl.addEventListener('click', () => {
+      const emptyProfile = {};
+      for (let i = 0; i < PROFILE_FIELDS.length; i += 1) {
+        emptyProfile[PROFILE_FIELDS[i]] = '';
+      }
+      populateProfileForm(emptyProfile);
+      savedProfile = emptyProfile;
+      updateCountBadge();
+
+      if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+        chrome.storage.local.remove([PROFILE_STORAGE_KEY], () => {
+          showProfileStatus('Profile cleared');
+        });
+      } else {
+        showProfileStatus('Profile cleared');
+      }
+    });
+  }
+
   function init() {
+    // Load canonical skills from chrome.storage.sync
     if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.sync) {
       chrome.storage.sync.get([STORAGE_KEY], (result) => {
         const stored = result && Array.isArray(result[STORAGE_KEY]) ? result[STORAGE_KEY] : [];
@@ -221,6 +381,19 @@
     } else {
       updateCountBadge();
       renderSkillChips();
+    }
+
+    // Load local-only autofill profile from chrome.storage.local
+    if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+      chrome.storage.local.get([PROFILE_STORAGE_KEY], (result) => {
+        const stored =
+          result && result[PROFILE_STORAGE_KEY] && typeof result[PROFILE_STORAGE_KEY] === 'object'
+            ? result[PROFILE_STORAGE_KEY]
+            : {};
+        savedProfile = stored;
+        populateProfileForm(savedProfile);
+        updateCountBadge();
+      });
     }
   }
 

@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>JobPilot — Honest Fit Companion</title>
+    <title>JobPilot — Honest Fit &amp; Autofill</title>
     <style>
       *,
       *::before,
@@ -13,7 +13,7 @@
 
       html,
       body {
-        width: 332px;
+        width: 344px;
         margin: 0;
         padding: 0;
         background: #FFFFFF;
@@ -77,12 +77,62 @@
         border-color: rgba(255, 255, 255, 0.16);
       }
 
+      .tabs-bar {
+        padding: 10px 14px 0;
+        background: #FFFFFF;
+      }
+
+      .tabs-track {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 4px;
+        padding: 3px;
+        background: #F4F5F7;
+        border: 1px solid #E5E7EB;
+        border-radius: 9px;
+      }
+
+      .tab-btn {
+        appearance: none;
+        border: 1px solid transparent;
+        background: transparent;
+        color: #4B4B52;
+        border-radius: 6px;
+        padding: 6px 8px;
+        font-family: inherit;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+      }
+
+      .tab-btn:hover {
+        color: #111111;
+      }
+
+      .tab-btn.is-active {
+        background: #FFFFFF;
+        color: #111111;
+        border-color: #D4D7DD;
+        box-shadow: 0 1px 2px rgba(17, 17, 17, 0.06);
+      }
+
       .main {
-        padding: 12px 14px;
+        padding: 11px 14px 12px;
         display: flex;
         flex-direction: column;
-        gap: 12px;
+        gap: 11px;
         background: #FFFFFF;
+      }
+
+      .tab-panel {
+        display: flex;
+        flex-direction: column;
+        gap: 11px;
+      }
+
+      .tab-panel[hidden] {
+        display: none;
       }
 
       .card {
@@ -115,23 +165,39 @@
         min-height: 14px;
       }
 
-      .paste-input {
+      .paste-input,
+      .search-input,
+      .field-input,
+      .field-textarea {
         width: 100%;
-        min-height: 58px;
-        resize: vertical;
         border: 1px solid #D4D7DD;
         border-radius: 7px;
         background: #F4F5F7;
         color: #111111;
         font-family: inherit;
         font-size: 12px;
-        padding: 7px 9px;
+        padding: 6px 9px;
         outline: none;
         transition: border-color 140ms ease, background-color 140ms ease;
       }
 
+      .paste-input {
+        min-height: 58px;
+        resize: vertical;
+        padding: 7px 9px;
+      }
+
+      .field-textarea {
+        min-height: 56px;
+        resize: vertical;
+        padding: 6px 9px;
+        line-height: 1.4;
+      }
+
       .paste-input:focus,
-      .search-input:focus {
+      .search-input:focus,
+      .field-input:focus,
+      .field-textarea:focus {
         border-color: #1D4ED8;
         background: #FFFFFF;
       }
@@ -150,6 +216,7 @@
         color: #FFFFFF;
         border-radius: 7px;
         padding: 5px 11px;
+        font-family: inherit;
         font-size: 12px;
         font-weight: 600;
         cursor: pointer;
@@ -165,6 +232,7 @@
         border: none;
         background: transparent;
         color: #65656E;
+        font-family: inherit;
         font-size: 11.5px;
         cursor: pointer;
         padding: 2px 4px;
@@ -175,23 +243,11 @@
         color: #B91C1C;
       }
 
-      .search-input {
-        width: 100%;
-        border: 1px solid #D4D7DD;
-        border-radius: 7px;
-        background: #F4F5F7;
-        color: #111111;
-        font-family: inherit;
-        font-size: 12px;
-        padding: 6px 9px;
-        outline: none;
-      }
-
       .skills-grid {
         display: flex;
         flex-wrap: wrap;
         gap: 5px;
-        max-height: 196px;
+        max-height: 184px;
         overflow-y: auto;
         padding-right: 2px;
       }
@@ -219,6 +275,49 @@
         background: #ECFDF5;
         color: #047857;
         border-color: #A7F3D0;
+      }
+
+      .profile-grid {
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+      }
+
+      .field-row-2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 7px;
+      }
+
+      .field-group {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        min-width: 0;
+      }
+
+      .field-label {
+        font-size: 10.5px;
+        font-weight: 600;
+        color: #4B4B52;
+      }
+
+      .field-hint {
+        font-size: 10px;
+        color: #65656E;
+        line-height: 1.35;
+      }
+
+      .profile-privacy {
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 9.5px;
+        color: #4B4B52;
+        background: #F4F5F7;
+        border: 1px solid #E5E7EB;
+        border-radius: 7px;
+        padding: 6px 8px;
+        text-align: center;
+        line-height: 1.4;
       }
 
       .footer {
@@ -265,42 +364,181 @@
         </svg>
         <div class="brand-wrap">
           <span class="brand">JobPilot</span>
-          <span class="tagline">Honest Fit Companion</span>
+          <span class="tagline">Honest Fit &amp; Autofill</span>
         </div>
       </div>
       <span id="active-count" class="count-badge is-empty">0 active</span>
     </header>
 
-    <main class="main">
-      <section class="card">
-        <div class="label-row">
-          <label for="paste-input" class="section-label">Paste stack or resume</label>
-          <span id="save-status" class="status-text" aria-live="polite"></span>
-        </div>
-        <textarea
-          id="paste-input"
-          class="paste-input"
-          placeholder="e.g. TypeScript, React, Node.js, PostgreSQL, Docker — or paste your resume skills section"
-        ></textarea>
-        <div class="paste-actions">
-          <button id="extract-btn" type="button" class="btn-secondary">Extract &amp; Save</button>
-          <button id="clear-btn" type="button" class="btn-link">Clear all</button>
-        </div>
-      </section>
+    <nav class="tabs-bar" aria-label="JobPilot settings sections">
+      <div class="tabs-track" role="tablist">
+        <button
+          id="tab-stack"
+          type="button"
+          role="tab"
+          aria-selected="true"
+          aria-controls="panel-stack"
+          class="tab-btn is-active"
+        >
+          Stack
+        </button>
+        <button
+          id="tab-profile"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          aria-controls="panel-profile"
+          class="tab-btn"
+        >
+          Autofill Profile
+        </button>
+      </div>
+    </nav>
 
-      <section class="card">
-        <div class="label-row">
-          <label for="search-input" class="section-label">Toggle canonical skills</label>
+    <main class="main">
+      <!-- Tab 1: Stack -->
+      <div id="panel-stack" class="tab-panel" role="tabpanel" aria-labelledby="tab-stack">
+        <section class="card">
+          <div class="label-row">
+            <label for="paste-input" class="section-label">Paste stack or resume</label>
+            <span id="save-status" class="status-text" aria-live="polite"></span>
+          </div>
+          <textarea
+            id="paste-input"
+            class="paste-input"
+            placeholder="e.g. TypeScript, React, Node.js, PostgreSQL, Docker — or paste your resume skills section"
+          ></textarea>
+          <div class="paste-actions">
+            <button id="extract-btn" type="button" class="btn-secondary">Extract &amp; Save</button>
+            <button id="clear-btn" type="button" class="btn-link">Clear all</button>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="label-row">
+            <label for="search-input" class="section-label">Toggle canonical skills</label>
+          </div>
+          <input
+            id="search-input"
+            type="text"
+            class="search-input"
+            placeholder="Filter skills (e.g. Python, Kubernetes)..."
+            autocomplete="off"
+          />
+          <div id="skills-grid" class="skills-grid" role="group" aria-label="Canonical engineering skills"></div>
+        </section>
+      </div>
+
+      <!-- Tab 2: Autofill Profile -->
+      <div id="panel-profile" class="tab-panel" role="tabpanel" aria-labelledby="tab-profile" hidden>
+        <form id="profile-form" class="card" autocomplete="off">
+          <div class="label-row">
+            <span class="section-label">Local autofill details</span>
+            <span id="profile-status" class="status-text" aria-live="polite"></span>
+          </div>
+
+          <div class="profile-grid">
+            <div class="field-group">
+              <label for="profile-fullName" class="field-label">Full name</label>
+              <input
+                id="profile-fullName"
+                name="fullName"
+                type="text"
+                class="field-input"
+                placeholder="Jane Doe"
+              />
+            </div>
+
+            <div class="field-row-2">
+              <div class="field-group">
+                <label for="profile-email" class="field-label">Email</label>
+                <input
+                  id="profile-email"
+                  name="email"
+                  type="email"
+                  class="field-input"
+                  placeholder="jane@example.com"
+                />
+              </div>
+              <div class="field-group">
+                <label for="profile-phone" class="field-label">Phone</label>
+                <input
+                  id="profile-phone"
+                  name="phone"
+                  type="tel"
+                  class="field-input"
+                  placeholder="+1 (555) 123-4567"
+                />
+              </div>
+            </div>
+
+            <div class="field-group">
+              <label for="profile-location" class="field-label">Location / City</label>
+              <input
+                id="profile-location"
+                name="location"
+                type="text"
+                class="field-input"
+                placeholder="San Francisco, CA"
+              />
+            </div>
+
+            <div class="field-group">
+              <label for="profile-linkedinUrl" class="field-label">LinkedIn URL</label>
+              <input
+                id="profile-linkedinUrl"
+                name="linkedinUrl"
+                type="url"
+                class="field-input"
+                placeholder="https://linkedin.com/in/janedoe"
+              />
+            </div>
+
+            <div class="field-row-2">
+              <div class="field-group">
+                <label for="profile-githubUrl" class="field-label">GitHub URL</label>
+                <input
+                  id="profile-githubUrl"
+                  name="githubUrl"
+                  type="url"
+                  class="field-input"
+                  placeholder="https://github.com/janedoe"
+                />
+              </div>
+              <div class="field-group">
+                <label for="profile-portfolioUrl" class="field-label">Portfolio / Website</label>
+                <input
+                  id="profile-portfolioUrl"
+                  name="portfolioUrl"
+                  type="url"
+                  class="field-input"
+                  placeholder="https://janedoe.dev"
+                />
+              </div>
+            </div>
+
+            <div class="field-group">
+              <label for="profile-introSnippet" class="field-label">Short intro / availability snippet</label>
+              <textarea
+                id="profile-introSnippet"
+                name="introSnippet"
+                class="field-textarea"
+                placeholder="Full-stack engineer (TypeScript, Python, distributed systems). Available to start within 2 weeks."
+              ></textarea>
+              <span class="field-hint">1-click copyable inside the ATS drawer for open-ended questions.</span>
+            </div>
+          </div>
+
+          <div class="paste-actions">
+            <button id="save-profile-btn" type="submit" class="btn-secondary">Save profile</button>
+            <button id="clear-profile-btn" type="button" class="btn-link">Clear profile</button>
+          </div>
+        </form>
+
+        <div class="profile-privacy">
+          Stored locally in chrome.storage.local · Never uploaded · Never auto-submits.
         </div>
-        <input
-          id="search-input"
-          type="text"
-          class="search-input"
-          placeholder="Filter skills (e.g. Python, Kubernetes)..."
-          autocomplete="off"
-        />
-        <div id="skills-grid" class="skills-grid" role="group" aria-label="Canonical engineering skills"></div>
-      </section>
+      </div>
     </main>
 
     <footer class="footer">
@@ -312,7 +550,7 @@
       >
         Open JobPilot Match Workspace
       </a>
-      <div class="privacy-note">Stored locally in Chrome sync · 0 KB uploaded</div>
+      <div id="footer-privacy-note" class="privacy-note">Stored locally in Chrome sync · 0 KB uploaded</div>
     </footer>
 
     <script src="popup.js"></script>

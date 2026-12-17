@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "JobPilot — Honest Fit Companion",
-  "version": "1.0.0",
-  "description": "See your exact stack match and missing skills on Greenhouse, Lever, and Ashby job pages. Local-only, zero auto-apply spam.",
+  "version": "2.0.0",
+  "description": "Honest skill fit, human-in-the-loop profile autofill, and 1-click Tracker logging on Greenhouse, Lever, and Ashby. Local-only, zero auto-submit.",
   "permissions": ["storage"],
   "icons": {
     "16": "icons/icon16.png",
