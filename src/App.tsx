@@ -67,6 +67,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   ErrorState,
@@ -87,6 +88,7 @@ import {
   BookOpen,
   Scale,
   BarChart3,
+  Building2,
   Menu,
   Moon,
   Sun,
@@ -1447,7 +1449,8 @@ export function App() {
                     </button>
                   </DropdownMenuTrigger>
 
-                  <DropdownMenuContent className="w-64">
+                  <DropdownMenuContent className="w-72">
+                    <DropdownMenuLabel>Career tools</DropdownMenuLabel>
                     {(
                       [
                         {
@@ -1492,7 +1495,7 @@ export function App() {
                               {hasCheckout && tool.pro && <Chip variant="accent">Pro</Chip>}
                             </div>
                             <p
-                              className="text-[11px] mt-0.5"
+                              className="text-xs mt-0.5"
                               style={{ color: 'var(--text-muted)' }}
                             >
                               {tool.desc}
@@ -1504,6 +1507,7 @@ export function App() {
 
                     <DropdownMenuSeparator />
 
+                    <DropdownMenuLabel>Reference</DropdownMenuLabel>
                     <DropdownMenuItem
                       onSelect={() => navigateTo('INDEX')}
                       className="items-center font-medium"
@@ -1511,6 +1515,14 @@ export function App() {
                     >
                       <BarChart3 className="w-3.5 h-3.5 shrink-0" />
                       <span>Hiring Trends Index</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onSelect={() => navigateTo('FOUNDERS')}
+                      className="items-center font-medium"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
+                      <Building2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>Submit a startup board</span>
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>

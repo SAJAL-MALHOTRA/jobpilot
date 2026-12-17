@@ -46,8 +46,8 @@ export const MatchBreakdown: React.FC<MatchBreakdownProps> = ({ match, compact =
       {match.jobSkills.length > 0 && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2.5 pt-2 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
           <div className="space-y-1.5 min-w-0">
-            <div className="font-mono-data text-xs" style={{ color: 'var(--text-muted)' }}>
-              Matched ({match.matchedSkills.length})
+            <div className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
+              Matched (<span className="font-mono-data">{match.matchedSkills.length}</span>)
             </div>
             <div className="flex flex-wrap gap-1">
               {shownMatched.length > 0 ? (
@@ -63,7 +63,7 @@ export const MatchBreakdown: React.FC<MatchBreakdownProps> = ({ match, compact =
                   )}
                 </>
               ) : (
-                <span className="font-mono-data text-xs" style={{ color: 'var(--text-muted)' }}>
+                <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
                   None detected
                 </span>
               )}
@@ -71,8 +71,8 @@ export const MatchBreakdown: React.FC<MatchBreakdownProps> = ({ match, compact =
           </div>
 
           <div className="space-y-1.5 min-w-0">
-            <div className="font-mono-data text-xs" style={{ color: 'var(--text-muted)' }}>
-              Missing ({match.missingSkills.length})
+            <div className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
+              Missing (<span className="font-mono-data">{match.missingSkills.length}</span>)
             </div>
             <div className="flex flex-wrap gap-1">
               {shownMissing.length > 0 ? (
@@ -88,7 +88,7 @@ export const MatchBreakdown: React.FC<MatchBreakdownProps> = ({ match, compact =
                   )}
                 </>
               ) : (
-                <span className="font-mono-data text-xs" style={{ color: 'var(--ok-fg)' }}>
+                <span className="text-xs font-medium" style={{ color: 'var(--ok-fg)' }}>
                   0 missing
                 </span>
               )}

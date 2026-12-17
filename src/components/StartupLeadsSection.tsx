@@ -516,7 +516,7 @@ const LeadFollowBoardPanel: React.FC<LeadFollowBoardPanelProps> = ({
 
   return (
     <div
-      className="pb-5 pt-4 px-3 sm:px-4 border-t space-y-4"
+      className="pb-5 pt-4 pl-4 sm:pl-6 pr-3 sm:pr-4 border-t space-y-4"
       style={{
         backgroundColor: 'var(--bg-recessed)',
         borderColor: 'var(--border-subtle)',
@@ -524,10 +524,10 @@ const LeadFollowBoardPanel: React.FC<LeadFollowBoardPanelProps> = ({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+          <h3 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
             Follow {lead.companyName} · Careers &amp; ATS openings
           </h3>
-          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+          <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
             Confirm a Greenhouse, Lever, or Ashby board URL to check live internships directly in your browser.
           </p>
         </div>
@@ -546,9 +546,8 @@ const LeadFollowBoardPanel: React.FC<LeadFollowBoardPanelProps> = ({
       {/* Zero-network match against JobPilot's existing curated feed */}
       {localFeedMatch.totalRoles > 0 && (
         <div
-          className="px-3.5 py-2.5 rounded-md border flex flex-wrap items-center justify-between gap-2 text-xs"
+          className="pb-3 border-b flex flex-wrap items-center justify-between gap-2 text-xs"
           style={{
-            backgroundColor: 'var(--bg-surface)',
             borderColor: 'var(--border-subtle)',
           }}
         >
@@ -783,12 +782,12 @@ const LeadFollowBoardPanel: React.FC<LeadFollowBoardPanelProps> = ({
                           {opening.title}
                         </span>
                         {opening.isNew && (
-                          <span className="font-mono-data font-semibold" style={{ color: 'var(--ok-fg)' }}>
+                          <span className="font-semibold" style={{ color: 'var(--ok-fg)' }}>
                             New
                           </span>
                         )}
                         {opening.isInternship && (
-                          <span className="font-mono-data font-medium" style={{ color: 'var(--accent-text)' }}>
+                          <span className="font-medium" style={{ color: 'var(--accent-text)' }}>
                             Internship
                           </span>
                         )}
@@ -1237,7 +1236,7 @@ const LeadInquiryComposerRow: React.FC<LeadInquiryComposerRowProps> = ({
 
   return (
     <div
-      className="pb-5 pt-4 px-3 sm:px-4 border-t space-y-4"
+      className="pb-5 pt-4 pl-4 sm:pl-6 pr-3 sm:pr-4 border-t space-y-4"
       style={{
         backgroundColor: 'var(--bg-recessed)',
         borderColor: 'var(--border-subtle)',
@@ -1245,10 +1244,10 @@ const LeadInquiryComposerRow: React.FC<LeadInquiryComposerRowProps> = ({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+          <h3 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
             Internship inquiry for {lead.companyName}
           </h3>
-          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+          <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
             Copying or opening Gmail leaves this lead unsent. Click Mark pitch sent only after you actually send it.
           </p>
         </div>
@@ -1312,12 +1311,12 @@ const LeadInquiryComposerRow: React.FC<LeadInquiryComposerRowProps> = ({
                     <span style={{ color: 'var(--text-secondary)' }}>
                       {contact.title || formatContactTierLabel(contact.tier)}
                     </span>
-                    <span className="font-mono-data" style={{ color: 'var(--text-muted)' }}>
+                    <span style={{ color: 'var(--text-muted)' }}>
                       · {formatContactTierLabel(contact.tier)}
                     </span>
                   </div>
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 shrink-0 font-mono-data">
-                    <span style={{ color: 'var(--text-primary)' }}>{contact.email}</span>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 shrink-0">
+                    <span className="font-mono-data" style={{ color: 'var(--text-primary)' }}>{contact.email}</span>
                     <span
                       style={{
                         color:
@@ -1892,67 +1891,130 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
     </form>
   );
 
-  // Sleek 3-step workflow progress bar (makes the entire loop immediately self-explanatory)
+  // Actionable 3-step workflow rail: highlights the single current incomplete stage & triggers the next action
+  const activeStep: 1 | 2 | 3 | 0 =
+    leads.length === 0
+      ? 1
+      : followedAtsLeads.length === 0
+        ? 2
+        : pitchedLeadCount === 0
+          ? 3
+          : 0;
+
+  const handleWorkflowStepClick = (step: 1 | 2 | 3) => {
+    if (step === 1) {
+      if (onAddLeads) {
+        setIsQuickAddOpen(true);
+      } else {
+        onOpenImportPanel();
+      }
+      return;
+    }
+    if (leads.length === 0) {
+      if (onAddLeads) {
+        handleLoadSampleStartups();
+      } else {
+        onOpenImportPanel();
+      }
+      return;
+    }
+    if (step === 2) {
+      const target =
+        leads.find((l) => !(l.isFollowing && l.atsProvider && l.atsSlug)) ?? leads[0];
+      if (target) {
+        setActiveRowPanel({ leadId: target.id, mode: 'follow' });
+      }
+      return;
+    }
+    const target =
+      leads.find((l) => {
+        const linked =
+          (l.linkedAttemptId ? attemptsById.get(l.linkedAttemptId) : undefined) ??
+          attemptsByLeadId.get(l.id);
+        return !(linked && linked.channel === 'cold pitch' && linked.status !== 'saved');
+      }) ?? leads[0];
+    if (target) {
+      setActiveRowPanel({ leadId: target.id, mode: 'draft' });
+    }
+  };
+
   const workflowStripEl = (
-    <div
-      className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x rounded-md border"
-      style={{
-        backgroundColor: 'var(--bg-recessed)',
-        borderColor: 'var(--border-subtle)',
-      }}
-    >
-      <div className="px-3.5 py-2.5 flex items-center justify-between gap-2" style={{ borderColor: 'var(--border-subtle)' }}>
-        <div className="min-w-0">
-          <div className="font-mono-data text-xs" style={{ color: 'var(--text-muted)' }}>
-            01 · Companies
-          </div>
-          <div className="text-xs font-medium truncate" style={{ color: 'var(--text-primary)' }}>
-            Add or import startup list
-          </div>
-        </div>
-        <span
-          className="font-mono-data text-xs shrink-0"
-          style={{ color: leads.length > 0 ? 'var(--ok-fg)' : 'var(--text-muted)' }}
-        >
-          {leads.length} saved
-        </span>
-      </div>
-
-      <div className="px-3.5 py-2.5 flex items-center justify-between gap-2" style={{ borderColor: 'var(--border-subtle)' }}>
-        <div className="min-w-0">
-          <div className="font-mono-data text-xs" style={{ color: 'var(--text-muted)' }}>
-            02 · Hiring watch
-          </div>
-          <div className="text-xs font-medium truncate" style={{ color: 'var(--text-primary)' }}>
-            Follow ATS boards for new roles
-          </div>
-        </div>
-        <span
-          className="font-mono-data text-xs shrink-0"
-          style={{ color: totalNewOpenings > 0 ? 'var(--ok-fg)' : 'var(--text-secondary)' }}
-        >
-          {totalNewOpenings > 0
-            ? `${totalNewOpenings} new`
-            : `${followedAtsLeads.length} following`}
-        </span>
-      </div>
-
-      <div className="px-3.5 py-2.5 flex items-center justify-between gap-2" style={{ borderColor: 'var(--border-subtle)' }}>
-        <div className="min-w-0">
-          <div className="font-mono-data text-xs" style={{ color: 'var(--text-muted)' }}>
-            03 · Founder outreach
-          </div>
-          <div className="text-xs font-medium truncate" style={{ color: 'var(--text-primary)' }}>
-            Pick contact &amp; send inquiry
-          </div>
-        </div>
-        <span
-          className="font-mono-data text-xs shrink-0"
-          style={{ color: pitchedLeadCount > 0 ? 'var(--ok-fg)' : 'var(--text-muted)' }}
-        >
-          {pitchedLeadCount} pitched
-        </span>
-      </div>
+    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3" aria-label="Startup leads workflow">
+      {(
+        [
+          {
+            step: 1 as const,
+            kicker: 'Step 1 · Companies',
+            title: 'Save target startups',
+            statusText: `${leads.length} saved`,
+            done: leads.length > 0,
+            statusColor: leads.length > 0 ? 'var(--ok-fg)' : 'var(--text-muted)',
+          },
+          {
+            step: 2 as const,
+            kicker: 'Step 2 · Hiring watch',
+            title: 'Follow public ATS boards',
+            statusText:
+              totalNewOpenings > 0
+                ? `${totalNewOpenings} new`
+                : `${followedAtsLeads.length} following`,
+            done: followedAtsLeads.length > 0,
+            statusColor:
+              totalNewOpenings > 0
+                ? 'var(--ok-fg)'
+                : followedAtsLeads.length > 0
+                  ? 'var(--text-primary)'
+                  : 'var(--text-muted)',
+          },
+          {
+            step: 3 as const,
+            kicker: 'Step 3 · Outreach',
+            title: 'Send founder inquiry',
+            statusText: `${pitchedLeadCount} pitched`,
+            done: pitchedLeadCount > 0,
+            statusColor: pitchedLeadCount > 0 ? 'var(--ok-fg)' : 'var(--text-muted)',
+          },
+        ] as const
+      ).map((item) => {
+        const isCurrent = activeStep === item.step;
+        return (
+          <button
+            key={item.step}
+            type="button"
+            onClick={() => handleWorkflowStepClick(item.step)}
+            className="text-left px-4 py-3.5 sm:px-5 sm:py-4 rounded-lg border transition-colors hover:bg-[var(--bg-hover)] space-y-1.5"
+            style={{
+              backgroundColor: isCurrent ? 'var(--bg-surface)' : 'var(--bg-recessed)',
+              borderColor: isCurrent ? 'var(--accent)' : 'var(--border-subtle)',
+            }}
+          >
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span
+                className="font-medium"
+                style={{ color: isCurrent ? 'var(--accent-text)' : 'var(--text-muted)' }}
+              >
+                {item.kicker}
+              </span>
+              <span className="font-mono-data shrink-0" style={{ color: item.statusColor }}>
+                {isCurrent ? 'Next →' : item.statusText}
+              </span>
+            </div>
+            <div className="flex items-baseline justify-between gap-2">
+              <span
+                className="text-sm font-semibold truncate"
+                style={{ color: 'var(--text-primary)' }}
+              >
+                {item.title}
+              </span>
+              {isCurrent && (
+                <span className="font-mono-data text-xs shrink-0" style={{ color: 'var(--text-muted)' }}>
+                  {item.statusText}
+                </span>
+              )}
+            </div>
+          </button>
+        );
+      })}
     </div>
   );
 
@@ -1961,17 +2023,17 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
       <div className="space-y-6">
         {workflowStripEl}
         {quickAddFormEl}
-        <div className="py-8 max-w-lg space-y-4">
+        <div className="py-8 max-w-xl space-y-4">
           <p className="text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-            Save startups you want to intern at, follow their public Greenhouse, Lever, or Ashby boards for new openings, and draft direct founder inquiries — 100% local in your browser.
+            Save startups you want to intern at, follow their public Greenhouse, Lever, or Ashby boards for new openings, and draft direct founder inquiries — stored locally in your browser.
           </p>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <TactileButton size="md" onClick={onOpenImportPanel}>
-              <Upload className="w-4 h-4" />
-              <span>Import file (.csv / .xlsx / .json)</span>
-            </TactileButton>
-            {onAddLeads && (
+          <div className="flex flex-wrap items-center gap-3">
+            {onAddLeads ? (
               <>
+                <TactileButton size="md" onClick={handleLoadSampleStartups}>
+                  <Sparkles className="w-4 h-4" />
+                  <span>Try 3 sample startups</span>
+                </TactileButton>
                 <button
                   type="button"
                   onClick={() => setIsQuickAddOpen(true)}
@@ -1986,14 +2048,19 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={handleLoadSampleStartups}
+                  onClick={onOpenImportPanel}
                   className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-9 px-2.5 py-2 text-xs font-medium hover:underline"
-                  style={{ color: 'var(--accent-text)' }}
+                  style={{ color: 'var(--text-secondary)' }}
                 >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>Try 3 sample startups</span>
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Import file (.csv / .xlsx / .json)</span>
                 </button>
               </>
+            ) : (
+              <TactileButton size="md" onClick={onOpenImportPanel}>
+                <Upload className="w-4 h-4" />
+                <span>Import file (.csv / .xlsx / .json)</span>
+              </TactileButton>
             )}
           </div>
         </div>
@@ -2361,7 +2428,7 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
       ) : (
         <div className="border-t border-b" style={{ borderColor: 'var(--border-subtle)' }}>
           <div
-            className="hidden md:grid md:grid-cols-[auto_minmax(0,2fr)_minmax(0,1.4fr)_minmax(0,1.1fr)_auto] gap-3.5 py-2.5 text-xs font-mono-data uppercase tracking-wider border-b items-center"
+            className="hidden md:grid md:grid-cols-[auto_minmax(0,2fr)_minmax(0,1.4fr)_minmax(0,1.1fr)_auto] gap-4 py-2.5 text-xs font-medium border-b items-center"
             style={{
               borderColor: 'var(--border-subtle)',
               color: 'var(--text-muted)',
@@ -2417,7 +2484,7 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
 
               return (
                 <li key={lead.id} style={{ borderColor: 'var(--border-subtle)' }}>
-                  <div className="py-3.5 grid grid-cols-1 md:grid-cols-[auto_minmax(0,2fr)_minmax(0,1.4fr)_minmax(0,1.1fr)_auto] gap-3 md:gap-3.5 md:items-center">
+                  <div className="py-4 grid grid-cols-1 md:grid-cols-[auto_minmax(0,2fr)_minmax(0,1.4fr)_minmax(0,1.1fr)_auto] gap-3 md:gap-4 md:items-center">
                     <div className="hidden md:flex items-center">
                       <input
                         type="checkbox"
@@ -2478,7 +2545,6 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
                         {lead.dateScraped && <span>Scraped {formatShortDate(lead.dateScraped)}</span>}
                         {topContact ? (
                           <span
-                            className="font-mono-data"
                             style={{
                               color:
                                 topContact.source === 'verified'
@@ -2488,7 +2554,7 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
                                     : 'var(--text-secondary)',
                             }}
                           >
-                            {sortedLeadContacts.length}{' '}
+                            <span className="font-mono-data">{sortedLeadContacts.length}</span>{' '}
                             {sortedLeadContacts.length === 1 ? 'contact' : 'contacts'} ·{' '}
                             {formatContactTierLabel(topContact.tier)}{' '}
                             {topContact.source === 'verified'
@@ -2528,30 +2594,30 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
                         </div>
                       )}
                       {lead.isFollowing && lead.atsProvider && lead.atsSlug ? (
-                        <div className="font-mono-data flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                          <span style={{ color: 'var(--text-primary)' }}>
+                        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                          <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
                             {formatAtsProviderLabel(lead.atsProvider)}
                           </span>
                           <span style={{ color: 'var(--text-muted)' }}>·</span>
-                          <span style={{ color: 'var(--text-secondary)' }}>
+                          <span className="font-mono-data" style={{ color: 'var(--text-secondary)' }}>
                             {openingCount} eng{internshipCount > 0 ? ` (${internshipCount} intern)` : ''}
                           </span>
                           {newCount > 0 && (
-                            <span className="font-semibold" style={{ color: 'var(--ok-fg)' }}>
+                            <span className="font-mono-data font-semibold" style={{ color: 'var(--ok-fg)' }}>
                               · {newCount} new
                             </span>
                           )}
                         </div>
                       ) : localFeedMatch.totalRoles > 0 ? (
-                        <div className="font-mono-data" style={{ color: 'var(--accent-text)' }}>
-                          {localFeedMatch.totalRoles} in live feed
+                        <div style={{ color: 'var(--accent-text)' }}>
+                          <span className="font-mono-data">{localFeedMatch.totalRoles}</span> in live feed
                           {localFeedMatch.internshipRoles > 0
                             ? ` (${localFeedMatch.internshipRoles} intern)`
                             : ''}
                         </div>
                       ) : lead.careersUrl ? (
-                        <div className="font-mono-data" style={{ color: 'var(--text-muted)' }}>
-                          Careers URL saved
+                        <div style={{ color: 'var(--text-muted)' }}>
+                          Careers link saved · manual check only
                         </div>
                       ) : (
                         <div style={{ color: 'var(--text-muted)' }}>No ATS board linked</div>
@@ -2606,7 +2672,9 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
                             ? openingCount > 0
                               ? `Openings (${openingCount})`
                               : 'Following'
-                            : 'Follow startup'}
+                            : lead.careersUrl
+                              ? 'Careers link'
+                              : 'Follow startup'}
                         </span>
                       </button>
 
@@ -2673,7 +2741,7 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
 
                   {isDetailsOpen && (
                     <div
-                      className="pb-4 pt-3 px-3 sm:px-4 border-t space-y-3"
+                      className="pb-5 pt-4 pl-4 sm:pl-6 pr-3 sm:pr-4 border-t space-y-3"
                       style={{
                         backgroundColor: 'var(--bg-recessed)',
                         borderColor: 'var(--border-subtle)',
