@@ -1,7 +1,32 @@
-import type { StartupLead, StartupLeadStore } from '../types';
+import type {
+  StartupLead,
+  StartupLeadAtsProvider,
+  StartupLeadCheckStatus,
+  StartupLeadOpening,
+  StartupLeadStore,
+} from '../types';
 
 export const STARTUP_LEAD_STORE_KEY = 'jobpilot_v3_startup_leads';
 export const STARTUP_LEAD_STORE_VERSION = 1;
+
+export type TeamSizeBucket = '1-10' | '11-50' | '51-200' | '200+' | 'unknown';
+
+const VALID_ATS_PROVIDERS = new Set<StartupLeadAtsProvider>(['greenhouse', 'lever', 'ashby']);
+const VALID_CHECK_STATUSES = new Set<StartupLeadCheckStatus>(['ok', 'not_found', 'error']);
+
+/**
+ * Classifies free-form team-size strings (`1-10`, `11-50`, `25`, `51-200`, `500+`) into practical filter buckets.
+ */
+export function getTeamSizeBucket(teamSize?: string): TeamSizeBucket {
+  if (!teamSize || !teamSize.trim()) return 'unknown';
+  const nums = teamSize.match(/\d+/g)?.map(Number).filter((n) => !Number.isNaN(n)) ?? [];
+  if (nums.length === 0) return 'unknown';
+  const upper = nums.length >= 2 ? Math.max(nums[0], nums[1]) : nums[0];
+  if (upper <= 10) return '1-10';
+  if (upper <= 50) return '11-50';
+  if (upper <= 200) return '51-200';
+  return '200+';
+}
 
 const VALID_HOSTNAME_RE = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 const YMD_DATE_RE = /^\d{4}-\d{2}-\d{2}/;
@@ -179,7 +204,11 @@ function classifyRawRows(
   const existingDomains = new Set(
     existingLeads.map((l) => normalizeCompanyDomain(l.domain || l.website)).filter(Boolean),
   );
+  const existingSourceIds = new Set(
+    existingLeads.map((l) => cleanCell(l.wellfoundCompanyId).toLowerCase()).filter(Boolean),
+  );
   const seenInFile = new Set<string>();
+  const seenSourceIdsInFile = new Set<string>();
   const valid: StartupLead[] = [];
   const duplicates: StartupLeadImportDuplicate[] = [];
   const invalid: StartupLeadImportInvalid[] = [];
@@ -201,6 +230,9 @@ function classifyRawRows(
     const rawWebsite = cleanCell(pickField(rec, 'website', 'website_url', 'url'));
     const rawDomain = cleanCell(pickField(rec, 'domain'));
     const domain = normalizeCompanyDomain(rawDomain) || normalizeCompanyDomain(rawWebsite);
+    const wellfoundCompanyId =
+      cleanCell(pickField(rec, 'wellfound_company_id', 'source_id')) || undefined;
+    const normalizedSourceId = wellfoundCompanyId ? wellfoundCompanyId.toLowerCase() : '';
 
     if (!companyName) {
       invalid.push({
@@ -222,7 +254,7 @@ function classifyRawRows(
       return;
     }
 
-    if (existingDomains.has(domain)) {
+    if (existingDomains.has(domain) || (normalizedSourceId && existingSourceIds.has(normalizedSourceId))) {
       duplicates.push({
         rowNumber,
         companyName,
@@ -232,7 +264,7 @@ function classifyRawRows(
       return;
     }
 
-    if (seenInFile.has(domain)) {
+    if (seenInFile.has(domain) || (normalizedSourceId && seenSourceIdsInFile.has(normalizedSourceId))) {
       duplicates.push({
         rowNumber,
         companyName,
@@ -243,6 +275,7 @@ function classifyRawRows(
     }
 
     seenInFile.add(domain);
+    if (normalizedSourceId) seenSourceIdsInFile.add(normalizedSourceId);
 
     const website = normalizeSafeHttpUrl(rawWebsite) ?? `https://${domain}`;
     const teamSize = cleanCell(pickField(rec, 'team_size', 'employee_count')) || undefined;
@@ -251,8 +284,6 @@ function classifyRawRows(
       pickField(rec, 'wellfound_profile_url', 'wellfound_url'),
     );
     const dateScraped = normalizeDatePart(pickField(rec, 'date_scraped', 'discovered_at'));
-    const wellfoundCompanyId =
-      cleanCell(pickField(rec, 'wellfound_company_id', 'source_id')) || undefined;
 
     valid.push({
       id: createStartupLeadId(domain),
@@ -423,17 +454,22 @@ export function mergeStartupLeads(
   const existingDomains = new Set(
     existing.map((l) => normalizeCompanyDomain(l.domain || l.website)).filter(Boolean),
   );
+  const existingSourceIds = new Set(
+    existing.map((l) => cleanCell(l.wellfoundCompanyId).toLowerCase()).filter(Boolean),
+  );
   const toAdd: StartupLead[] = [];
   let skippedDuplicates = 0;
 
   for (const lead of incoming) {
     const domain = normalizeCompanyDomain(lead.domain || lead.website);
+    const sourceId = cleanCell(lead.wellfoundCompanyId).toLowerCase();
     if (!domain || !lead.companyName.trim()) continue;
-    if (existingDomains.has(domain)) {
+    if (existingDomains.has(domain) || (sourceId && existingSourceIds.has(sourceId))) {
       skippedDuplicates += 1;
       continue;
     }
     existingDomains.add(domain);
+    if (sourceId) existingSourceIds.add(sourceId);
     toAdd.push({ ...lead, domain });
   }
 
@@ -441,6 +477,27 @@ export function mergeStartupLeads(
     items: [...toAdd, ...existing],
     addedCount: toAdd.length,
     skippedDuplicates,
+  };
+}
+
+function normalizeStoredOpening(raw: unknown): StartupLeadOpening | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+  const id = cleanCell(obj.id);
+  const title = cleanCell(obj.title);
+  const url = normalizeSafeHttpUrl(obj.url);
+  if (!id || !title || !url) return null;
+  return {
+    id,
+    title,
+    location: cleanCell(obj.location) || 'Location unlisted',
+    url,
+    isInternship: Boolean(obj.isInternship),
+    postedAt:
+      typeof obj.postedAt === 'string' && !Number.isNaN(Date.parse(obj.postedAt))
+        ? obj.postedAt
+        : undefined,
+    isNew: Boolean(obj.isNew),
   };
 }
 
@@ -457,6 +514,21 @@ function normalizeStoredLead(raw: Record<string, unknown>): StartupLead | null {
   const updatedAt = typeof raw.updatedAt === 'string' && !Number.isNaN(Date.parse(raw.updatedAt))
     ? raw.updatedAt
     : importedAt;
+
+  const atsProvider =
+    typeof raw.atsProvider === 'string' && VALID_ATS_PROVIDERS.has(raw.atsProvider as StartupLeadAtsProvider)
+      ? (raw.atsProvider as StartupLeadAtsProvider)
+      : undefined;
+  const checkStatus =
+    typeof raw.checkStatus === 'string' && VALID_CHECK_STATUSES.has(raw.checkStatus as StartupLeadCheckStatus)
+      ? (raw.checkStatus as StartupLeadCheckStatus)
+      : undefined;
+  const openings = Array.isArray(raw.openings)
+    ? raw.openings.map(normalizeStoredOpening).filter((o): o is StartupLeadOpening => o !== null)
+    : undefined;
+  const seenOpeningIds = Array.isArray(raw.seenOpeningIds)
+    ? raw.seenOpeningIds.filter((v): v is string => typeof v === 'string' && v.trim().length > 0).slice(-400)
+    : undefined;
 
   return {
     id,
@@ -475,6 +547,19 @@ function normalizeStoredLead(raw: Record<string, unknown>): StartupLead | null {
     highlight: typeof raw.highlight === 'string' && raw.highlight.trim() ? raw.highlight.trim() : undefined,
     note: typeof raw.note === 'string' && raw.note.trim() ? raw.note.trim() : undefined,
     linkedAttemptId: cleanCell(raw.linkedAttemptId) || undefined,
+    careersUrl: normalizeSafeHttpUrl(raw.careersUrl),
+    atsProvider,
+    atsSlug: cleanCell(raw.atsSlug) || undefined,
+    isFollowing: typeof raw.isFollowing === 'boolean' ? raw.isFollowing : undefined,
+    lastCheckedAt:
+      typeof raw.lastCheckedAt === 'string' && !Number.isNaN(Date.parse(raw.lastCheckedAt))
+        ? raw.lastCheckedAt
+        : undefined,
+    checkStatus,
+    checkMessage: cleanCell(raw.checkMessage) || undefined,
+    openings,
+    seenOpeningIds,
+    newOpeningCount: typeof raw.newOpeningCount === 'number' ? raw.newOpeningCount : undefined,
   };
 }
 
@@ -487,12 +572,16 @@ export function migrateStartupLeadStore(raw: unknown): StartupLeadStore {
     return { version: STARTUP_LEAD_STORE_VERSION, items: [] };
   }
   const seenDomains = new Set<string>();
+  const seenSourceIds = new Set<string>();
   const items: StartupLead[] = [];
   for (const item of obj.items) {
     if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
     const normalized = normalizeStoredLead(item as Record<string, unknown>);
-    if (!normalized || seenDomains.has(normalized.domain)) continue;
+    if (!normalized) continue;
+    const sourceId = normalized.wellfoundCompanyId?.toLowerCase();
+    if (seenDomains.has(normalized.domain) || (sourceId && seenSourceIds.has(sourceId))) continue;
     seenDomains.add(normalized.domain);
+    if (sourceId) seenSourceIds.add(sourceId);
     items.push(normalized);
   }
   return { version: STARTUP_LEAD_STORE_VERSION, items };

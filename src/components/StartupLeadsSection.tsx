@@ -3,22 +3,40 @@ import { toast } from 'sonner';
 import type {
   ApplicationRecord,
   CandidateResume,
+  RealJob,
   StartupLead,
+  StartupLeadAtsProvider,
+  StartupLeadOpening,
 } from '../types';
 import {
+  getTeamSizeBucket,
+  normalizeSafeHttpUrl,
   previewStartupLeadImport,
   type StartupLeadImportPreview,
+  type TeamSizeBucket,
 } from '../lib/startupLeadStore';
+import {
+  buildCanonicalAtsUrl,
+  diffOpeningsWithSeen,
+  fetchAtsBoardOpenings,
+  formatAtsProviderLabel,
+  matchLeadInLocalFeed,
+  parseAtsBoardUrl,
+  probeLeadAtsBoards,
+  type LocalFeedMatchSummary,
+} from '../lib/startupLeadAts';
 import { buildInternshipInquirySequence } from '../lib/pitchBuilder';
 import { isFollowUpDue } from '../lib/trackerRules';
 import { OutreachDraftComposer } from './PitchComposer';
 import { TactileButton } from './ui';
 import {
+  Bell,
   Check,
   ChevronDown,
   ChevronUp,
   ExternalLink,
   Mail,
+  RefreshCw,
   Search,
   Trash2,
   Upload,
@@ -27,9 +45,18 @@ import {
 
 const DEFAULT_TARGET_ROLE = 'Software Engineering Intern';
 
-function formatShortDate(ymd: string): string {
+const TEAM_SIZE_FILTERS: { id: 'all' | TeamSizeBucket; label: string }[] = [
+  { id: 'all', label: 'All sizes' },
+  { id: '1-10', label: '1–10' },
+  { id: '11-50', label: '11–50' },
+  { id: '51-200', label: '51–200' },
+  { id: '200+', label: '200+' },
+];
+
+function formatShortDate(ymdOrIso: string): string {
+  const ymd = ymdOrIso.slice(0, 10);
   const parts = ymd.split('-').map(Number);
-  if (parts.length !== 3 || parts.some(Number.isNaN)) return ymd;
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return ymdOrIso;
   const d = new Date(parts[0], parts[1] - 1, parts[2]);
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
@@ -84,7 +111,7 @@ export const StartupLeadsImportPanel: React.FC<StartupLeadsImportPanelProps> = (
           <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
             Accepts Wellfound / Internship-Automation exports (<code className="font-mono-data">company_name</code>,{' '}
             <code className="font-mono-data">website</code>, <code className="font-mono-data">domain</code>,{' '}
-            <code className="font-mono-data">team_size</code>, <code className="font-mono-data">niche</code>). Deduplicates by normalized domain so repeat imports keep your edits, notes, and outreach history.
+            <code className="font-mono-data">team_size</code>, <code className="font-mono-data">niche</code>). Deduplicates by normalized domain and source ID so repeat imports keep your edits, notes, and outreach history.
           </p>
         </div>
 
@@ -222,7 +249,7 @@ export const StartupLeadsImportPanel: React.FC<StartupLeadsImportPanelProps> = (
                 {preview.duplicates.slice(0, 5).map((dup, i) => (
                   <li key={`${dup.domain}-${i}`} className="font-mono-data text-xs">
                     Row {dup.rowNumber}: {dup.companyName} ({dup.domain}) —{' '}
-                    {dup.reason === 'existing' ? 'already saved' : 'duplicate domain in file'}
+                    {dup.reason === 'existing' ? 'already saved' : 'duplicate in file'}
                   </li>
                 ))}
               </ul>
@@ -283,6 +310,500 @@ export const StartupLeadsImportPanel: React.FC<StartupLeadsImportPanelProps> = (
         </div>
       )}
     </section>
+  );
+};
+
+interface LeadFollowBoardPanelProps {
+  lead: StartupLead;
+  localFeedMatch: LocalFeedMatchSummary;
+  loggedOpeningUrls: Set<string>;
+  onUpdateLead: (leadId: string, patch: Partial<StartupLead>) => void;
+  onLogLeadOpeningApplied?: (lead: StartupLead, opening: StartupLeadOpening) => void;
+  onFilterCompanyInFeed?: (companyName: string) => void;
+  onOpenDraftInquiry: () => void;
+  onClose: () => void;
+}
+
+const LeadFollowBoardPanel: React.FC<LeadFollowBoardPanelProps> = ({
+  lead,
+  localFeedMatch,
+  loggedOpeningUrls,
+  onUpdateLead,
+  onLogLeadOpeningApplied,
+  onFilterCompanyInFeed,
+  onOpenDraftInquiry,
+  onClose,
+}) => {
+  const [urlInput, setUrlInput] = useState(
+    lead.careersUrl ??
+      (lead.atsProvider && lead.atsSlug
+        ? buildCanonicalAtsUrl(lead.atsProvider, lead.atsSlug)
+        : localFeedMatch.detectedBoard?.canonicalUrl ?? ''),
+  );
+  const [busyMode, setBusyMode] = useState<'idle' | 'checking' | 'probing'>('idle');
+  const [internshipsOnly, setInternshipsOnly] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  const runAtsBoardFetch = async (
+    provider: StartupLeadAtsProvider,
+    slug: string,
+    canonicalUrl: string,
+  ) => {
+    setBusyMode('checking');
+    setFeedback(null);
+    const res = await fetchAtsBoardOpenings(provider, slug);
+    const nowIso = new Date().toISOString();
+    setBusyMode('idle');
+
+    if (!res.ok) {
+      onUpdateLead(lead.id, {
+        atsProvider: provider,
+        atsSlug: slug,
+        careersUrl: canonicalUrl,
+        isFollowing: true,
+        lastCheckedAt: nowIso,
+        checkStatus: res.notFound ? 'not_found' : 'error',
+        checkMessage: res.error,
+      });
+      setFeedback(res.error);
+      return;
+    }
+
+    const diff = diffOpeningsWithSeen(res.openings, lead.seenOpeningIds);
+    const internshipCount = diff.openings.filter((o) => o.isInternship).length;
+    const message =
+      diff.openings.length > 0
+        ? `${diff.openings.length} engineering ${diff.openings.length === 1 ? 'opening' : 'openings'}${
+            internshipCount > 0 ? ` (${internshipCount} ${internshipCount === 1 ? 'internship' : 'internships'})` : ''
+          }${diff.newCount > 0 ? ` · ${diff.newCount} new` : ''}`
+        : `Board live (${res.totalBoardJobs} total roles; 0 engineering/internship roles right now)`;
+
+    onUpdateLead(lead.id, {
+      atsProvider: provider,
+      atsSlug: slug,
+      careersUrl: canonicalUrl,
+      isFollowing: true,
+      lastCheckedAt: nowIso,
+      checkStatus: 'ok',
+      checkMessage: message,
+      openings: diff.openings,
+      seenOpeningIds: diff.seenOpeningIds,
+      newOpeningCount: diff.newCount,
+    });
+    setUrlInput(canonicalUrl);
+    toast.success(`Checked ${lead.companyName} (${formatAtsProviderLabel(provider)}) — ${message}`);
+  };
+
+  const handleSaveAndCheck = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const raw = urlInput.trim();
+    if (!raw) {
+      setFeedback('Paste a careers page URL or a Greenhouse, Lever, or Ashby board URL.');
+      return;
+    }
+
+    const ats = parseAtsBoardUrl(raw);
+    if (ats) {
+      await runAtsBoardFetch(ats.provider, ats.slug, ats.canonicalUrl);
+      return;
+    }
+
+    const safeUrl = normalizeSafeHttpUrl(raw);
+    if (!safeUrl) {
+      setFeedback('Enter a valid http(s) URL.');
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    onUpdateLead(lead.id, {
+      careersUrl: safeUrl,
+      atsProvider: undefined,
+      atsSlug: undefined,
+      isFollowing: true,
+      lastCheckedAt: nowIso,
+      checkStatus: 'ok',
+      checkMessage:
+        'Custom careers page saved. Open in a new tab to check roles, or paste a Greenhouse, Lever, or Ashby board URL for live checks.',
+    });
+    setFeedback(
+      'Saved custom careers page. Live automatic role checks support public Greenhouse, Lever, and Ashby boards.',
+    );
+    toast.success(`Saved careers page for ${lead.companyName}`);
+  };
+
+  const handleProbePublicAts = async () => {
+    setBusyMode('probing');
+    setFeedback(null);
+    const result = await probeLeadAtsBoards(lead);
+    const nowIso = new Date().toISOString();
+    setBusyMode('idle');
+
+    if (!result.found) {
+      const msg = `No public Greenhouse, Lever, or Ashby board matched "${result.checkedSlugs.join('", "')}". Open /careers to find their board link.`;
+      onUpdateLead(lead.id, {
+        lastCheckedAt: nowIso,
+        checkStatus: 'not_found',
+        checkMessage: msg,
+      });
+      setFeedback(msg);
+      return;
+    }
+
+    const diff = diffOpeningsWithSeen(result.openings, lead.seenOpeningIds);
+    const internshipCount = diff.openings.filter((o) => o.isInternship).length;
+    const msg = `${diff.openings.length} engineering ${diff.openings.length === 1 ? 'opening' : 'openings'}${
+      internshipCount > 0 ? ` (${internshipCount} ${internshipCount === 1 ? 'internship' : 'internships'})` : ''
+    }`;
+    onUpdateLead(lead.id, {
+      atsProvider: result.provider,
+      atsSlug: result.slug,
+      careersUrl: result.careersUrl,
+      isFollowing: true,
+      lastCheckedAt: nowIso,
+      checkStatus: 'ok',
+      checkMessage: msg,
+      openings: diff.openings,
+      seenOpeningIds: diff.seenOpeningIds,
+      newOpeningCount: diff.newCount,
+    });
+    setUrlInput(result.careersUrl);
+    toast.success(
+      `Found ${formatAtsProviderLabel(result.provider)} board for ${lead.companyName} (${result.slug})`,
+    );
+  };
+
+  const handleUnfollow = () => {
+    onUpdateLead(lead.id, {
+      isFollowing: false,
+      newOpeningCount: 0,
+    });
+    toast(`Stopped following ${lead.companyName}`);
+  };
+
+  const openings = lead.openings ?? [];
+  const internshipOpenings = openings.filter((o) => o.isInternship);
+  const visibleOpenings = internshipsOnly ? internshipOpenings : openings;
+  const fallbackCareersHref = `https://${lead.domain}/careers`;
+
+  return (
+    <div
+      className="pb-5 pt-4 px-3 sm:px-4 border-t space-y-4"
+      style={{
+        backgroundColor: 'var(--bg-recessed)',
+        borderColor: 'var(--border-subtle)',
+      }}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+            Follow {lead.companyName} · Careers &amp; ATS openings
+          </h3>
+          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+            Confirm a Greenhouse, Lever, or Ashby board URL to check live internships directly in your browser.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="inline-flex items-center gap-1 text-xs px-2 py-1 min-h-11 sm:min-h-0 hover:underline"
+          style={{ color: 'var(--text-muted)' }}
+          aria-label={`Close follow panel for ${lead.companyName}`}
+        >
+          <X className="w-3.5 h-3.5" />
+          <span>Close</span>
+        </button>
+      </div>
+
+      {/* Zero-network match against JobPilot's existing curated feed */}
+      {localFeedMatch.totalRoles > 0 && (
+        <div
+          className="px-3.5 py-2.5 rounded-md border flex flex-wrap items-center justify-between gap-2 text-xs"
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            borderColor: 'var(--border-subtle)',
+          }}
+        >
+          <span style={{ color: 'var(--text-secondary)' }}>
+            Already in JobPilot&apos;s live feed:{' '}
+            <strong style={{ color: 'var(--text-primary)' }}>
+              {localFeedMatch.totalRoles} {localFeedMatch.totalRoles === 1 ? 'role' : 'roles'}
+            </strong>
+            {localFeedMatch.internshipRoles > 0
+              ? ` (${localFeedMatch.internshipRoles} ${localFeedMatch.internshipRoles === 1 ? 'internship' : 'internships'})`
+              : ''}
+            .
+          </span>
+          <div className="flex flex-wrap items-center gap-3">
+            {localFeedMatch.detectedBoard &&
+              (!lead.atsProvider || lead.atsSlug !== localFeedMatch.detectedBoard.slug) && (
+                <button
+                  type="button"
+                  disabled={busyMode !== 'idle'}
+                  onClick={() => {
+                    if (!localFeedMatch.detectedBoard) return;
+                    void runAtsBoardFetch(
+                      localFeedMatch.detectedBoard.provider,
+                      localFeedMatch.detectedBoard.slug,
+                      localFeedMatch.detectedBoard.canonicalUrl,
+                    );
+                  }}
+                  className="font-medium hover:underline"
+                  style={{ color: 'var(--accent-text)' }}
+                >
+                  Follow {formatAtsProviderLabel(localFeedMatch.detectedBoard.provider)} board
+                </button>
+              )}
+            {onFilterCompanyInFeed && (
+              <button
+                type="button"
+                onClick={() => onFilterCompanyInFeed(lead.companyName)}
+                className="font-medium hover:underline"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                View in Jobs feed
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Confirm careers / ATS URL form */}
+      <form onSubmit={(e) => void handleSaveAndCheck(e)} className="space-y-2.5">
+        <label
+          htmlFor={`lead-careers-${lead.id}`}
+          className="block text-xs font-medium"
+          style={{ color: 'var(--text-secondary)' }}
+        >
+          Careers page or Greenhouse / Lever / Ashby board URL
+        </label>
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+          <input
+            id={`lead-careers-${lead.id}`}
+            type="url"
+            value={urlInput}
+            onChange={(e) => setUrlInput(e.target.value)}
+            placeholder={`https://boards.greenhouse.io/${lead.domain.split('.')[0]} or https://${lead.domain}/careers`}
+            className="jp-input text-xs font-mono-data flex-1"
+          />
+          <TactileButton type="submit" size="sm" disabled={busyMode !== 'idle'}>
+            <Bell className="w-3.5 h-3.5" />
+            <span>{busyMode === 'checking' ? 'Checking…' : 'Save & check'}</span>
+          </TactileButton>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 text-xs pt-0.5">
+          <button
+            type="button"
+            disabled={busyMode !== 'idle'}
+            onClick={() => void handleProbePublicAts()}
+            className="inline-flex items-center gap-1.5 font-medium hover:underline min-h-11 sm:min-h-0"
+            style={{ color: 'var(--accent-text)' }}
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${busyMode === 'probing' ? 'animate-spin' : ''}`} />
+            <span>
+              {busyMode === 'probing'
+                ? 'Probing Greenhouse, Lever, Ashby…'
+                : 'Probe Greenhouse / Lever / Ashby'}
+            </span>
+          </button>
+
+          <a
+            href={lead.careersUrl ?? fallbackCareersHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 hover:underline min-h-11 sm:min-h-0"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            <span>Open {lead.careersUrl ? 'careers page' : `${lead.domain}/careers`}</span>
+            <ExternalLink className="w-3 h-3" />
+          </a>
+
+          {lead.isFollowing && (
+            <button
+              type="button"
+              onClick={handleUnfollow}
+              className="hover:underline min-h-11 sm:min-h-0 ml-auto"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              Unfollow
+            </button>
+          )}
+        </div>
+      </form>
+
+      {(feedback || lead.checkMessage) && (
+        <p
+          className="text-xs"
+          style={{
+            color:
+              lead.checkStatus === 'error'
+                ? 'var(--danger-fg)'
+                : lead.checkStatus === 'not_found'
+                  ? 'var(--warn-fg)'
+                  : 'var(--text-secondary)',
+          }}
+        >
+          {feedback ?? lead.checkMessage}
+        </p>
+      )}
+
+      {/* Live ATS Openings Snapshot */}
+      {lead.atsProvider && lead.atsSlug && (
+        <div
+          className="pt-3 border-t space-y-3"
+          style={{ borderColor: 'var(--border-subtle)' }}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-3 text-xs">
+              <span className="font-mono-data font-medium" style={{ color: 'var(--text-primary)' }}>
+                {formatAtsProviderLabel(lead.atsProvider)} · {lead.atsSlug}
+              </span>
+              {lead.lastCheckedAt && (
+                <span className="font-mono-data" style={{ color: 'var(--text-muted)' }}>
+                  Checked {formatShortDate(lead.lastCheckedAt)}
+                </span>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {openings.length > 0 && (
+                <div className="inline-flex items-center gap-2 text-xs">
+                  <button
+                    type="button"
+                    aria-pressed={!internshipsOnly}
+                    onClick={() => setInternshipsOnly(false)}
+                    className="px-2 py-1 rounded border transition-colors"
+                    style={{
+                      borderColor: !internshipsOnly ? 'var(--border-strong)' : 'var(--border-subtle)',
+                      color: !internshipsOnly ? 'var(--text-primary)' : 'var(--text-muted)',
+                      fontWeight: !internshipsOnly ? 600 : 400,
+                    }}
+                  >
+                    All eng ({openings.length})
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={internshipsOnly}
+                    onClick={() => setInternshipsOnly(true)}
+                    className="px-2 py-1 rounded border transition-colors"
+                    style={{
+                      borderColor: internshipsOnly ? 'var(--accent)' : 'var(--border-subtle)',
+                      color: internshipsOnly ? 'var(--accent-text)' : 'var(--text-muted)',
+                      fontWeight: internshipsOnly ? 600 : 400,
+                    }}
+                  >
+                    Internships ({internshipOpenings.length})
+                  </button>
+                </div>
+              )}
+
+              <button
+                type="button"
+                disabled={busyMode !== 'idle'}
+                onClick={() =>
+                  void runAtsBoardFetch(
+                    lead.atsProvider!,
+                    lead.atsSlug!,
+                    lead.careersUrl ?? buildCanonicalAtsUrl(lead.atsProvider!, lead.atsSlug!),
+                  )
+                }
+                className="inline-flex items-center gap-1 min-h-11 sm:min-h-8 px-2.5 py-1 rounded-md border text-xs font-medium hover:bg-[var(--bg-hover)]"
+                style={{
+                  borderColor: 'var(--border-default)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                <RefreshCw className={`w-3 h-3 ${busyMode === 'checking' ? 'animate-spin' : ''}`} />
+                <span>Check now</span>
+              </button>
+            </div>
+          </div>
+
+          {visibleOpenings.length === 0 ? (
+            <div className="text-xs space-y-2 py-1" style={{ color: 'var(--text-muted)' }}>
+              <p>
+                {internshipsOnly
+                  ? `No internships currently posted on ${lead.companyName}'s ${formatAtsProviderLabel(lead.atsProvider)} board.`
+                  : `No engineering or internship roles currently posted on ${lead.companyName}'s board.`}
+              </p>
+              <button
+                type="button"
+                onClick={onOpenDraftInquiry}
+                className="font-medium hover:underline"
+                style={{ color: 'var(--accent-text)' }}
+              >
+                Draft an internship inquiry while you wait →
+              </button>
+            </div>
+          ) : (
+            <ul
+              className="divide-y border-y max-h-64 overflow-y-auto"
+              style={{ borderColor: 'var(--border-subtle)' }}
+            >
+              {visibleOpenings.map((opening) => {
+                const alreadyLogged = loggedOpeningUrls.has(opening.url);
+                return (
+                  <li
+                    key={opening.id}
+                    className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                    style={{ borderColor: 'var(--border-subtle)' }}
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
+                          {opening.title}
+                        </span>
+                        {opening.isNew && (
+                          <span className="font-mono-data font-semibold" style={{ color: 'var(--ok-fg)' }}>
+                            New
+                          </span>
+                        )}
+                        {opening.isInternship && (
+                          <span className="font-mono-data font-medium" style={{ color: 'var(--accent-text)' }}>
+                            Internship
+                          </span>
+                        )}
+                      </div>
+                      <div style={{ color: 'var(--text-muted)' }}>{opening.location}</div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                      <a
+                        href={opening.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 min-h-11 sm:min-h-0 font-medium hover:underline"
+                        style={{ color: 'var(--accent-text)' }}
+                      >
+                        <span>Apply</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                      {onLogLeadOpeningApplied && (
+                        <button
+                          type="button"
+                          onClick={() => onLogLeadOpeningApplied(lead, opening)}
+                          className="inline-flex items-center gap-1 min-h-11 sm:min-h-0 font-medium hover:underline"
+                          style={{ color: alreadyLogged ? 'var(--ok-fg)' : 'var(--text-secondary)' }}
+                        >
+                          {alreadyLogged ? (
+                            <>
+                              <Check className="w-3 h-3" />
+                              <span>Logged</span>
+                            </>
+                          ) : (
+                            <span>Log application</span>
+                          )}
+                        </button>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
   );
 };
 
@@ -475,8 +996,16 @@ const LeadInquiryComposerRow: React.FC<LeadInquiryComposerRowProps> = ({
   );
 };
 
+interface BatchCheckReport {
+  checked: number;
+  newOpenings: number;
+  needsReview: number;
+}
+
 export interface StartupLeadsListProps {
   leads: StartupLead[];
+  jobs?: RealJob[];
+  allApplications?: ApplicationRecord[];
   attemptsById: Map<string, ApplicationRecord>;
   attemptsByLeadId: Map<string, ApplicationRecord>;
   candidate: CandidateResume | null;
@@ -493,12 +1022,16 @@ export interface StartupLeadsListProps {
       isFollowUp?: boolean;
     },
   ) => void;
+  onLogLeadOpeningApplied?: (lead: StartupLead, opening: StartupLeadOpening) => void;
+  onFilterCompanyInFeed?: (companyName: string) => void;
   onOpenImportPanel: () => void;
   onViewInApplications: (companyName: string) => void;
 }
 
 export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
   leads,
+  jobs = [],
+  allApplications = [],
   attemptsById,
   attemptsByLeadId,
   candidate,
@@ -507,27 +1040,117 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
   onUpdateLead,
   onDeleteLead,
   onMarkLeadPitched,
+  onLogLeadOpeningApplied,
+  onFilterCompanyInFeed,
   onOpenImportPanel,
   onViewInApplications,
 }) => {
   const [query, setQuery] = useState('');
-  const [draftingLeadId, setDraftingLeadId] = useState<string | null>(null);
-  const [expandedLeadId, setExpandedLeadId] = useState<string | null>(null);
+  const [sizeFilter, setSizeFilter] = useState<'all' | TeamSizeBucket>('all');
+  const [onlyFollowing, setOnlyFollowing] = useState(false);
+  const [onlyUnpitched, setOnlyUnpitched] = useState(false);
+  const [activeRowPanel, setActiveRowPanel] = useState<{
+    leadId: string;
+    mode: 'follow' | 'draft' | 'details';
+  } | null>(null);
+  const [batchProgress, setBatchProgress] = useState<{ current: number; total: number } | null>(null);
+  const [batchReport, setBatchReport] = useState<BatchCheckReport | null>(null);
+
+  const localFeedMatchByLeadId = useMemo(() => {
+    const map = new Map<string, LocalFeedMatchSummary>();
+    for (const lead of leads) {
+      map.set(lead.id, matchLeadInLocalFeed(lead, jobs));
+    }
+    return map;
+  }, [leads, jobs]);
+
+  const loggedOpeningUrls = useMemo(
+    () => new Set(allApplications.map((a) => a.link).filter((u): u is string => Boolean(u))),
+    [allApplications],
+  );
+
+  const followedAtsLeads = useMemo(
+    () => leads.filter((l) => l.isFollowing && l.atsProvider && l.atsSlug),
+    [leads],
+  );
 
   const visibleLeads = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return leads;
-    return leads.filter((l) => {
-      const hay = `${l.companyName} ${l.domain} ${l.niche ?? ''} ${l.teamSize ?? ''} ${l.note ?? ''} ${l.contactEmail ?? ''}`.toLowerCase();
-      return hay.includes(q);
+    return leads.filter((lead) => {
+      if (sizeFilter !== 'all' && getTeamSizeBucket(lead.teamSize) !== sizeFilter) {
+        return false;
+      }
+      if (onlyFollowing && !(lead.isFollowing && lead.atsProvider && lead.atsSlug)) {
+        return false;
+      }
+      if (onlyUnpitched) {
+        const linked =
+          (lead.linkedAttemptId ? attemptsById.get(lead.linkedAttemptId) : undefined) ??
+          attemptsByLeadId.get(lead.id);
+        if (linked && linked.channel === 'cold pitch' && linked.status !== 'saved') return false;
+      }
+      if (q) {
+        const hay = `${lead.companyName} ${lead.domain} ${lead.niche ?? ''} ${lead.teamSize ?? ''} ${lead.note ?? ''} ${lead.contactEmail ?? ''} ${lead.atsProvider ?? ''} ${lead.atsSlug ?? ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
     });
-  }, [leads, query]);
+  }, [attemptsById, attemptsByLeadId, leads, onlyFollowing, onlyUnpitched, query, sizeFilter]);
+
+  const handleBatchCheckFollowed = async () => {
+    if (followedAtsLeads.length === 0 || batchProgress) return;
+    setBatchReport(null);
+    let checked = 0;
+    let newOpenings = 0;
+    let needsReview = 0;
+
+    for (let i = 0; i < followedAtsLeads.length; i += 1) {
+      const lead = followedAtsLeads[i];
+      if (!lead.atsProvider || !lead.atsSlug) continue;
+      setBatchProgress({ current: i + 1, total: followedAtsLeads.length });
+      const res = await fetchAtsBoardOpenings(lead.atsProvider, lead.atsSlug);
+      const nowIso = new Date().toISOString();
+      checked += 1;
+
+      if (!res.ok) {
+        needsReview += 1;
+        onUpdateLead(lead.id, {
+          lastCheckedAt: nowIso,
+          checkStatus: res.notFound ? 'not_found' : 'error',
+          checkMessage: res.error,
+        });
+        continue;
+      }
+
+      const diff = diffOpeningsWithSeen(res.openings, lead.seenOpeningIds);
+      newOpenings += diff.newCount;
+      const internshipCount = diff.openings.filter((o) => o.isInternship).length;
+      const msg =
+        diff.openings.length > 0
+          ? `${diff.openings.length} engineering ${diff.openings.length === 1 ? 'opening' : 'openings'}${
+              internshipCount > 0 ? ` (${internshipCount} ${internshipCount === 1 ? 'internship' : 'internships'})` : ''
+            }${diff.newCount > 0 ? ` · ${diff.newCount} new` : ''}`
+          : `Board live (${res.totalBoardJobs} total roles; 0 engineering/internship roles right now)`;
+
+      onUpdateLead(lead.id, {
+        lastCheckedAt: nowIso,
+        checkStatus: 'ok',
+        checkMessage: msg,
+        openings: diff.openings,
+        seenOpeningIds: diff.seenOpeningIds,
+        newOpeningCount: diff.newCount,
+      });
+    }
+
+    setBatchProgress(null);
+    setBatchReport({ checked, newOpenings, needsReview });
+  };
 
   if (leads.length === 0) {
     return (
       <div className="py-12 max-w-md space-y-4">
         <p className="text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-          Import a CSV or JSON startup export to review companies locally and draft manual internship inquiries without adding them to the public jobs feed.
+          Import a CSV or JSON startup export to review companies locally, follow their public ATS boards, and draft manual internship inquiries without adding them to the public jobs feed.
         </p>
         <TactileButton size="md" onClick={onOpenImportPanel}>
           <Upload className="w-4 h-4" />
@@ -537,55 +1160,173 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
     );
   }
 
+  const toggleRowPanel = (leadId: string, mode: 'follow' | 'draft' | 'details') => {
+    setActiveRowPanel((prev) =>
+      prev && prev.leadId === leadId && prev.mode === mode ? null : { leadId, mode },
+    );
+  };
+
+  const hasActiveFilters = Boolean(query.trim() || sizeFilter !== 'all' || onlyFollowing || onlyUnpitched);
+
   return (
     <div className="space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-          Stored locally in this browser only — kept separate from live job feeds and resume match scores.
-        </p>
-        <div className="relative w-full sm:w-64 shrink-0">
-          <Search
-            className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
-            style={{ color: 'var(--text-muted)' }}
-          />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filter company, domain, niche…"
-            aria-label="Filter startup leads"
-            className="jp-input pl-8 py-1.5 text-xs"
-          />
+      {/* Filters + Batch Check Followed Boards */}
+      <div className="space-y-3">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter startup leads">
+            {TEAM_SIZE_FILTERS.map((bucket) => {
+              const active = sizeFilter === bucket.id;
+              return (
+                <button
+                  key={bucket.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setSizeFilter(bucket.id)}
+                  className="min-h-11 sm:min-h-8 px-2.5 py-1 rounded-md border text-xs transition-colors"
+                  style={{
+                    backgroundColor: active ? 'var(--bg-recessed)' : 'transparent',
+                    borderColor: active ? 'var(--border-strong)' : 'var(--border-subtle)',
+                    color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
+                    fontWeight: active ? 600 : 400,
+                  }}
+                >
+                  {bucket.label}
+                </button>
+              );
+            })}
+
+            <button
+              type="button"
+              aria-pressed={onlyFollowing}
+              onClick={() => setOnlyFollowing((v) => !v)}
+              className="min-h-11 sm:min-h-8 px-2.5 py-1 rounded-md border text-xs transition-colors"
+              style={{
+                backgroundColor: onlyFollowing ? 'var(--accent-soft)' : 'transparent',
+                borderColor: onlyFollowing ? 'var(--accent)' : 'var(--border-subtle)',
+                color: onlyFollowing ? 'var(--accent-text)' : 'var(--text-secondary)',
+                fontWeight: onlyFollowing ? 600 : 400,
+              }}
+            >
+              Following ATS ({followedAtsLeads.length})
+            </button>
+
+            <button
+              type="button"
+              aria-pressed={onlyUnpitched}
+              onClick={() => setOnlyUnpitched((v) => !v)}
+              className="min-h-11 sm:min-h-8 px-2.5 py-1 rounded-md border text-xs transition-colors"
+              style={{
+                backgroundColor: onlyUnpitched ? 'var(--bg-recessed)' : 'transparent',
+                borderColor: onlyUnpitched ? 'var(--border-strong)' : 'var(--border-subtle)',
+                color: onlyUnpitched ? 'var(--text-primary)' : 'var(--text-secondary)',
+                fontWeight: onlyUnpitched ? 600 : 400,
+              }}
+            >
+              Not pitched yet
+            </button>
+          </div>
+
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
+            {followedAtsLeads.length > 0 && (
+              <button
+                type="button"
+                disabled={Boolean(batchProgress)}
+                onClick={() => void handleBatchCheckFollowed()}
+                className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-8 px-2.5 py-1.5 rounded-md border text-xs font-medium transition-colors hover:bg-[var(--bg-hover)] whitespace-nowrap"
+                style={{
+                  borderColor: 'var(--border-default)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${batchProgress ? 'animate-spin' : ''}`} />
+                <span>
+                  {batchProgress
+                    ? `Checking ${batchProgress.current}/${batchProgress.total}…`
+                    : `Check followed (${followedAtsLeads.length})`}
+                </span>
+              </button>
+            )}
+
+            <div className="relative flex-1 sm:w-56">
+              <Search
+                className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                style={{ color: 'var(--text-muted)' }}
+              />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Filter company, domain, niche…"
+                aria-label="Filter startup leads"
+                className="jp-input pl-8 py-1.5 min-h-11 sm:min-h-8 text-xs"
+              />
+            </div>
+          </div>
         </div>
+
+        {batchReport && (
+          <div
+            role="status"
+            className="px-3.5 py-2.5 rounded-md border flex flex-wrap items-center justify-between gap-2 text-xs"
+            style={{
+              backgroundColor: 'var(--bg-recessed)',
+              borderColor: 'var(--border-subtle)',
+            }}
+          >
+            <span className="font-mono-data" style={{ color: 'var(--text-secondary)' }}>
+              Checked {batchReport.checked} followed {batchReport.checked === 1 ? 'board' : 'boards'}
+              {' · '}
+              <strong style={{ color: batchReport.newOpenings > 0 ? 'var(--ok-fg)' : 'var(--text-primary)' }}>
+                {batchReport.newOpenings} new {batchReport.newOpenings === 1 ? 'opening' : 'openings'}
+              </strong>
+              {batchReport.needsReview > 0 ? ` · ${batchReport.needsReview} need review` : ''}
+            </span>
+            <button
+              type="button"
+              onClick={() => setBatchReport(null)}
+              className="hover:underline"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
       </div>
 
       {visibleLeads.length === 0 ? (
         <div className="py-10 text-center space-y-2">
           <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
-            No startup leads match &ldquo;{query}&rdquo;.
+            No startup leads match your current filters.
           </p>
-          <button
-            type="button"
-            onClick={() => setQuery('')}
-            className="text-xs font-medium hover:underline"
-            style={{ color: 'var(--accent-text)' }}
-          >
-            Clear filter
-          </button>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={() => {
+                setQuery('');
+                setSizeFilter('all');
+                setOnlyFollowing(false);
+                setOnlyUnpitched(false);
+              }}
+              className="text-xs font-medium hover:underline"
+              style={{ color: 'var(--accent-text)' }}
+            >
+              Reset filters
+            </button>
+          )}
         </div>
       ) : (
         <div className="border-t border-b" style={{ borderColor: 'var(--border-subtle)' }}>
           <div
-            className="hidden md:grid md:grid-cols-[minmax(0,2.2fr)_minmax(0,1.4fr)_minmax(0,1.2fr)_auto] gap-4 py-2.5 text-xs font-mono-data uppercase tracking-wider border-b"
+            className="hidden md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_minmax(0,1.1fr)_auto] gap-4 py-2.5 text-xs font-mono-data uppercase tracking-wider border-b"
             style={{
               borderColor: 'var(--border-subtle)',
               color: 'var(--text-muted)',
             }}
           >
             <div>Startup</div>
-            <div>Details</div>
+            <div>Details &amp; board</div>
             <div>Outreach</div>
-            <div className="text-right">Action</div>
+            <div className="text-right">Actions</div>
           </div>
 
           <ul className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
@@ -593,17 +1334,37 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
               const linkedAttempt =
                 (lead.linkedAttemptId ? attemptsById.get(lead.linkedAttemptId) : undefined) ??
                 attemptsByLeadId.get(lead.id);
-              const isConfirmedSent = Boolean(
-                linkedAttempt && linkedAttempt.status !== 'saved',
+              const isConfirmedPitchSent = Boolean(
+                linkedAttempt &&
+                  linkedAttempt.channel === 'cold pitch' &&
+                  linkedAttempt.status !== 'saved',
+              );
+              const isConfirmedPortalApplied = Boolean(
+                linkedAttempt &&
+                  linkedAttempt.channel !== 'cold pitch' &&
+                  linkedAttempt.status !== 'saved',
               );
               const followUpDue = linkedAttempt ? isFollowUpDue(linkedAttempt) : false;
-              const isDrafting = draftingLeadId === lead.id;
-              const isExpanded = expandedLeadId === lead.id;
+              const localFeedMatch = localFeedMatchByLeadId.get(lead.id) ?? {
+                totalRoles: 0,
+                internshipRoles: 0,
+                detectedBoard: null,
+              };
+              const isFollowOpen =
+                activeRowPanel?.leadId === lead.id && activeRowPanel.mode === 'follow';
+              const isDraftOpen =
+                activeRowPanel?.leadId === lead.id && activeRowPanel.mode === 'draft';
+              const isDetailsOpen =
+                activeRowPanel?.leadId === lead.id && activeRowPanel.mode === 'details';
+
+              const openingCount = lead.openings?.length ?? 0;
+              const internshipCount = lead.openings?.filter((o) => o.isInternship).length ?? 0;
+              const newCount = lead.newOpeningCount ?? 0;
 
               return (
                 <li key={lead.id} style={{ borderColor: 'var(--border-subtle)' }}>
-                  <div className="py-3.5 grid grid-cols-1 md:grid-cols-[minmax(0,2.2fr)_minmax(0,1.4fr)_minmax(0,1.2fr)_auto] gap-3 md:gap-4 md:items-center">
-                    {/* Column 1: Company + domain + links */}
+                  <div className="py-3.5 grid grid-cols-1 md:grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_minmax(0,1.1fr)_auto] gap-3 md:gap-4 md:items-center">
+                    {/* Column 1: Company + domain + provenance */}
                     <div className="min-w-0 space-y-0.5">
                       <div className="flex items-center gap-2 min-w-0">
                         <span
@@ -660,22 +1421,51 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
                       )}
                     </div>
 
-                    {/* Column 2: Niche & team size */}
+                    {/* Column 2: Niche, team size, & ATS board status */}
                     <div className="min-w-0 space-y-0.5 text-xs">
                       <div className="truncate" style={{ color: 'var(--text-secondary)' }}>
-                        {lead.niche || 'Startup lead'}
+                        {[lead.niche, lead.teamSize ? `${lead.teamSize} people` : null]
+                          .filter(Boolean)
+                          .join(' · ') || 'Company lead'}
                       </div>
-                      <div className="font-mono-data" style={{ color: 'var(--text-muted)' }}>
-                        {lead.teamSize ? `Team: ${lead.teamSize}` : 'No posted role required'}
-                      </div>
+                      {lead.isFollowing && lead.atsProvider && lead.atsSlug ? (
+                        <div className="font-mono-data flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                          <span style={{ color: 'var(--text-primary)' }}>
+                            {formatAtsProviderLabel(lead.atsProvider)}
+                          </span>
+                          <span style={{ color: 'var(--text-muted)' }}>·</span>
+                          <span style={{ color: 'var(--text-secondary)' }}>
+                            {openingCount} eng{internshipCount > 0 ? ` (${internshipCount} intern)` : ''}
+                          </span>
+                          {newCount > 0 && (
+                            <span className="font-semibold" style={{ color: 'var(--ok-fg)' }}>
+                              · {newCount} new
+                            </span>
+                          )}
+                        </div>
+                      ) : localFeedMatch.totalRoles > 0 ? (
+                        <div className="font-mono-data" style={{ color: 'var(--accent-text)' }}>
+                          {localFeedMatch.totalRoles} in live feed
+                          {localFeedMatch.internshipRoles > 0
+                            ? ` (${localFeedMatch.internshipRoles} intern)`
+                            : ''}
+                        </div>
+                      ) : lead.careersUrl ? (
+                        <div className="font-mono-data" style={{ color: 'var(--text-muted)' }}>
+                          Careers URL saved
+                        </div>
+                      ) : (
+                        <div style={{ color: 'var(--text-muted)' }}>No ATS board linked</div>
+                      )}
                     </div>
 
                     {/* Column 3: Outreach status */}
                     <div className="min-w-0 space-y-0.5 text-xs">
-                      {isConfirmedSent && linkedAttempt ? (
+                      {(isConfirmedPitchSent || isConfirmedPortalApplied) && linkedAttempt ? (
                         <>
                           <div className="font-medium" style={{ color: 'var(--ok-fg)' }}>
-                            Pitch sent · {formatShortDate(linkedAttempt.appliedOn)}
+                            {isConfirmedPitchSent ? 'Pitch sent' : 'Applied'} ·{' '}
+                            {formatShortDate(linkedAttempt.appliedOn)}
                           </div>
                           <div className="flex flex-wrap items-center gap-2">
                             {followUpDue && (
@@ -696,41 +1486,58 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
                       )}
                     </div>
 
-                    {/* Column 4: Draft internship inquiry + expand */}
-                    <div className="flex items-center gap-2 md:justify-end">
+                    {/* Column 4: Follow/Openings + Draft internship inquiry + Details */}
+                    <div className="flex flex-wrap items-center gap-2 md:justify-end">
                       <button
                         type="button"
-                        aria-expanded={isDrafting}
-                        onClick={() => {
-                          setDraftingLeadId(isDrafting ? null : lead.id);
-                          if (!isDrafting) setExpandedLeadId(null);
-                        }}
-                        className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-8 px-3 py-1.5 rounded-md border text-xs font-medium transition-colors hover:bg-[var(--bg-hover)]"
+                        aria-expanded={isFollowOpen}
+                        onClick={() => toggleRowPanel(lead.id, 'follow')}
+                        className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-8 px-2.5 py-1.5 rounded-md border text-xs font-medium transition-colors hover:bg-[var(--bg-hover)]"
                         style={{
-                          borderColor: isDrafting ? 'var(--accent)' : 'var(--border-default)',
-                          color: isDrafting ? 'var(--accent-text)' : 'var(--text-primary)',
+                          borderColor:
+                            isFollowOpen || (lead.isFollowing && newCount > 0)
+                              ? 'var(--accent)'
+                              : 'var(--border-default)',
+                          color: isFollowOpen ? 'var(--accent-text)' : 'var(--text-primary)',
                         }}
                       >
-                        <Mail className="w-3.5 h-3.5 shrink-0" />
-                        <span>{isDrafting ? 'Hide draft' : 'Draft internship inquiry'}</span>
+                        <Bell className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          {lead.isFollowing && lead.atsProvider
+                            ? openingCount > 0
+                              ? `Openings (${openingCount})`
+                              : 'Following'
+                            : 'Follow startup'}
+                        </span>
                       </button>
 
                       <button
                         type="button"
-                        aria-expanded={isExpanded}
+                        aria-expanded={isDraftOpen}
+                        onClick={() => toggleRowPanel(lead.id, 'draft')}
+                        className="inline-flex items-center gap-1.5 min-h-11 sm:min-h-8 px-2.5 py-1.5 rounded-md border text-xs font-medium transition-colors hover:bg-[var(--bg-hover)]"
+                        style={{
+                          borderColor: isDraftOpen ? 'var(--accent)' : 'var(--border-default)',
+                          color: isDraftOpen ? 'var(--accent-text)' : 'var(--text-primary)',
+                        }}
+                      >
+                        <Mail className="w-3.5 h-3.5 shrink-0" />
+                        <span>{isDraftOpen ? 'Hide draft' : 'Draft internship inquiry'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        aria-expanded={isDetailsOpen}
                         aria-label={
-                          isExpanded
+                          isDetailsOpen
                             ? `Collapse details for ${lead.companyName}`
                             : `Edit notes and details for ${lead.companyName}`
                         }
-                        onClick={() => {
-                          setExpandedLeadId(isExpanded ? null : lead.id);
-                          if (!isExpanded) setDraftingLeadId(null);
-                        }}
+                        onClick={() => toggleRowPanel(lead.id, 'details')}
                         className="min-h-11 min-w-11 sm:min-h-8 sm:min-w-8 inline-flex items-center justify-center rounded-md transition-colors hover:bg-[var(--bg-hover)]"
                         style={{ color: 'var(--text-muted)' }}
                       >
-                        {isExpanded ? (
+                        {isDetailsOpen ? (
                           <ChevronUp className="w-4 h-4" />
                         ) : (
                           <ChevronDown className="w-4 h-4" />
@@ -739,20 +1546,33 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
                     </div>
                   </div>
 
-                  {isDrafting && (
+                  {isFollowOpen && (
+                    <LeadFollowBoardPanel
+                      lead={lead}
+                      localFeedMatch={localFeedMatch}
+                      loggedOpeningUrls={loggedOpeningUrls}
+                      onUpdateLead={onUpdateLead}
+                      onLogLeadOpeningApplied={onLogLeadOpeningApplied}
+                      onFilterCompanyInFeed={onFilterCompanyInFeed}
+                      onOpenDraftInquiry={() => setActiveRowPanel({ leadId: lead.id, mode: 'draft' })}
+                      onClose={() => setActiveRowPanel(null)}
+                    />
+                  )}
+
+                  {isDraftOpen && (
                     <LeadInquiryComposerRow
                       lead={lead}
                       candidate={candidate}
                       senderName={senderName}
                       onChangeSenderName={onChangeSenderName}
-                      hasConfirmedPitch={isConfirmedSent}
+                      hasConfirmedPitch={isConfirmedPitchSent}
                       onUpdateLead={onUpdateLead}
                       onMarkLeadPitched={onMarkLeadPitched}
-                      onClose={() => setDraftingLeadId(null)}
+                      onClose={() => setActiveRowPanel(null)}
                     />
                   )}
 
-                  {isExpanded && (
+                  {isDetailsOpen && (
                     <div
                       className="pb-4 pt-3 px-3 sm:px-4 border-t space-y-3"
                       style={{
@@ -853,7 +1673,8 @@ export const StartupLeadsList: React.FC<StartupLeadsListProps> = ({
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                         <span className="font-mono-data text-xs" style={{ color: 'var(--text-muted)' }}>
                           Domain key: {lead.domain}
-                          {lead.wellfoundCompanyId ? ` · Wellfound #${lead.wellfoundCompanyId}` : ''}
+                          {lead.wellfoundCompanyId ? ` · Source #${lead.wellfoundCompanyId}` : ''}
+                          {lead.lastCheckedAt ? ` · Checked ${formatShortDate(lead.lastCheckedAt)}` : ''}
                         </span>
                         <button
                           type="button"

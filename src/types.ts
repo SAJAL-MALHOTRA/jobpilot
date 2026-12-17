@@ -191,6 +191,24 @@ export interface ApplicationStore {
   deletedIds?: Record<string, string>;
 }
 
+export type StartupLeadAtsProvider = 'greenhouse' | 'lever' | 'ashby';
+
+export type StartupLeadCheckStatus = 'ok' | 'not_found' | 'error';
+
+/**
+ * Live opening fetched directly from a followed startup's public ATS board.
+ * Stored strictly on the StartupLead so followed company boards never pollute public jobs.json or resume match scores.
+ */
+export interface StartupLeadOpening {
+  id: string;
+  title: string;
+  location: string;
+  url: string;
+  isInternship: boolean;
+  postedAt?: string;
+  isNew?: boolean;
+}
+
 /**
  * Local-only company lead imported from upstream Wellfound / Internship-Automation CSV or JSON exports.
  * Intentionally separate from RealJob so company leads without posted roles never enter the public feed or match scores.
@@ -215,6 +233,17 @@ export interface StartupLead {
   note?: string;
   /** Tracker ApplicationRecord ID once the user explicitly confirms sending an inquiry */
   linkedAttemptId?: string;
+  /** Follow this startup: confirmed careers page or public ATS board metadata */
+  careersUrl?: string;
+  atsProvider?: StartupLeadAtsProvider;
+  atsSlug?: string;
+  isFollowing?: boolean;
+  lastCheckedAt?: string;
+  checkStatus?: StartupLeadCheckStatus;
+  checkMessage?: string;
+  openings?: StartupLeadOpening[];
+  seenOpeningIds?: string[];
+  newOpeningCount?: number;
 }
 
 export interface StartupLeadStore {

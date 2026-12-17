@@ -12,6 +12,7 @@ import type {
   JobsFeedPayload,
   RealJob,
   StartupLead,
+  StartupLeadOpening,
   StartupLeadStore,
   TrackerPrefill,
 } from './types';
@@ -1020,8 +1021,8 @@ export function App() {
 
     const existingBefore = applicationStore.items.find(
       (e) =>
-        (lead.linkedAttemptId && e.id === lead.linkedAttemptId) ||
-        e.sourceLeadId === lead.id,
+        e.channel === 'cold pitch' &&
+        ((lead.linkedAttemptId && e.id === lead.linkedAttemptId) || e.sourceLeadId === lead.id),
     );
     const leadBefore = startupLeadStore.items.find((l) => l.id === lead.id) ?? lead;
     const createdAttemptId = existingBefore?.id ?? createAttemptId('cold pitch');
@@ -1032,8 +1033,8 @@ export function App() {
     updateStoreItems((prev) => {
       const existing = prev.find(
         (e) =>
-          (lead.linkedAttemptId && e.id === lead.linkedAttemptId) ||
-          e.sourceLeadId === lead.id,
+          e.channel === 'cold pitch' &&
+          ((lead.linkedAttemptId && e.id === lead.linkedAttemptId) || e.sourceLeadId === lead.id),
       );
       if (existing) {
         return prev.map((e) => {
@@ -1126,6 +1127,55 @@ export function App() {
         },
       },
     );
+  };
+
+  const handleLogLeadOpeningApplied = (lead: StartupLead, opening: StartupLeadOpening) => {
+    const nowIso = new Date().toISOString();
+    const today = getTodayDateString();
+
+    const existing = applicationStore.items.find(
+      (e) =>
+        e.channel === 'portal' &&
+        e.status !== 'saved' &&
+        ((e.link && e.link === opening.url) ||
+          (e.sourceLeadId === lead.id &&
+            e.role.trim().toLowerCase() === opening.title.trim().toLowerCase())),
+    );
+    if (existing) {
+      toast(`${lead.companyName} — ${opening.title} is already logged in Applications`);
+      return;
+    }
+
+    const createdAttemptId = createAttemptId('portal');
+    updateStoreItems((prev) => [
+      {
+        id: createdAttemptId,
+        company: lead.companyName,
+        role: opening.title,
+        kind: opening.isInternship ? 'internship' : 'job',
+        link: opening.url,
+        sourceLeadId: lead.id,
+        channel: 'portal',
+        appliedOn: today,
+        status: 'applied',
+        statusChangedOn: today,
+        confirmation: 'confirmed',
+        updatedAt: nowIso,
+        legacyStatus: 'applied',
+        legacyChannel: 'portal',
+        savedAt: nowIso,
+        sentAt: nowIso,
+      },
+      ...prev,
+    ]);
+
+    toast.success(`Logged portal application for ${lead.companyName} — ${opening.title}`, {
+      action: {
+        label: 'Undo',
+        onClick: () =>
+          updateStoreItems((prev) => prev.filter((e) => e.id !== createdAttemptId)),
+      },
+    });
   };
 
   const handleClearLocalData = () => {
@@ -1836,11 +1886,14 @@ export function App() {
                     key={trackerPrefill?.nonce ?? 0}
                     items={applicationStore.items}
                     store={applicationStore}
+                    jobs={jobs}
                     startupLeads={startupLeadStore.items}
                     onImportStartupLeads={handleImportStartupLeads}
                     onUpdateStartupLead={handleUpdateStartupLead}
                     onDeleteStartupLead={handleDeleteStartupLead}
                     onMarkLeadPitched={handleMarkLeadPitched}
+                    onLogLeadOpeningApplied={handleLogLeadOpeningApplied}
+                    onFilterCompanyInFeed={handleJumpToFeedWithQuery}
                     matchById={matchById}
                     candidate={candidate}
                     senderName={effectiveSenderName}

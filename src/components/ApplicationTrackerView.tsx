@@ -8,8 +8,10 @@ import type {
   ApplicationStore,
   CandidateResume,
   JobMatchResult,
+  RealJob,
   ReplyAttribution,
   StartupLead,
+  StartupLeadOpening,
   TrackerPrefill,
 } from '../types';
 import {
@@ -51,6 +53,7 @@ import { ArrowLeftRight, Check, ChevronDown, ChevronUp, Download, ExternalLink, 
 interface ApplicationTrackerViewProps {
   items: ApplicationRecord[];
   store?: ApplicationStore;
+  jobs?: RealJob[];
   startupLeads?: StartupLead[];
   onImportStartupLeads?: (validLeads: StartupLead[]) => void;
   onUpdateStartupLead?: (leadId: string, patch: Partial<StartupLead>) => void;
@@ -64,6 +67,8 @@ interface ApplicationTrackerViewProps {
       isFollowUp?: boolean;
     },
   ) => void;
+  onLogLeadOpeningApplied?: (lead: StartupLead, opening: StartupLeadOpening) => void;
+  onFilterCompanyInFeed?: (companyName: string) => void;
   matchById: Map<string, JobMatchResult>;
   candidate?: CandidateResume | null;
   senderName?: string;
@@ -216,11 +221,14 @@ const NonEmptyRowInput: React.FC<NonEmptyRowInputProps> = ({
 export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
   items,
   store,
+  jobs = [],
   startupLeads = [],
   onImportStartupLeads,
   onUpdateStartupLead,
   onDeleteStartupLead,
   onMarkLeadPitched,
+  onLogLeadOpeningApplied,
+  onFilterCompanyInFeed,
   matchById,
   candidate = null,
   senderName = '',
@@ -1015,7 +1023,10 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
   const attemptsByLeadId = useMemo(() => {
     const map = new Map<string, ApplicationRecord>();
     for (const item of items) {
-      if (item.sourceLeadId && !map.has(item.sourceLeadId)) {
+      if (!item.sourceLeadId) continue;
+      const existing = map.get(item.sourceLeadId);
+      // Prefer cold pitch attempt for lead outreach status; fall back to portal attempt if no cold pitch exists
+      if (!existing || (existing.channel !== 'cold pitch' && item.channel === 'cold pitch')) {
         map.set(item.sourceLeadId, item);
       }
     }
@@ -1554,6 +1565,8 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
       {activeSection === 'leads' && onUpdateStartupLead && onDeleteStartupLead && onMarkLeadPitched && (
         <StartupLeadsList
           leads={startupLeads}
+          jobs={jobs}
+          allApplications={items}
           attemptsById={attemptsById}
           attemptsByLeadId={attemptsByLeadId}
           candidate={candidate}
@@ -1562,6 +1575,8 @@ export const ApplicationTrackerView: React.FC<ApplicationTrackerViewProps> = ({
           onUpdateLead={onUpdateStartupLead}
           onDeleteLead={onDeleteStartupLead}
           onMarkLeadPitched={onMarkLeadPitched}
+          onLogLeadOpeningApplied={onLogLeadOpeningApplied}
+          onFilterCompanyInFeed={onFilterCompanyInFeed}
           onOpenImportPanel={() => {
             setIsLeadImportOpen(true);
             setIsJsonPanelOpen(false);
